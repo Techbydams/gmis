@@ -23,36 +23,34 @@ import { Icon } from "@/components/ui/Icon";
 import { useTheme } from "@/context/ThemeContext";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
+import {
+  fetchActivePlatformAdmin,
+  fetchCategoriesAdmin,
+  fetchPlatformApplications,
+  fetchProvisioningJobs,
+  fetchSafeOrganizations,
+  fetchTemplatesAdmin,
+  fetchTenantHealthChecks,
+  writePlatformAuditLog,
+} from "@/lib/phase1/api";
+import type {
+  AcademicStructureTemplate,
+  InstitutionApplicationRow,
+  InstitutionCategory,
+  InstitutionDocumentRow,
+  ProvisioningJobRow,
+  SafeOrgProjection,
+  TenantHealthCheckRow,
+} from "@/lib/phase1/types";
+import { ApplicationsPanel } from "@/components/platform/ApplicationsPanel";
+import { ProvisioningPanel } from "@/components/platform/ProvisioningPanel";
+import { CategoriesPanel } from "@/components/platform/CategoriesPanel";
+import { TemplatesPanel } from "@/components/platform/TemplatesPanel";
+import { TenantHealthPanel } from "@/components/platform/TenantHealthPanel";
 
-// ── Types (matching confirmed master DB schema) ────────────
-interface Org {
-  id:               string;
-  name:             string;
-  slug:             string;
-  email:            string;
-  phone:            string | null;
-  type:             string | null;
-  state:            string | null;
-  country:          string | null;
-  logo_url:         string | null;
-  status:           string;
-  payment_status:   string | null;
-  admin_name:       string | null;
-  admin_email:      string | null;
-  created_at:       string;
-  approved_at:      string | null;
-  locked_at:        string | null;
-  lock_reason:      string | null;
-  subscription_end: string | null;
-  supabase_url:     string | null;
-  rejection_reason: string | null;
-  organization_documents?: OrgDoc[];
-}
-
-interface OrgDoc {
-  id: string; document_type: string;
-  file_url: string; file_name: string | null; verified: boolean;
-}
+// ── Types (strictly non-secret master DB projections) ──────
+type Org = SafeOrgProjection;
+type OrgDoc = InstitutionDocumentRow;
 
 interface Feature {
   id: string; key: string; label: string; category: string;
@@ -60,7 +58,17 @@ interface Feature {
 
 interface FeatureToggle { feature_id: string; is_enabled: boolean; }
 
-type Tab = "dashboard" | "pending" | "approved" | "toggles" | "billing";
+type Tab =
+  | "dashboard"
+  | "applications"
+  | "provisioning"
+  | "categories"
+  | "templates"
+  | "health"
+  | "pending"
+  | "approved"
+  | "toggles"
+  | "billing";
 
 // ── Org Logo / Initials ────────────────────────────────────
 function OrgAvatar({ org, size = 40 }: { org: Org; size?: number }) {
@@ -116,6 +124,11 @@ export default function PlatformDashboard() {
   const [refreshing,setRefreshing]= useState(false);
   const [adminId,   setAdminId]   = useState<string | null>(null);
   const [adminName, setAdminName] = useState("Admin");
+  const [applications, setApplications] = useState<InstitutionApplicationRow[]>([]);
+  const [provJobs, setProvJobs] = useState<Array<ProvisioningJobRow & { institution_applications?: { name: string; proposed_slug: string; status: string } | null }>>([]);
+  const [categories, setCategories] = useState<InstitutionCategory[]>([]);
+  const [templates, setTemplates] = useState<AcademicStructureTemplate[]>([]);
+  const [healthChecks, setHealthChecks] = useState<TenantHealthCheckRow[]>([]);
   const [stats,     setStats]     = useState({ total: 0, pending: 0, approved: 0, locked: 0 });
   const [toast,     setToast]     = useState<{ msg: string; ok?: boolean } | null>(null);
 
@@ -126,45 +139,28 @@ export default function PlatformDashboard() {
 
   useEffect(() => { loadData(); loadAdminInfo(); }, []);
 
-  const writeAuditLog = async (action: string, orgId: string | null, details: Record<string, unknown>) => {
-    try {
-      await supabase.from("audit_logs").insert({
-        admin_id: adminId,
-        org_id:   orgId,
-        action,
-        details,
-      } as any);
-    } catch {
-      // Non-fatal UI logging fallback
-    }
-  };
-
   const loadAdminInfo = async () => {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) { router.replace("/(platform)/login"); return; }
-    const { data: admin } = await supabase
-      .from("platform_admins")
-      .select("id, full_name, is_active")
-      .eq("supabase_uid", user.id)
-      .eq("is_active", true)
-      .maybeSingle();
+    const admin = await fetchActivePlatformAdmin();
     if (!admin) { router.replace("/(platform)/login"); return; }
-    setAdminId((admin as any).id);
-    setAdminName((admin as any).full_name || "Admin");
+    setAdminId(admin.id);
+    setAdminName(admin.full_name || "Admin");
   };
 
   const loadData = async (isRefresh = false) => {
     if (!isRefresh) setLoading(true);
     try {
-      const { data } = await supabase
-        .from("organizations")
-        .select(
-          "id, name, slug, email, phone, address, state, country, website, logo_url, type, year_founded, status, rejection_reason, approved_by, approved_at, locked_at, lock_reason, plan_id, subscription_start, subscription_end, payment_status, trial_ends_at, last_payment_at, admin_name, admin_email, admin_phone, supabase_url, supabase_anon_key, created_at, updated_at, organization_documents(id, document_type, file_url, file_name, verified)"
-        )
-        .order("created_at", { ascending: false });
+      const [orgsRes, featRes, appsRes, jobsRes, catsRes, tplsRes, hcRes] = await Promise.allSettled([
+        fetchSafeOrganizations(),
+        supabase.from("features").select("*").order("category"),
+        fetchPlatformApplications(),
+        fetchProvisioningJobs(),
+        fetchCategoriesAdmin(),
+        fetchTemplatesAdmin(),
+        fetchTenantHealthChecks(),
+      ]);
 
-      if (data) {
-        const list = data as Org[];
+      if (orgsRes.status === "fulfilled") {
+        const list = orgsRes.value;
         setOrgs(list);
         setStats({
           total:    list.length,
@@ -174,8 +170,14 @@ export default function PlatformDashboard() {
         });
       }
 
-      const { data: feats } = await supabase.from("features").select("*").order("category");
-      if (feats) setFeatures(feats as Feature[]);
+      if (featRes.status === "fulfilled" && featRes.value.data) {
+        setFeatures(featRes.value.data as Feature[]);
+      }
+      if (appsRes.status === "fulfilled") setApplications(appsRes.value);
+      if (jobsRes.status === "fulfilled") setProvJobs(jobsRes.value);
+      if (catsRes.status === "fulfilled") setCategories(catsRes.value);
+      if (tplsRes.status === "fulfilled") setTemplates(tplsRes.value);
+      if (hcRes.status === "fulfilled") setHealthChecks(hcRes.value);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -189,7 +191,12 @@ export default function PlatformDashboard() {
       .update({ status: "approved", approved_at: new Date().toISOString(), approved_by: adminId } as any)
       .eq("id", org.id);
     if (error) { showToast("Failed to approve"); return; }
-    await writeAuditLog("approve_org", org.id, { slug: org.slug, name: org.name });
+    await writePlatformAuditLog({
+      adminId,
+      orgId: org.id,
+      action: "ORG_APPROVED",
+      details: { slug: org.slug, name: org.name },
+    });
     showToast(`${org.name} approved!`, true);
     setSelected(null);
     loadData(true);
@@ -200,7 +207,12 @@ export default function PlatformDashboard() {
       .update({ status: "rejected", rejection_reason: reason } as any)
       .eq("id", org.id);
     if (error) { showToast("Failed to reject"); return; }
-    await writeAuditLog("reject_org", org.id, { slug: org.slug, reason });
+    await writePlatformAuditLog({
+      adminId,
+      orgId: org.id,
+      action: "ORG_REJECTED",
+      details: { slug: org.slug, reason },
+    });
     showToast(`${org.name} rejected.`);
     setSelected(null);
     loadData(true);
@@ -214,7 +226,12 @@ export default function PlatformDashboard() {
       lock_reason: newStatus === "locked" ? "Manual lock by platform admin" : null,
     } as any).eq("id", org.id);
     if (error) { showToast("Failed to update lock state"); return; }
-    await writeAuditLog(newStatus === "locked" ? "lock_org" : "unlock_org", org.id, { slug: org.slug });
+    await writePlatformAuditLog({
+      adminId,
+      orgId: org.id,
+      action: newStatus === "locked" ? "ORG_LOCKED" : "ORG_UNLOCKED",
+      details: { slug: org.slug },
+    });
     showToast(`${org.name} ${newStatus === "locked" ? "locked" : "unlocked"}.`, newStatus !== "locked");
     loadData(true);
   };
@@ -232,9 +249,23 @@ export default function PlatformDashboard() {
     const current = toggles.find((t) => t.feature_id === featureId);
     const newVal  = !(current?.is_enabled ?? true);
     const { error } = await supabase.from("org_feature_toggles")
-      .upsert({ org_id: toggleOrg, feature_id: featureId, is_enabled: newVal, toggled_by: adminId, toggled_at: new Date().toISOString() } as any, { onConflict: "org_id,feature_id" });
+      .upsert(
+        {
+          org_id: toggleOrg,
+          feature_id: featureId,
+          is_enabled: newVal,
+          toggled_by: adminId,
+          toggled_at: new Date().toISOString(),
+        } as any,
+        { onConflict: "org_id,feature_id" },
+      );
     if (error) { showToast("Failed to toggle feature"); return; }
-    await writeAuditLog("toggle_feature", toggleOrg, { feature_id: featureId, is_enabled: newVal });
+    await writePlatformAuditLog({
+      adminId,
+      orgId: toggleOrg || null,
+      action: "ORG_FEATURE_TOGGLED",
+      details: { feature_id: featureId, is_enabled: newVal },
+    });
     setToggles((prev) =>
       prev.some((t) => t.feature_id === featureId)
         ? prev.map((t) => t.feature_id === featureId ? { ...t, is_enabled: newVal } : t)
@@ -249,13 +280,22 @@ export default function PlatformDashboard() {
     router.replace("/(platform)/login");
   };
 
+  const activeApplicationCount = applications.filter((a) =>
+    ["submitted", "under_review", "info_required", "approved", "provision_failed"].includes(a.status),
+  ).length;
+
   // ── Sidebar nav ────────────────────────────────────────
   const NAV: { id: Tab; label: string; badge?: number }[] = [
-    { id: "dashboard", label: "Dashboard" },
-    { id: "pending",   label: "Pending",   badge: stats.pending },
-    { id: "approved",  label: "Approved"  },
-    { id: "toggles",   label: "Features"  },
-    { id: "billing",   label: "Billing"   },
+    { id: "dashboard",    label: "Dashboard" },
+    { id: "applications", label: "Applications", badge: activeApplicationCount },
+    { id: "provisioning", label: "Provisioning", badge: provJobs.filter((j) => j.status === "failed").length },
+    { id: "categories",   label: "Categories" },
+    { id: "templates",    label: "Templates" },
+    { id: "health",       label: "Tenant Health" },
+    { id: "pending",      label: "Legacy Pending", badge: stats.pending },
+    { id: "approved",     label: "Approved" },
+    { id: "toggles",      label: "Features" },
+    { id: "billing",      label: "Billing" },
   ];
 
   const pendingOrgs  = orgs.filter((o) => o.status === "pending");
@@ -285,7 +325,7 @@ export default function PlatformDashboard() {
         {/* Brand */}
         <View style={[styles.sidebarHeader, { borderBottomColor: colors.border.DEFAULT }]}>
           <View style={styles.brandLogo}>
-            <Text style={{ fontWeight: fontWeight.black, fontSize: fontSize.base, color: "#fff" }}>G</Text>
+            <Text variant="body" color="white" weight="black">G</Text>
           </View>
           <View style={layout.fill}>
             <Text style={{ fontWeight: fontWeight.bold, fontSize: fontSize.sm, color: colors.text.primary }}>GMIS Admin</Text>
@@ -352,9 +392,9 @@ export default function PlatformDashboard() {
             <View style={[layout.row, { gap: spacing[3], flexWrap: "wrap", marginBottom: spacing[5] }]}>
               {[
                 { label: "Total orgs",  value: stats.total,    color: colors.text.primary },
-                { label: "Pending",     value: stats.pending,  color: "#fbbf24" },
-                { label: "Approved",    value: stats.approved, color: "#4ade80" },
-                { label: "Locked",      value: stats.locked,   color: "#f87171" },
+                { label: "Pending",     value: stats.pending,  color: colors.status.warning },
+                { label: "Approved",    value: stats.approved, color: colors.status.success },
+                { label: "Locked",      value: stats.locked,   color: colors.status.error },
               ].map(({ label, value, color }) => (
                 <Card key={label} style={[styles.statCard]}>
                   <Text style={{ fontSize: fontSize["3xl"], fontWeight: fontWeight.black, color }}>{value}</Text>
@@ -369,6 +409,55 @@ export default function PlatformDashboard() {
               <OrgList orgs={orgs.slice(0, 8)} colors={colors} onSelect={setSelected} onApprove={approveOrg} onLock={toggleLock} />
             </Card>
           </>
+        )}
+
+        {/* ── PHASE 1: GLOBAL APPLICATIONS PIPELINE ── */}
+        {tab === "applications" && (
+          <ApplicationsPanel
+            applications={applications}
+            onRefresh={() => loadData(true)}
+            onToast={(m, ok) => showToast(m, Boolean(ok))}
+          />
+        )}
+
+        {/* ── PHASE 1: AUTOMATED PROVISIONING PIPELINE ── */}
+        {tab === "provisioning" && (
+          <ProvisioningPanel
+            jobs={provJobs}
+            onRefresh={() => loadData(true)}
+            onToast={(m, ok) => showToast(m, Boolean(ok))}
+          />
+        )}
+
+        {/* ── PHASE 1: INSTITUTION CATEGORIES ── */}
+        {tab === "categories" && (
+          <CategoriesPanel
+            adminId={adminId}
+            categories={categories}
+            onRefresh={() => loadData(true)}
+            onToast={(m, ok) => showToast(m, Boolean(ok))}
+          />
+        )}
+
+        {/* ── PHASE 1: ACADEMIC STRUCTURE TEMPLATES ── */}
+        {tab === "templates" && (
+          <TemplatesPanel
+            adminId={adminId}
+            templates={templates}
+            onRefresh={() => loadData(true)}
+            onToast={(m, ok) => showToast(m, Boolean(ok))}
+          />
+        )}
+
+        {/* ── PHASE 1: TENANT HEALTH MONITORING ── */}
+        {tab === "health" && (
+          <TenantHealthPanel
+            adminId={adminId}
+            orgs={orgs}
+            healthChecks={healthChecks}
+            onRefresh={() => loadData(true)}
+            onToast={(m, ok) => showToast(m, Boolean(ok))}
+          />
         )}
 
         {/* ── PENDING TAB ── */}
@@ -475,7 +564,7 @@ export default function PlatformDashboard() {
                               { backgroundColor: isEnabled(feat.id) ? brand.blue : colors.bg.hover },
                             ]}
                           >
-                            <View style={[styles.toggleKnob, { left: isEnabled(feat.id) ? spacing[5] : spacing[1] }]} />
+                            <View style={[styles.toggleKnob, { backgroundColor: colors.bg.card, left: isEnabled(feat.id) ? spacing[5] : spacing[1] }]} />
                           </TouchableOpacity>
                         </View>
                       ))}
@@ -497,8 +586,8 @@ export default function PlatformDashboard() {
 
             <View style={[layout.row, { gap: spacing[3], flexWrap: "wrap", marginBottom: spacing[5] }]}>
               {[
-                { label: "Active schools",    value: orgs.filter((o) => o.status === "approved").length, color: "#4ade80" },
-                { label: "Overdue payments",  value: orgs.filter((o) => o.payment_status === "overdue").length, color: "#f87171" },
+                { label: "Active schools",    value: orgs.filter((o) => o.status === "approved").length, color: colors.status.success },
+                { label: "Overdue payments",  value: orgs.filter((o) => o.payment_status === "overdue").length, color: colors.status.error },
                 { label: "Total registered",  value: orgs.length, color: colors.text.primary },
               ].map(({ label, value, color }) => (
                 <Card key={label} style={styles.statCard}>
@@ -706,8 +795,8 @@ function OrgDetailModal({ org, colors, onClose, onApprove, onReject, onLock }: {
           <View style={{ marginTop: spacing[5], gap: spacing[3] }}>
             {org.status === "pending" && (
               <TouchableOpacity onPress={onApprove} activeOpacity={0.75} style={[styles.modalBtn, { backgroundColor: brand.blue }]}>
-                <Icon name="ui-check" size="sm" color="#fff" />
-                <Text style={{ color: "#fff", fontWeight: fontWeight.bold, marginLeft: spacing[2] }}>Approve school</Text>
+                <Icon name="ui-check" size="sm" color={colors.text.white} />
+                <Text style={{ color: colors.text.white, fontWeight: fontWeight.bold, marginLeft: spacing[2] }}>Approve school</Text>
               </TouchableOpacity>
             )}
             {org.status === "approved" && (
@@ -759,8 +848,8 @@ const styles = StyleSheet.create({
   statCard: { flex: 1, minWidth: 100, alignItems: "center", padding: spacing[4] },
   orgSelectRow: { flexDirection: "row", alignItems: "center", padding: spacing[3], borderRadius: radius.lg, borderWidth: 1, marginBottom: spacing[2] },
   toggle: { width: 44, height: 24, borderRadius: 12, position: "relative" },
-  toggleKnob: { width: 20, height: 20, backgroundColor: "#fff", borderRadius: 10, position: "absolute", top: 2 },
-  btnSm: { flexDirection: "row", alignItems: "center", paddingHorizontal: spacing[3], paddingVertical: spacing[1] + 1, borderRadius: radius.full, borderWidth: 1, borderColor: "rgba(255,255,255,0.12)", backgroundColor: "rgba(255,255,255,0.05)" },
+  toggleKnob: { width: 20, height: 20, borderRadius: 10, position: "absolute", top: 2 },
+  btnSm: { flexDirection: "row", alignItems: "center", paddingHorizontal: spacing[3], paddingVertical: spacing[1] + 1, borderRadius: radius.full, borderWidth: 1, borderColor: brand.blueAlpha20, backgroundColor: brand.blueAlpha10 },
   actionBtn: { paddingHorizontal: spacing[3], paddingVertical: spacing[1], borderRadius: radius.full, borderWidth: 1 },
   modal: { position: "absolute", top: "5%", left: "5%", right: "5%", bottom: "5%", borderRadius: radius["2xl"], borderWidth: 1, padding: spacing[6], zIndex: 10, maxWidth: 560, alignSelf: "center", width: "90%" },
   modalBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", paddingVertical: spacing[3], borderRadius: radius.xl },

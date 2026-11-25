@@ -9,11 +9,12 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { View, ScrollView, TouchableOpacity, StyleSheet } from "react-native";
-import { useLocalSearchParams } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import { useAuth }         from "@/context/AuthContext";
 import { useTenant }       from "@/context/TenantContext";
 import { getTenantClient } from "@/lib/supabase";
 import { Text, Card, Badge, Spinner, EmptyState } from "@/components/ui";
+import { Icon } from "@/components/ui/Icon";
 import { AppShell } from "@/components/layout";
 import { useTheme }      from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
@@ -28,8 +29,9 @@ interface AttendRecord {
 }
 
 export default function ParentAttendance() {
+  const router           = useRouter();
   const { ward }         = useLocalSearchParams<{ ward: string }>();
-  const { user }         = useAuth();
+  const { user, signOut }= useAuth();
   const { tenant, slug } = useTenant();
   const { colors }       = useTheme();
   const { pagePadding }  = useResponsive();
@@ -69,7 +71,7 @@ export default function ParentAttendance() {
 
   return (
     <AppShell role="parent" user={shellUser} schoolName={tenant?.name || ""} pageTitle="Attendance"
-      onLogout={async () => {}}>
+      onLogout={async () => { await signOut(); router.replace("/(tenant)/login"); }}>
       <ScrollView
         style={[layout.fill, { backgroundColor: colors.bg.primary }]}
         contentContainerStyle={{ padding: pagePadding, gap: spacing[4] }}
@@ -98,9 +100,10 @@ export default function ParentAttendance() {
                   </View>
                 </View>
                 {rate < 75 && (
-                  <View style={[styles.warning, { backgroundColor: colors.status.warningBg, borderColor: colors.status.warningBorder }]}>
+                  <View style={[styles.warning, layout.row, { gap: spacing[2], backgroundColor: colors.status.warningBg, borderColor: colors.status.warningBorder }]}>
+                    <Icon name="status-warning" size="sm" color={colors.status.warning} />
                     <Text style={{ color: colors.status.warning, fontSize: fontSize.xs, fontWeight: fontWeight.semibold }}>
-                      ⚠ Attendance below 75% threshold
+                      Attendance below 75% threshold
                     </Text>
                   </View>
                 )}

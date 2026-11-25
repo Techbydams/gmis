@@ -30,11 +30,12 @@
 import { useEffect, useRef }            from "react";
 import { Slot, useRouter, useSegments } from "expo-router";
 import { View }                         from "react-native";
-import { Spinner }                      from "@/components/ui";
+import { Spinner, EmptyState }          from "@/components/ui";
 import { Text }                         from "@/components/ui/Text";
 import { useTenant }                    from "@/context/TenantContext";
 import { AuthProvider, useAuth }        from "@/context/AuthContext";
 import { useTheme }                     from "@/context/ThemeContext";
+import { FEATURE_KEYS, featureKeyForTenantSegments, isFeatureEnabledForTenant } from "@/lib/features";
 import { layout }                       from "@/styles/shared";
 import { spacing }                      from "@/theme/tokens";
 import { registerForPushNotifications } from "@/lib/notifications";
@@ -63,6 +64,7 @@ const ROLE_GROUPS: Record<string, string> = {
 // ── Auth Gate (inner — has AuthContext) ────────────────────
 function AuthGate() {
   const { user, loading }  = useAuth();
+  const { tenant }         = useTenant();
   const router             = useRouter();
   const segments           = useSegments();
   const { colors }         = useTheme();
@@ -127,11 +129,40 @@ function AuthGate() {
     // All good — user is authenticated, on the right section
   }, [user, loading, segments]);
 
+  const afterTenant = segments[1] as string | undefined;
+  const onPublicPage = !afterTenant || PUBLIC_SEGMENTS.has(afterTenant);
+  const requiredFeature = featureKeyForTenantSegments(segments as string[]);
+  const isParentPortalDisabled =
+    user?.role === "parent" && !isFeatureEnabledForTenant(tenant, FEATURE_KEYS.PARENT_PORTAL);
+  const isFeatureBlocked =
+    Boolean(user) &&
+    !onPublicPage &&
+    (isParentPortalDisabled || !isFeatureEnabledForTenant(tenant, requiredFeature));
+
   // ── Loading state ──────────────────────────────────────
   if (loading) {
     return (
       <View style={[layout.fill, layout.centred, { backgroundColor: colors.bg.primary }]}>
         <Spinner size="lg" label="Loading..." />
+      </View>
+    );
+  }
+
+  if (isFeatureBlocked && user) {
+    const dashboard = ROLE_DASHBOARDS[user.role] ?? ROLE_DASHBOARDS.student;
+    return (
+      <View style={[layout.fill, layout.centred, { backgroundColor: colors.bg.primary, paddingHorizontal: spacing[6] }]}>
+        <EmptyState
+          icon="status-locked"
+          title="Module unavailable"
+          description={
+            isParentPortalDisabled
+              ? "The Parent Portal is currently disabled for this institution."
+              : "This module is disabled for your institution. Contact your administrator."
+          }
+          actionLabel={isParentPortalDisabled ? undefined : "Go to Dashboard"}
+          onAction={isParentPortalDisabled ? undefined : () => router.replace(dashboard as any)}
+        />
       </View>
     );
   }

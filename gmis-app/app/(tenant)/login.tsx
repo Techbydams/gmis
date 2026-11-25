@@ -322,11 +322,17 @@ export default function SchoolLogin() {
                 <View style={{ flex: 1, height: 1, backgroundColor: colors.border.DEFAULT }} />
               </View>
 
-              {/* New student */}
-              <View style={layout.centredH}>
+              {/* New student & pre-registered activation */}
+              <View style={[layout.centredH, { gap: spacing[2] }]}>
                 <Text variant="caption" color="secondary">
                   New student?{" "}
                   <Text variant="caption" color="link" weight="bold" onPress={() => router.push("/signup" as any)}>Create account</Text>
+                </Text>
+                <Text variant="caption" color="muted">
+                  Pre-registered by school?{" "}
+                  <Text variant="caption" color="link" weight="semibold" onPress={() => router.push(`/(tenant)/setup?role=${role}` as any)}>
+                    Activate {role} account →
+                  </Text>
                 </Text>
               </View>
 

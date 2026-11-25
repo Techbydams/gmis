@@ -10,6 +10,7 @@ import { Text }      from "@/components/ui/Text";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { AppShell }  from "@/components/layout";
 import { useTheme }  from "@/context/ThemeContext";
+import { ROUTE_FEATURE_MAP, isFeatureEnabledForTenant } from "@/lib/features";
 import { brand, spacing, radius, fontWeight } from "@/theme/tokens";
 import { layout }    from "@/styles/shared";
 
@@ -32,6 +33,9 @@ export default function AdminMore() {
   const { colors }        = useTheme();
 
   const shellUser = { name: user?.email || "Admin", role: "admin" as const };
+  const visibleItems = MORE_ITEMS.filter((item) =>
+    isFeatureEnabledForTenant(tenant, ROUTE_FEATURE_MAP[item.href]),
+  );
 
   return (
     <AppShell
@@ -49,7 +53,7 @@ export default function AdminMore() {
         <Text variant="heading" color="primary" style={{ marginBottom: spacing[1] }}>More</Text>
         <Text variant="caption" color="muted" style={{ marginBottom: spacing[5] }}>Admin tools & settings</Text>
 
-        {MORE_ITEMS.map((item) => (
+        {visibleItems.map((item) => (
           <TouchableOpacity
             key={item.href}
             onPress={() => router.push(item.href as any)}

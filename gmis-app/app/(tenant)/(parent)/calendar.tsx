@@ -9,6 +9,7 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { View, ScrollView, StyleSheet } from "react-native";
+import { useRouter }       from "expo-router";
 import { useAuth }         from "@/context/AuthContext";
 import { useTenant }       from "@/context/TenantContext";
 import { getTenantClient } from "@/lib/supabase";
@@ -24,7 +25,7 @@ interface CalEvent {
   id: string;
   title: string;
   description: string | null;
-  start_date: string;
+  event_date: string;
   end_date: string | null;
   event_type: string | null;
 }
@@ -38,7 +39,8 @@ const EVENT_COLORS: Record<string, string> = {
 };
 
 export default function ParentCalendar() {
-  const { user }         = useAuth();
+  const router           = useRouter();
+  const { user, signOut }= useAuth();
   const { tenant, slug } = useTenant();
   const { colors }       = useTheme();
   const { pagePadding }  = useResponsive();
@@ -56,9 +58,10 @@ export default function ParentCalendar() {
     if (!db) return;
     const { data } = await db
       .from("academic_calendar")
-      .select("id, title, description, start_date, end_date, event_type")
-      .gte("start_date", new Date().toISOString().split("T")[0])
-      .order("start_date");
+      .select("id, title, description, event_date, end_date, event_type")
+      .eq("is_published", true)
+      .gte("event_date", new Date().toISOString().split("T")[0])
+      .order("event_date");
     setEvents((data || []) as CalEvent[]);
     setLoading(false);
   };
@@ -66,14 +69,14 @@ export default function ParentCalendar() {
   const formatDate = (d: string) =>
     new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
-  const isUpcoming = (e: CalEvent) => new Date(e.start_date) >= new Date();
+  const isUpcoming = (e: CalEvent) => new Date(e.event_date) >= new Date();
   const isPast     = (e: CalEvent) => !isUpcoming(e);
 
   const shellUser = { name: user?.email || "Parent", role: "parent" as const };
 
   return (
     <AppShell role="parent" user={shellUser} schoolName={tenant?.name || ""} pageTitle="Academic Calendar"
-      onLogout={async () => {}}>
+      onLogout={async () => { await signOut(); router.replace("/(tenant)/login"); }}>
       <ScrollView
         style={[layout.fill, { backgroundColor: colors.bg.primary }]}
         contentContainerStyle={{ padding: pagePadding, gap: spacing[4] }}
@@ -100,8 +103,8 @@ export default function ParentCalendar() {
                       <Text variant="caption" color="secondary" style={{ marginTop: 2 }}>{e.description}</Text>
                     )}
                     <Text style={{ fontSize: fontSize.xs, color: color, marginTop: spacing[1], fontWeight: fontWeight.semibold }}>
-                      {formatDate(e.start_date)}
-                      {e.end_date && e.end_date !== e.start_date ? ` – ${formatDate(e.end_date)}` : ""}
+                      {formatDate(e.event_date)}
+                      {e.end_date && e.end_date !== e.event_date ? ` – ${formatDate(e.end_date)}` : ""}
                     </Text>
                   </View>
                   {e.event_type && (

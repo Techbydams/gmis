@@ -35,7 +35,7 @@ interface Result {
 export default function ParentResults() {
   const router                    = useRouter();
   const { ward }                  = useLocalSearchParams<{ ward: string }>();
-  const { user }                  = useAuth();
+  const { user, signOut }         = useAuth();
   const { tenant, slug }          = useTenant();
   const { colors }                = useTheme();
   const { pagePadding }           = useResponsive();
@@ -87,7 +87,7 @@ export default function ParentResults() {
 
   return (
     <AppShell role="parent" user={shellUser} schoolName={tenant?.name || ""} pageTitle="Results"
-      onLogout={async () => {}}>
+      onLogout={async () => { await signOut(); router.replace("/(tenant)/login"); }}>
       <ScrollView
         style={[layout.fill, { backgroundColor: colors.bg.primary }]}
         contentContainerStyle={{ padding: pagePadding, gap: spacing[4] }}

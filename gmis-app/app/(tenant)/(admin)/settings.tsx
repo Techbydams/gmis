@@ -22,22 +22,42 @@ import { layout }          from "@/styles/shared";
 import { getInitials }     from "@/lib/helpers";
 import { useAutoLoad }     from "@/lib/useAutoLoad";
 
-interface FeatureToggle { id: string; feature_key: string; is_enabled: boolean; }
+interface CampusModuleRow {
+  key: string;
+  label: string;
+  platformAllowed: boolean;
+  campusDisabled: boolean;
+}
+
+const CAMPUS_MODULES: { key: string; label: string }[] = [
+  { key: "results",           label: "Results & Transcripts" },
+  { key: "timetable",         label: "Class Timetable" },
+  { key: "semester_reg",      label: "Course Registration" },
+  { key: "essa_fee_payment",  label: "Student Payments" },
+  { key: "attendance",        label: "Attendance & QR" },
+  { key: "gpa_calculator",    label: "GPA Calculator" },
+  { key: "clearance",         label: "Student Clearance" },
+  { key: "academic_calendar", label: "Academic Calendar" },
+  { key: "chat_system",       label: "Campus Chat" },
+  { key: "social_feed",       label: "Social Feed" },
+  { key: "voting_system",     label: "Elections & Voting" },
+  { key: "ai_assistant",      label: "AI Assistant" },
+];
 
 export default function AdminSettings() {
   const router             = useRouter();
   const { user, signOut }  = useAuth();
-  const { tenant, slug }   = useTenant();
+  const { tenant, slug, refreshFeatures } = useTenant();
   const { colors, isDark, toggleTheme } = useTheme();
   const { pagePadding }    = useResponsive();
 
   const { showToast }     = useToast();
-  const [features,        setFeatures]        = useState<FeatureToggle[]>([]);
+  const [disabledModules, setDisabledModules] = useState<string[]>([]);
   const [loading,         setLoading]         = useState(true);
-  const [adminRecord,     setAdminRecord]      = useState<any>(null);
-  const [uploadingPic,    setUploadingPic]     = useState(false);
-  const [paystackKey,     setPaystackKey]      = useState("");
-  const [paystackSaving,  setPaystackSaving]   = useState(false);
+  const [adminRecord,     setAdminRecord]     = useState<any>(null);
+  const [uploadingPic,    setUploadingPic]    = useState(false);
+  const [paystackKey,     setPaystackKey]     = useState("");
+  const [paystackSaving,  setPaystackSaving]  = useState(false);
 
   const db = useMemo(() => {
     if (!tenant) return null;
@@ -48,14 +68,15 @@ export default function AdminSettings() {
 
   const load = async () => {
     if (!db || !user) return;
-    const [featRes, adminRes, settingsRes] = await Promise.all([
-      db.from("org_feature_toggles").select("id, feature_key:features(key), is_enabled").limit(20),
+    const [adminRes, settingsRes] = await Promise.all([
       db.from("admin_users").select("id, full_name, email, role, profile_picture_url").eq("supabase_uid", user.id).maybeSingle(),
-      db.from("org_settings").select("paystack_public_key").maybeSingle(),
+      db.from("org_settings").select("paystack_public_key, disabled_modules").maybeSingle(),
     ]);
-    if (featRes.data) setFeatures((featRes.data as any[]).map((d) => ({ id: d.id, feature_key: d.feature_key?.key || d.feature_key, is_enabled: d.is_enabled })));
     if (adminRes.data) setAdminRecord(adminRes.data);
-    if (settingsRes.data) setPaystackKey((settingsRes.data as any)?.paystack_public_key || "");
+    if (settingsRes.data) {
+      setPaystackKey((settingsRes.data as any)?.paystack_public_key || "");
+      setDisabledModules(Array.isArray((settingsRes.data as any)?.disabled_modules) ? (settingsRes.data as any).disabled_modules : []);
+    }
     setLoading(false);
   };
 
@@ -98,10 +119,37 @@ export default function AdminSettings() {
     } finally { setUploadingPic(false); }
   };
 
-  const toggleFeature = async (id: string, enabled: boolean) => {
+  const masterSet = new Set(tenant?.masterFeatures ?? tenant?.features ?? []);
+  const hasMasterLoaded = Boolean(tenant?.featuresLoaded);
+  const features: CampusModuleRow[] = CAMPUS_MODULES.map((m) => ({
+    key:             m.key,
+    label:           m.label,
+    platformAllowed: !hasMasterLoaded || masterSet.has(m.key),
+    campusDisabled:  disabledModules.includes(m.key),
+  }));
+
+  const toggleCampusModule = async (key: string, enableOnCampus: boolean) => {
     if (!db) return;
-    await db.from("org_feature_toggles").update({ is_enabled: enabled } as any).eq("id", id);
-    setFeatures((prev) => prev.map((f) => f.id === id ? { ...f, is_enabled: enabled } : f));
+    if (enableOnCampus && hasMasterLoaded && !masterSet.has(key)) {
+      showToast({ message: "Locked by GMIS platform plan. Contact GMIS support to enable.", variant: "warning" });
+      return;
+    }
+    const nextDisabled = enableOnCampus
+      ? disabledModules.filter((k) => k !== key)
+      : [...new Set([...disabledModules, key])];
+
+    const { error } = await db
+      .from("org_settings")
+      .update({ disabled_modules: nextDisabled } as any)
+      .neq("id", "00000000-0000-0000-0000-000000000000");
+
+    if (error) {
+      showToast({ message: error.message || "Could not update module preference.", variant: "error" });
+      return;
+    }
+    setDisabledModules(nextDisabled);
+    await refreshFeatures();
+    showToast({ message: "Campus module setting updated.", variant: "success" });
   };
 
   const adminUser = { name: user?.email || "Admin", role: "admin" as const };
@@ -224,23 +272,35 @@ export default function AdminSettings() {
           </TouchableOpacity>
         </Card>
 
-        {/* Feature toggles */}
+        {/* Campus Module Toggles (never overrides Master plan blocks) */}
         {loading ? (
           <View style={[layout.centred, { paddingVertical: spacing[6] }]}><Spinner size="sm" /></View>
         ) : features.length > 0 ? (
           <Card>
-            <Text variant="label" weight="bold" color="primary" style={{ marginBottom: spacing[3] }}>Feature Toggles</Text>
-            {features.map((f, i) => (
-              <View key={f.id} style={[layout.rowBetween, { paddingVertical: spacing[3], borderBottomWidth: i < features.length - 1 ? 1 : 0, borderBottomColor: colors.border.subtle }]}>
-                <Text variant="label" color="primary">{f.feature_key}</Text>
-                <Switch
-                  value={f.is_enabled}
-                  onValueChange={(v) => toggleFeature(f.id, v)}
-                  trackColor={{ false: colors.border.DEFAULT, true: brand.blue }}
-                  thumbColor="#fff"
-                />
-              </View>
-            ))}
+            <Text variant="label" weight="bold" color="primary" style={{ marginBottom: spacing[1] }}>Campus Modules</Text>
+            <Text variant="micro" color="muted" style={{ marginBottom: spacing[3] }}>
+              Enable or disable modules available under your institution&apos;s GMIS plan.
+            </Text>
+            {features.map((f, i) => {
+              const active = f.platformAllowed && !f.campusDisabled;
+              return (
+                <View key={f.key} style={[layout.rowBetween, { paddingVertical: spacing[3], borderBottomWidth: i < features.length - 1 ? 1 : 0, borderBottomColor: colors.border.subtle }]}>
+                  <View style={layout.fill}>
+                    <Text variant="label" color="primary">{f.label}</Text>
+                    {!f.platformAllowed && (
+                      <Text variant="micro" color="muted">Disabled at platform plan level</Text>
+                    )}
+                  </View>
+                  <Switch
+                    value={active}
+                    disabled={!f.platformAllowed}
+                    onValueChange={(v) => toggleCampusModule(f.key, v)}
+                    trackColor={{ false: colors.border.DEFAULT, true: brand.blue }}
+                    thumbColor="#fff"
+                  />
+                </View>
+              );
+            })}
           </Card>
         ) : null}
 

@@ -21,6 +21,7 @@ import { Card }          from "@/components/ui/Card";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { AppShell }      from "@/components/layout";
 import { useTheme }      from "@/context/ThemeContext";
+import { ROUTE_FEATURE_MAP, isFeatureEnabledForTenant } from "@/lib/features";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
 import { layout }        from "@/styles/shared";
 import { getInitials }   from "@/lib/helpers";
@@ -94,6 +95,9 @@ export default function LecturerMore() {
   };
 
   const shellUser = { name: lecturer?.full_name || user?.email || "Lecturer", role: "lecturer" as const };
+  const visibleItems = MORE_ITEMS.filter((item) =>
+    isFeatureEnabledForTenant(tenant, ROUTE_FEATURE_MAP[item.href]),
+  );
 
   return (
     <AppShell
@@ -141,7 +145,7 @@ export default function LecturerMore() {
           </View>
         </Card>
 
-        {MORE_ITEMS.map((item) => (
+        {visibleItems.map((item) => (
           <TouchableOpacity
             key={item.href}
             onPress={() => router.push(item.href as any)}

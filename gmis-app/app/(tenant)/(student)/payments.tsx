@@ -13,8 +13,8 @@ import { useState, useMemo } from "react";
 import { View, ScrollView, TouchableOpacity, StyleSheet, RefreshControl, Platform, Linking } from "react-native";
 import { useAuth }   from "@/context/AuthContext";
 import { useTenant } from "@/context/TenantContext";
-import { getTenantClient } from "@/lib/supabase";
-import { formatNaira, formatDate } from "@/lib/helpers";
+import { getTenantClient, supabase as masterSupabase } from "@/lib/supabase";
+import { formatNaira, formatDate, escapeHtml } from "@/lib/helpers";
 import { Text, Card, Badge, Button, StatCard, SkeletonDashboard, useToast } from "@/components/ui";
 import { Icon } from "@/components/ui/Icon";
 import { AppShell } from "@/components/layout";
@@ -59,8 +59,20 @@ export default function StudentPayments() {
     if (!db || !user) return;
     if (!isRefresh) setLoading(true);
     try {
-      const { data: cfg } = await db.from("org_settings").select("paystack_public_key").maybeSingle();
-      if ((cfg as any)?.paystack_public_key) setPaystackKey((cfg as any).paystack_public_key);
+      const { data: cfg } = await db.from("org_settings_public").select("paystack_public_key").maybeSingle();
+      if ((cfg as any)?.paystack_public_key) {
+        setPaystackKey((cfg as any).paystack_public_key);
+      } else {
+        const { data: gwCfg } = await db
+          .from("payment_gateways_public")
+          .select("public_config, is_enabled")
+          .eq("gateway", "paystack")
+          .eq("is_enabled", true)
+          .maybeSingle();
+        if ((gwCfg as any)?.public_config?.public_key) {
+          setPaystackKey((gwCfg as any).public_config.public_key);
+        }
+      }
 
       const { data: s } = await db.from("students").select("id").eq("supabase_uid", user.id).maybeSingle();
       if (!s) { setLoading(false); return; }
@@ -84,56 +96,100 @@ export default function StudentPayments() {
 
   const isPaid = (feeTypeId: string) => payments.some((p) => p.status === "success" && p.fee_type_id === feeTypeId);
 
-  // Web-only Paystack integration
+  // Web-only Paystack integration (server-initiated invoice + server-side verification)
   const pay = async (fee: FeeItem) => {
     if (Platform.OS !== "web") {
       showToast({ message: "Online payment via the app is coming soon. Please use the web portal to pay.", variant: "info" });
       return;
     }
     if (!paystackKey) { showToast({ message: "Payment gateway not configured. Contact your admin.", variant: "warning" }); return; }
-    if (!studentId || !user) return;
+    if (!studentId || !user || !db || !slug) return;
     setPaying(fee.fee_types.id);
 
-    const ref = `GMIS-${Date.now()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
-    await db!.from("student_payments").insert({ student_id: studentId, fee_type_id: fee.fee_types.id, amount: fee.amount, reference: ref, status: "pending", session: fee.session } as any);
-
-    const loadPaystack = (cb: () => void) => {
-      const existing = document.getElementById("paystack-script");
-      if (existing) { cb(); return; }
-      const s = document.createElement("script");
-      s.id = "paystack-script"; s.src = "https://js.paystack.co/v1/inline.js";
-      s.onload = cb; document.head.appendChild(s);
-    };
-
-    loadPaystack(() => {
-      // @ts-ignore
-      const handler = window.PaystackPop.setup({
-        key: paystackKey, email: user!.email, amount: fee.amount * 100, ref, currency: "NGN",
-        label: `${fee.fee_types.name} — ${tenant?.name}`,
-        metadata: { custom_fields: [{ display_name: "Student ID", variable_name: "student_id", value: studentId }, { display_name: "Institution", variable_name: "school", value: tenant?.name }] },
-        ...(fee.paystack_subaccount ? { subaccount: fee.paystack_subaccount } : {}),
-        callback: async (res: { reference: string }) => {
-          await db!.from("student_payments").update({ status: "success", paystack_ref: res.reference, paid_at: new Date().toISOString() } as any).eq("reference", ref);
-          showToast({ message: `${formatNaira(fee.amount)} payment successful!`, variant: "success" });
-          setPaying(null); loadAll(true);
-        },
-        onClose: async () => {
-          await db!.from("student_payments").update({ status: "failed" } as any).eq("reference", ref);
-          showToast({ message: "Payment cancelled.", variant: "warning" });
-          setPaying(null);
-        },
+    try {
+      // 1. Initiate pending invoice strictly via SECURITY DEFINER RPC
+      const { data: initData, error: initErr } = await db.rpc("initiate_student_payment", {
+        p_student_id:       studentId,
+        p_fee_structure_id: fee.id,
+        p_gateway:          "paystack",
       });
-      handler.openIframe();
-    });
+
+      if (initErr || !(initData as any)?.reference) {
+        showToast({ message: initErr?.message || "Could not initiate fee payment.", variant: "error" });
+        setPaying(null);
+        return;
+      }
+
+      const ref    = String((initData as any).reference);
+      const amount = Number((initData as any).amount ?? fee.amount);
+      const curr   = String((initData as any).currency_code || "NGN");
+
+      const loadPaystack = (cb: () => void) => {
+        const existing = document.getElementById("paystack-script");
+        if (existing) { cb(); return; }
+        const s = document.createElement("script");
+        s.id = "paystack-script"; s.src = "https://js.paystack.co/v1/inline.js";
+        s.onload = cb; document.head.appendChild(s);
+      };
+
+      loadPaystack(() => {
+        // @ts-ignore
+        const handler = window.PaystackPop.setup({
+          key: paystackKey, email: user!.email, amount: Math.round(amount * 100), ref, currency: curr,
+          label: `${fee.fee_types.name} — ${tenant?.name}`,
+          metadata: { custom_fields: [{ display_name: "Student ID", variable_name: "student_id", value: studentId }, { display_name: "Institution", variable_name: "school", value: tenant?.name }] },
+          ...(fee.paystack_subaccount ? { subaccount: fee.paystack_subaccount } : {}),
+          callback: async (res: { reference: string }) => {
+            try {
+              const { data: sessData } = await db.auth.getSession();
+              const token = sessData?.session?.access_token;
+              if (!token) throw new Error("Session expired. Please refresh after verification.");
+
+              const { data: verifyData, error: verifyErr } = await masterSupabase.functions.invoke("verify-payment", {
+                headers: { Authorization: `Bearer ${token}` },
+                body:    { orgSlug: slug, reference: res.reference || ref, gateway: "paystack" },
+              });
+
+              if (verifyErr || !(verifyData as any)?.success) {
+                showToast({
+                  message: (verifyData as any)?.error || verifyErr?.message || "Payment captured — awaiting server verification.",
+                  variant: "warning",
+                });
+              } else {
+                showToast({ message: `${formatNaira(amount)} payment verified!`, variant: "success" });
+              }
+            } catch (vErr: any) {
+              showToast({ message: vErr?.message || "Verification pending — contact bursary if debited.", variant: "warning" });
+            } finally {
+              setPaying(null);
+              loadAll(true);
+            }
+          },
+          onClose: () => {
+            showToast({ message: "Payment window closed.", variant: "warning" });
+            setPaying(null);
+            loadAll(true);
+          },
+        });
+        handler.openIframe();
+      });
+    } catch (err: any) {
+      showToast({ message: err?.message || "Payment error.", variant: "error" });
+      setPaying(null);
+    }
   };
 
   const SC: Record<string, "green"|"amber"|"red"> = { success: "green", pending: "amber", failed: "red" };
 
   const printReceipt = (p: Payment) => {
     const date = p.paid_at ? new Date(p.paid_at).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "—";
+    const safeSchool = escapeHtml(tenant?.name || slug || "");
+    const safeFee    = escapeHtml(p.fee_types?.name || "—");
+    const safeRef    = escapeHtml(p.reference);
+    const safeDate   = escapeHtml(date);
     const html = `<!DOCTYPE html>
 <html><head><meta charset="utf-8">
-<title>Payment Receipt - ${p.reference}</title>
+<title>Payment Receipt - ${safeRef}</title>
 <style>
   body { font-family: Arial, sans-serif; max-width: 600px; margin: 40px auto; padding: 0 20px; color: #1e293b; }
   .header { text-align: center; border-bottom: 2px solid #2d6cff; padding-bottom: 20px; margin-bottom: 24px; }
@@ -149,15 +205,15 @@ export default function StudentPayments() {
 </style></head><body>
 <div class="header">
   <div class="logo">GMIS</div>
-  <div class="school">${tenant?.name || slug}</div>
+  <div class="school">${safeSchool}</div>
   <div class="badge">✓ Payment Confirmed</div>
 </div>
-<div class="amount">₦${p.amount.toLocaleString()}</div>
-<div class="row"><span class="label">Fee Type</span><span class="value">${p.fee_types?.name || "—"}</span></div>
-<div class="row"><span class="label">Reference</span><span class="value" style="font-family:monospace">${p.reference}</span></div>
-<div class="row"><span class="label">Payment Date</span><span class="value">${date}</span></div>
+<div class="amount">${escapeHtml(formatNaira(p.amount))}</div>
+<div class="row"><span class="label">Fee Type</span><span class="value">${safeFee}</span></div>
+<div class="row"><span class="label">Reference</span><span class="value" style="font-family:monospace">${safeRef}</span></div>
+<div class="row"><span class="label">Payment Date</span><span class="value">${safeDate}</span></div>
 <div class="row"><span class="label">Status</span><span class="value" style="color:#16a34a">Paid</span></div>
-<div class="footer">Generated by GMIS · ${tenant?.name} · This is an official payment receipt.</div>
+<div class="footer">Generated by GMIS · ${safeSchool} · This is an official payment receipt.</div>
 <br><button onclick="window.print()" style="display:block;margin:20px auto;padding:10px 24px;background:#2d6cff;color:#fff;border:none;border-radius:8px;font-size:16px;cursor:pointer">Print Receipt</button>
 </body></html>`;
 

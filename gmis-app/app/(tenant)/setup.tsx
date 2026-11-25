@@ -1,11 +1,10 @@
 // ============================================================
-// GMIS — Account Setup
-// Route: /(tenant)/setup?role=admin|lecturer|parent
+// GMIS — Account Setup (Hardened Phase 0)
+// Route: /(tenant)/setup?role=admin|lecturer|parent|student
 //
-// Three flows (identical logic to Vite version):
-//  admin:    sign up → verify in admin_users → update supabase_uid
-//  lecturer: find record by email → sign up → update supabase_uid
-//  parent:   find students by parent_email → sign up → update parent_supabase_uid
+// Zero direct unauthenticated SELECT/UPDATE on lecturers/admin_users/students.
+// Uses Supabase Auth sign-up / verified sign-in followed by the authoritative
+// SECURITY DEFINER RPC `claim_institution_account(p_role TEXT)`.
 // ============================================================
 
 /* · · · · · · · · · · · · · · · · · · · · · · · · · · · · ·
@@ -16,7 +15,6 @@ import { useState } from "react";
 import {
   View,
   ScrollView,
-  TouchableOpacity,
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
@@ -24,7 +22,7 @@ import {
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useTenant }       from "@/context/TenantContext";
 import { getTenantClient } from "@/lib/supabase";
-import { isValidPassword } from "@/lib/helpers";
+import { isValidEmail, isValidPassword } from "@/lib/helpers";
 import {
   Text, Input, Button, Card, Spinner,
 } from "@/components/ui";
@@ -35,26 +33,37 @@ import {
 } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 
-type SetupRole = "admin" | "lecturer" | "parent";
+type SetupRole = "admin" | "lecturer" | "parent" | "student";
 
-const ROLE_CONFIG: Record<SetupRole, { title: string; subtitle: string; hint: string; icon: "user-admin" | "user-lecturer" | "user-parent" }> = {
+const ROLE_CONFIG: Record<SetupRole, {
+  title: string;
+  subtitle: string;
+  hint: string;
+  icon: "user-admin" | "user-lecturer" | "user-parent" | "user-student";
+}> = {
   admin: {
     title:    "Set up your admin account",
-    subtitle: "Set your password to activate your GMIS admin account.",
-    hint:     "Once set up, sign in at the admin login page.",
+    subtitle: "Verify your institutional email and set your password to activate your admin portal.",
+    hint:     "Use the exact email registered in GMIS admin records. Email verification is required before activation.",
     icon:     "user-admin",
   },
   lecturer: {
     title:    "Activate your lecturer account",
-    subtitle: "Enter the email your admin registered for you, then set your password.",
-    hint:     "Enter the exact email your admin used when adding you. You can correct your display name above.",
+    subtitle: "Enter the email your admin registered for you and set your password.",
+    hint:     "Enter the exact email your admin used when adding you. Email verification is required before claiming your profile.",
     icon:     "user-lecturer",
   },
   parent: {
     title:    "Set up your parent account",
-    subtitle: "Enter the email you used during your child's registration, then set your password.",
-    hint:     "Enter the exact email you provided during your child's school registration. Once set up, sign in at the login page.",
+    subtitle: "Enter the parent email registered on your ward's profile, then set your password.",
+    hint:     "Enter the exact parent email linked by your school. Verify your email to link your wards.",
     icon:     "user-parent",
+  },
+  student: {
+    title:    "Activate your student account",
+    subtitle: "Set up login credentials for your pre-registered or bulk-imported student profile.",
+    hint:     "Enter the exact email registered for you by your school admissions/ICT office and verify it to activate.",
+    icon:     "user-student",
   },
 };
 
@@ -64,7 +73,9 @@ export default function SetupAccount() {
   const { tenant, slug, loading: tenantLoading } = useTenant();
   const { colors }                     = useTheme();
 
-  const role = (roleParam as SetupRole) || null;
+  const role = (["admin", "lecturer", "parent", "student"].includes(roleParam || "")
+    ? (roleParam as SetupRole)
+    : null);
 
   const [email,    setEmail]    = useState("");
   const [password, setPassword] = useState("");
@@ -73,193 +84,106 @@ export default function SetupAccount() {
   const [showPass, setShowPass] = useState(false);
   const [showConf, setShowConf] = useState(false);
   const [loading,  setLoading]  = useState(false);
+  const [awaitingVerify, setAwaitingVerify] = useState(false);
   const [errors,   setErrors]   = useState<Record<string, string>>({});
   const [toast,    setToast]    = useState<{ msg: string; type: "error" | "success" } | null>(null);
 
   const showToast = (msg: string, type: "error" | "success" = "error") => {
     setToast({ msg, type });
-    setTimeout(() => setToast(null), 4500);
+    setTimeout(() => setToast(null), 5000);
   };
 
-  // ── Validation ────────────────────────────────────────
   const validate = (): boolean => {
     const e: Record<string, string> = {};
-    if (!email.trim())                   e.email    = "Email is required";
-    if (!fullName.trim())                e.fullName = "Full name is required";
-    if (!password)                       e.password = "Password is required";
-    else if (!isValidPassword(password)) e.password = "Password must be at least 8 characters";
-    if (password !== confirm)            e.confirm  = "Passwords do not match";
+    if (!fullName.trim())                 e.fullName = "Full name is required";
+    if (!email.trim() || !isValidEmail(email)) e.email = "Valid email address is required";
+    if (!password)                        e.password = "Password is required";
+    else if (!isValidPassword(password))  e.password = "Password must be at least 8 characters";
+    if (password !== confirm)             e.confirm  = "Passwords do not match";
     setErrors(e);
     return Object.keys(e).length === 0;
   };
 
-  // ── Setup handler — mirrors Vite version exactly ──────
+  const claimProfile = async (db: ReturnType<typeof getTenantClient>, setupRole: SetupRole) => {
+    const { data, error: rpcErr } = await db.rpc("claim_institution_account", {
+      p_role: setupRole,
+    });
+
+    if (rpcErr || !data?.success) {
+      await db.auth.signOut().catch(() => {});
+      const msg = rpcErr?.message || `No unclaimed active ${setupRole} record found for your verified email.`;
+      showToast(msg);
+      return false;
+    }
+
+    const claimed = Number((data as any).claimed_count || 1);
+    if (setupRole === "parent") {
+      showToast(`Account activated! Linked ${claimed} student ward record(s).`, "success");
+    } else {
+      showToast(`${setupRole.charAt(0).toUpperCase() + setupRole.slice(1)} account activated!`, "success");
+    }
+
+    setTimeout(() => {
+      if (setupRole === "admin") {
+        router.replace("/(tenant)/(admin)/dashboard");
+      } else {
+        router.replace("/(tenant)/login");
+      }
+    }, 1400);
+    return true;
+  };
+
   const handleSetup = async () => {
-    if (!validate() || !tenant) return;
+    if (!role || !validate() || !tenant || !slug) return;
     setLoading(true);
 
-    const db         = getTenantClient(tenant.supabase_url, tenant.supabase_anon_key, slug!);
+    const db         = getTenantClient(tenant.supabase_url, tenant.supabase_anon_key, slug);
     const cleanEmail = email.trim().toLowerCase();
 
     try {
+      const { data: signUpData, error: signUpError } = await db.auth.signUp({
+        email:    cleanEmail,
+        password,
+        options:  { data: { full_name: fullName.trim(), role } },
+      });
 
-      // ── LECTURER flow ──────────────────────────────
-      if (role === "lecturer") {
-        // Step 1: Check lecturer exists (admin must add them first)
-        const { data: lecturer, error: lookupError } = await db
-          .from("lecturers")
-          .select("id, full_name, supabase_uid")
-          .eq("email", cleanEmail)
-          .eq("is_active", true)
-          .maybeSingle();
-
-        if (lookupError || !lecturer) {
-          showToast("Your email is not registered as a lecturer. Ask your admin to add you first.");
-          setLoading(false);
-          return;
-        }
-
-        const lecAny = lecturer as any;
-        if (lecAny.supabase_uid) {
-          showToast("This lecturer account is already activated. Use the login page.");
-          setLoading(false);
-          return;
-        }
-
-        // Step 2: Create Supabase auth account
-        const { data: authData, error: signUpError } = await db.auth.signUp({
-          email:    cleanEmail,
-          password,
-          options:  { data: { full_name: fullName.trim(), role: "lecturer" } },
-        });
-
-        if (signUpError) {
-          showToast(signUpError.message);
-          setLoading(false);
-          return;
-        }
-
-        // Step 3: Link auth UID to lecturers table
-        if (authData?.user?.id) {
-          await db.from("lecturers").update({
-            supabase_uid: authData.user.id,
-            full_name:    fullName.trim(),
-          } as any).eq("id", (lecturer as any).id);
-        }
-
-        showToast("Account activated! You can now sign in.", "success");
-        setTimeout(() => router.replace("/(tenant)/login"), 1500);
-        return;
-      }
-
-      // ── ADMIN flow ─────────────────────────────────
-      if (role === "admin") {
-        const { data: authData, error: signUpError } = await db.auth.signUp({
-          email:    cleanEmail,
-          password,
-          options:  { data: { full_name: fullName.trim(), role: "admin" } },
-        });
-
-        if (signUpError) {
-          if (signUpError.message.includes("already registered")) {
-            // Account exists — try signing in with the new password
-            const { error: signInError } = await db.auth.signInWithPassword({
-              email:    cleanEmail,
-              password,
-            });
-            if (signInError) {
-              showToast("Could not set up account. Please contact DAMS Tech support.");
-              setLoading(false);
-              return;
+      if (signUpError) {
+        if (signUpError.message.toLowerCase().includes("already registered")) {
+          const { data: signInData, error: signInErr } = await db.auth.signInWithPassword({
+            email: cleanEmail,
+            password,
+          });
+          if (signInErr) {
+            if (signInErr.message.toLowerCase().includes("email not confirmed")) {
+              setAwaitingVerify(true);
+              showToast("Please verify your email via the link sent to your inbox, then tap Complete Activation.");
+            } else {
+              showToast("An account with this email already exists. Please use your password or sign in.");
             }
-          } else {
-            showToast(signUpError.message);
-            setLoading(false);
             return;
           }
-        }
-
-        // Verify email is in admin_users table
-        const { data: adminRecord } = await db
-          .from("admin_users")
-          .select("id")
-          .eq("email", cleanEmail)
-          .maybeSingle();
-
-        const adminAny = adminRecord as any;
-        if (!adminAny) {
-          showToast("Your email is not registered as an admin for this institution. Contact DAMS Tech.");
-          await db.auth.signOut();
-          setLoading(false);
-          return;
-        }
-
-        // Update supabase_uid on admin_users
-        const { data: { user } } = await db.auth.getUser();
-        if (user) {
-          await db.from("admin_users")
-            .update({ supabase_uid: user.id } as any)
-            .eq("id", (adminRecord as any).id);
-        }
-
-        showToast("Admin account activated!", "success");
-        setTimeout(() => router.replace("/(tenant)/(admin)/dashboard"), 1500);
-        return;
-      }
-
-      // ── PARENT flow ────────────────────────────────
-      if (role === "parent") {
-        // Step 1: Find active students linked to this parent email
-        const { data: children, error: lookupErr } = await db
-          .from("students")
-          .select("id, first_name, last_name")
-          .eq("parent_email", cleanEmail)
-          .eq("status", "active");
-
-        if (lookupErr || !children || children.length === 0) {
-          showToast("No active students found with this parent email. Contact your child's school admin.");
-          setLoading(false);
-          return;
-        }
-
-        // Step 2: Create Supabase auth account
-        const { data: authData, error: signUpError } = await db.auth.signUp({
-          email:    cleanEmail,
-          password,
-          options:  { data: { full_name: fullName.trim(), role: "parent" } },
-        });
-
-        if (signUpError) {
-          if (signUpError.message.toLowerCase().includes("already registered")) {
-            showToast("An account with this email already exists. Please use the login page.");
-          } else {
-            showToast(signUpError.message);
+          if (!signInData.user?.email_confirmed_at) {
+            setAwaitingVerify(true);
+            await db.auth.signOut().catch(() => {});
+            showToast("Verify your email first, then tap Complete Activation.");
+            return;
           }
-          setLoading(false);
+          await claimProfile(db, role);
           return;
         }
-
-        // Step 3: Link parent_supabase_uid on all matching student records
-        if (authData?.user?.id) {
-          await db
-            .from("students")
-            .update({ parent_supabase_uid: authData.user.id } as any)
-            .eq("parent_email", cleanEmail);
-        }
-
-        const childCount = children.length;
-        const firstName  = (children[0] as any).first_name;
-        showToast(
-          `Account activated! You can monitor ${childCount > 1 ? `${childCount} children` : firstName}.`,
-          "success"
-        );
-        setTimeout(() => router.replace("/(tenant)/login"), 1500);
+        showToast(signUpError.message);
         return;
       }
 
-      // Unknown role
-      showToast("Invalid setup link. Please contact your administrator.");
+      // If Supabase returned a confirmed session immediately (confirmation disabled)
+      if (signUpData?.session && signUpData?.user?.email_confirmed_at) {
+        await claimProfile(db, role);
+        return;
+      }
 
+      // Otherwise wait for user to click verification email
+      setAwaitingVerify(true);
+      showToast("Verification email sent! Confirm your email, then click Complete Activation.", "success");
     } catch (err) {
       console.error("Setup error:", err);
       showToast("Something went wrong. Please try again.");
@@ -268,7 +192,41 @@ export default function SetupAccount() {
     }
   };
 
-  // ── Tenant loading ────────────────────────────────────
+  const handleCompleteVerifiedClaim = async () => {
+    if (!role || !tenant || !slug) return;
+    setLoading(true);
+    const db         = getTenantClient(tenant.supabase_url, tenant.supabase_anon_key, slug);
+    const cleanEmail = email.trim().toLowerCase();
+
+    try {
+      const { data: signInData, error: signInErr } = await db.auth.signInWithPassword({
+        email: cleanEmail,
+        password,
+      });
+
+      if (signInErr) {
+        showToast(
+          signInErr.message.toLowerCase().includes("email not confirmed")
+            ? "Email is not confirmed yet. Click the verification link in your inbox first."
+            : signInErr.message
+        );
+        return;
+      }
+
+      if (!signInData.user?.email_confirmed_at) {
+        showToast("Please verify your email link before activating.");
+        await db.auth.signOut().catch(() => {});
+        return;
+      }
+
+      await claimProfile(db, role);
+    } catch {
+      showToast("Could not complete activation. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   if (tenantLoading) {
     return (
       <View style={[layout.fill, layout.centred, { backgroundColor: colors.bg.primary }]}>
@@ -277,8 +235,7 @@ export default function SetupAccount() {
     );
   }
 
-  // ── Invalid role ──────────────────────────────────────
-  if (!role || !["admin", "lecturer", "parent"].includes(role)) {
+  if (!role) {
     return (
       <View style={[layout.fill, layout.centred, { backgroundColor: colors.bg.primary, paddingHorizontal: spacing[6] }]}>
         <Icon name="content-link" size="3xl" color={colors.text.muted} />
@@ -295,13 +252,11 @@ export default function SetupAccount() {
 
   const config = ROLE_CONFIG[role];
 
-  // ── Main render ───────────────────────────────────────
   return (
     <KeyboardAvoidingView
       style={[layout.fill, { backgroundColor: colors.bg.primary }]}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      {/* Toast */}
       {toast && (
         <View
           style={[
@@ -329,10 +284,8 @@ export default function SetupAccount() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.inner}>
-
-          {/* School banner */}
           {tenant && (
-            <View style={styles.schoolBanner}>
+            <View style={[styles.schoolBanner, { backgroundColor: brand.blue }]}>
               <View style={styles.schoolLogo}>
                 <Text style={{ fontWeight: fontWeight.black, fontSize: fontSize.sm, color: "#fff" }}>
                   {(tenant.name || slug || "G").slice(0, 2).toUpperCase()}
@@ -342,14 +295,13 @@ export default function SetupAccount() {
                 <Text style={{ fontWeight: fontWeight.bold, color: "#fff", fontSize: fontSize.base }}>
                   {tenant.name}
                 </Text>
-                <Text style={{ fontSize: fontSize.xs, color: "rgba(255,255,255,0.5)" }}>
+                <Text style={{ fontSize: fontSize.xs, color: "rgba(255,255,255,0.65)" }}>
                   {slug}.gmis.app
                 </Text>
               </View>
             </View>
           )}
 
-          {/* Header */}
           <View style={[layout.centredH, { marginBottom: spacing[6] }]}>
             <View style={[styles.roleIcon, { backgroundColor: colors.bg.hover, borderColor: colors.border.DEFAULT }]}>
               <Icon name={config.icon} size="2xl" color={brand.blue} />
@@ -362,79 +314,100 @@ export default function SetupAccount() {
             </Text>
           </View>
 
-          {/* Form card */}
           <Card padding="none" style={styles.card}>
+            {awaitingVerify ? (
+              <View style={{ gap: spacing[4] }}>
+                <View style={[styles.infoBanner, { backgroundColor: colors.status.infoBg, borderColor: colors.status.infoBorder, marginBottom: 0 }]}>
+                  <Icon name="status-info" size="sm" color={colors.status.info} filled />
+                  <Text style={{ flex: 1, fontSize: fontSize.xs, color: colors.status.info, marginLeft: spacing[2], lineHeight: 18 }}>
+                    Check <Text style={{ fontWeight: fontWeight.bold }}>{email.trim().toLowerCase()}</Text> and click the verification link before completing activation.
+                  </Text>
+                </View>
 
-            {/* Full name */}
-            <Input
-              label="Full name *"
-              value={fullName}
-              onChangeText={setFullName}
-              placeholder="Dr. Jane Smith"
-              iconLeft="user-account"
-              error={errors.fullName}
-            />
+                <Button
+                  label={loading ? "Verifying..." : "I've verified my email — Complete activation"}
+                  variant="primary"
+                  size="lg"
+                  full
+                  loading={loading}
+                  onPress={handleCompleteVerifiedClaim}
+                />
 
-            {/* Email */}
-            <Input
-              label="Email address *"
-              value={email}
-              onChangeText={setEmail}
-              placeholder="you@institution.edu"
-              keyboardType="email-address"
-              autoCapitalize="none"
-              iconLeft="nav-chat"
-              error={errors.email}
-            />
+                <Button
+                  label="Edit details"
+                  variant="secondary"
+                  size="md"
+                  full
+                  onPress={() => setAwaitingVerify(false)}
+                />
+              </View>
+            ) : (
+              <>
+                <Input
+                  label="Full name *"
+                  value={fullName}
+                  onChangeText={setFullName}
+                  placeholder="Dr. Jane Smith"
+                  iconLeft="user-account"
+                  error={errors.fullName}
+                />
 
-            {/* Password */}
-            <Input
-              label="Create password *"
-              value={password}
-              onChangeText={setPassword}
-              placeholder="Min. 8 characters"
-              secureTextEntry={!showPass}
-              autoComplete="new-password"
-              iconLeft="auth-password"
-              iconRight={showPass ? "auth-eye-off" : "auth-eye"}
-              onPressRight={() => setShowPass((v) => !v)}
-              error={errors.password}
-            />
+                <Input
+                  label="Email address *"
+                  value={email}
+                  onChangeText={setEmail}
+                  placeholder="you@institution.edu"
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  iconLeft="nav-chat"
+                  error={errors.email}
+                />
 
-            {/* Confirm */}
-            <Input
-              label="Confirm password *"
-              value={confirm}
-              onChangeText={setConfirm}
-              placeholder="Repeat password"
-              secureTextEntry={!showConf}
-              autoComplete="new-password"
-              iconLeft="auth-password"
-              iconRight={showConf ? "auth-eye-off" : "auth-eye"}
-              onPressRight={() => setShowConf((v) => !v)}
-              error={errors.confirm}
-            />
+                <Input
+                  label="Create password *"
+                  value={password}
+                  onChangeText={setPassword}
+                  placeholder="Min. 8 characters"
+                  secureTextEntry={!showPass}
+                  autoComplete="new-password"
+                  iconLeft="auth-password"
+                  iconRight={showPass ? "auth-eye-off" : "auth-eye"}
+                  onPressRight={() => setShowPass((v) => !v)}
+                  error={errors.password}
+                />
 
-            {/* Info hint */}
-            <View style={[styles.infoBanner, { backgroundColor: colors.status.infoBg, borderColor: colors.status.infoBorder }]}>
-              <Icon name="status-info" size="sm" color={colors.status.info} filled />
-              <Text style={{ flex: 1, fontSize: fontSize.xs, color: colors.status.info, marginLeft: spacing[2], lineHeight: 18 }}>
-                {config.hint}
-              </Text>
-            </View>
+                <Input
+                  label="Confirm password *"
+                  value={confirm}
+                  onChangeText={setConfirm}
+                  placeholder="Repeat password"
+                  secureTextEntry={!showConf}
+                  autoComplete="new-password"
+                  iconLeft="auth-password"
+                  iconRight={showConf ? "auth-eye-off" : "auth-eye"}
+                  onPressRight={() => setShowConf((v) => !v)}
+                  error={errors.confirm}
+                />
 
-            {/* Submit */}
-            <Button
-              label={loading ? "Activating..." : `Activate ${role} account`}
-              variant="primary"
-              size="lg"
-              full
-              loading={loading}
-              onPress={handleSetup}
-            />
+                <View style={[styles.infoBanner, { backgroundColor: colors.status.infoBg, borderColor: colors.status.infoBorder }]}>
+                  <Icon name="status-info" size="sm" color={colors.status.info} filled />
+                  <Text style={{ flex: 1, fontSize: fontSize.xs, color: colors.status.info, marginLeft: spacing[2], lineHeight: 18 }}>
+                    {config.hint}
+                  </Text>
+                </View>
+
+                <Button
+                  label={loading ? "Activating..." : `Activate ${role} account`}
+                  variant="primary"
+                  size="lg"
+                  full
+                  loading={loading}
+                  onPress={handleSetup}
+                />
+              </>
+            )}
           </Card>
 
-          {/* Already set up */}
           <View style={[layout.row, { justifyContent: "center", marginTop: spacing[4] }]}>
             <Text variant="caption" color="muted">
               Already set up?{" "}
@@ -443,14 +416,12 @@ export default function SetupAccount() {
               </Text>
             </Text>
           </View>
-
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
-// ── Styles ─────────────────────────────────────────────────
 const styles = StyleSheet.create({
   scroll: {
     flexGrow:          1,
@@ -482,7 +453,6 @@ const styles = StyleSheet.create({
     paddingVertical:   spacing[3],
     marginBottom:      spacing[5],
     borderRadius:      radius.xl,
-    backgroundColor:   "#1a3a8f",
   },
   schoolLogo: {
     width:           sizes.brandIconSize,
@@ -494,7 +464,7 @@ const styles = StyleSheet.create({
     flexShrink:      0,
   },
   roleIcon: {
-    width:        sizes.iconCircle,     // 88
+    width:        sizes.iconCircle,
     height:       sizes.iconCircle,
     borderRadius: sizes.iconCircle / 2,
     alignItems:   "center",

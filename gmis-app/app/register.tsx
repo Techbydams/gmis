@@ -24,7 +24,7 @@ import {
 import * as DocumentPicker from "expo-document-picker";
 import { useRouter } from "expo-router";
 import { supabase }        from "@/lib/supabase";
-import { isValidEmail, isValidPassword } from "@/lib/helpers";
+import { isValidEmail }    from "@/lib/helpers";
 import { Text, Button, Card } from "@/components/ui";
 import { Icon }            from "@/components/ui/Icon";
 import { useTheme }        from "@/context/ThemeContext";
@@ -85,8 +85,6 @@ interface FormData {
   admin_name:       string;
   admin_email:      string;
   admin_phone:      string;
-  password:         string;
-  confirm_password: string;
 }
 
 interface DocFile { name: string; size: number; webFile?: File }
@@ -287,7 +285,6 @@ export default function RegisterPage() {
     name: "", type: "university", slug: "", country: "Nigeria",
     state: "", phone: "", website: "", address: "",
     admin_name: "", admin_email: "", admin_phone: "",
-    password: "", confirm_password: "",
   });
 
   const set = (field: keyof FormData, value: string) => {
@@ -308,13 +305,15 @@ export default function RegisterPage() {
   const checkSlug = async () => {
     if (!form.slug || !isValidSlug(form.slug)) return;
     setCheckingSlug(true);
-    const { data } = await supabase
-      .from("organizations")
-      .select("id")
-      .eq("slug", form.slug)
-      .maybeSingle();
+    const { data, error } = await supabase.rpc("check_slug_available", {
+      p_slug: form.slug.trim().toLowerCase(),
+    });
     setCheckingSlug(false);
-    setSlugAvail(!data);
+    if (error) {
+      setSlugAvail(null);
+      return;
+    }
+    setSlugAvail(Boolean(data));
   };
 
   const validate = (s: number): boolean => {
@@ -333,9 +332,6 @@ export default function RegisterPage() {
       if (!form.admin_name.trim())              e.admin_name     = "Full name is required";
       if (!form.admin_email.trim())             e.admin_email    = "Email is required";
       else if (!isValidEmail(form.admin_email)) e.admin_email    = "Enter a valid email address";
-      if (!form.password)                        e.password      = "Password is required";
-      else if (form.password.length < 8)         e.password      = "Minimum 8 characters";
-      if (form.password !== form.confirm_password) e.confirm_password = "Passwords do not match";
     }
     if (s === 3) {
       if (!docs.cac)        e.cac        = "CAC certificate is required";
@@ -554,13 +550,17 @@ export default function RegisterPage() {
             <View>
               <Text style={[styles.stepTitle, { color: colors.text.primary }]}>Admin account</Text>
               <Text style={{ fontSize: fontSize.sm, color: colors.text.muted, marginBottom: spacing[5] }}>
-                This account will be the first admin of {form.name || "your institution"} on GMIS.
+                This administrator will own initial onboarding for {form.name || "your institution"} on GMIS.
               </Text>
               <Field label="Full name" value={form.admin_name} onChangeText={(v) => set("admin_name", v)} placeholder="Admin full name" error={errors.admin_name} required />
               <Field label="Email" value={form.admin_email} onChangeText={(v) => set("admin_email", v)} placeholder="admin@yourschool.edu.ng" error={errors.admin_email} required />
               <Field label="Phone (optional)" value={form.admin_phone} onChangeText={(v) => set("admin_phone", v)} placeholder="+234 800 000 0000" />
-              <Field label="Password" value={form.password} onChangeText={(v) => set("password", v)} placeholder="Min. 8 characters" secureTextEntry error={errors.password} required />
-              <Field label="Confirm password" value={form.confirm_password} onChangeText={(v) => set("confirm_password", v)} placeholder="Repeat password" secureTextEntry error={errors.confirm_password} required />
+              <View style={[styles.reviewNote, { backgroundColor: brand.blueAlpha10, borderColor: brand.blueAlpha20 }]}>
+                <Icon name="status-info" size="sm" color={brand.blue} />
+                <Text style={{ flex: 1, marginLeft: spacing[2], fontSize: fontSize.xs, color: brand.blue, lineHeight: 18 }}>
+                  Password setup happens after approval via secure account activation on your institution portal.
+                </Text>
+              </View>
             </View>
           )}
 

@@ -14,6 +14,7 @@ import { View, ScrollView, StyleSheet, Platform, RefreshControl } from "react-na
 import { useAuth }       from "@/context/AuthContext";
 import { useTenant }     from "@/context/TenantContext";
 import { getTenantClient } from "@/lib/supabase";
+import { escapeHtml } from "@/lib/helpers";
 import { useAutoLoad }   from "@/lib/useAutoLoad";
 import { calcGPA, calcCGPA, formatGPA, getHonourClass } from "@/lib/grading";
 import { Text, Card, Badge, Button, Spinner, EmptyState } from "@/components/ui";
@@ -28,8 +29,7 @@ import { layout } from "@/styles/shared";
 interface Student {
   id: string; first_name: string; last_name: string; matric_number: string;
   level: string; mode_of_entry: string; entry_session: string;
-  departments?: { name: string } | null;
-  faculties?: { name: string } | null;
+  departments?: { name: string; faculties?: { name: string } | null } | null;
 }
 interface Result {
   id: string; ca_score: number; exam_score: number;
@@ -65,7 +65,7 @@ export default function Transcript() {
     try {
       const { data: s } = await db
         .from("students")
-        .select("id, first_name, last_name, matric_number, level, mode_of_entry, entry_session, departments(name), faculties(name)")
+        .select("id, first_name, last_name, matric_number, level, mode_of_entry, entry_session, departments(name, faculties(name))")
         .eq("supabase_uid", user.id)
         .maybeSingle();
       if (!s) { setLoading(false); return; }
@@ -107,26 +107,27 @@ export default function Transcript() {
 
   const printTranscript = () => {
     if (!student) return;
+    const safeSchool = escapeHtml(tenant?.name || slug || "");
 
     const semesterSections = groups.map((g) => {
       const rows = g.rows.map((r) => {
         const total = (r.ca_score || 0) + (r.exam_score || 0);
         return `<tr>
-          <td>${r.courses?.course_code || ""}</td>
-          <td>${r.courses?.course_name || ""}</td>
-          <td style="text-align:center">${r.courses?.credit_units || 0}</td>
-          <td style="text-align:center">${r.ca_score ?? "—"}</td>
-          <td style="text-align:center">${r.exam_score ?? "—"}</td>
-          <td style="text-align:center;font-weight:700">${total}</td>
-          <td style="text-align:center;font-weight:900;color:${r.grade === "A" ? "#16a34a" : r.grade === "B" ? "#2563eb" : r.grade === "C" ? "#b45309" : r.grade === "D" || r.grade === "E" ? "#c2410c" : "#dc2626"}">${r.grade}</td>
-          <td style="text-align:center">${r.grade_point?.toFixed(1) ?? "—"}</td>
+          <td>${escapeHtml(r.courses?.course_code || "")}</td>
+          <td>${escapeHtml(r.courses?.course_name || "")}</td>
+          <td style="text-align:center">${Number(r.courses?.credit_units || 0)}</td>
+          <td style="text-align:center">${escapeHtml(r.ca_score ?? "—")}</td>
+          <td style="text-align:center">${escapeHtml(r.exam_score ?? "—")}</td>
+          <td style="text-align:center;font-weight:700">${escapeHtml(total)}</td>
+          <td style="text-align:center;font-weight:900;color:${r.grade === "A" ? "#16a34a" : r.grade === "B" ? "#2563eb" : r.grade === "C" ? "#b45309" : r.grade === "D" || r.grade === "E" ? "#c2410c" : "#dc2626"}">${escapeHtml(r.grade)}</td>
+          <td style="text-align:center">${escapeHtml(r.grade_point?.toFixed(1) ?? "—")}</td>
         </tr>`;
       }).join("");
 
       return `
         <div class="sem-header">
-          <span class="sem-title">${g.session} · ${g.semester} Semester</span>
-          <span class="sem-gpa">GPA: <strong>${formatGPA(g.gpa)}</strong></span>
+          <span class="sem-title">${escapeHtml(g.session)} · ${escapeHtml(g.semester)} Semester</span>
+          <span class="sem-gpa">GPA: <strong>${escapeHtml(formatGPA(g.gpa))}</strong></span>
         </div>
         <table>
           <thead>
@@ -138,7 +139,7 @@ export default function Transcript() {
               <td colspan="2"><strong>Semester Total</strong></td>
               <td style="text-align:center"><strong>${g.units}</strong></td>
               <td colspan="3"></td>
-              <td colspan="2" style="text-align:center"><strong>GPA: ${formatGPA(g.gpa)}</strong></td>
+              <td colspan="2" style="text-align:center"><strong>GPA: ${escapeHtml(formatGPA(g.gpa))}</strong></td>
             </tr>
           </tbody>
         </table>
@@ -147,7 +148,7 @@ export default function Transcript() {
 
     const html = `<!DOCTYPE html>
 <html><head><meta charset="utf-8">
-<title>Academic Transcript - ${student.matric_number}</title>
+<title>Academic Transcript - ${escapeHtml(student.matric_number)}</title>
 <style>
   * { box-sizing: border-box; }
   body { font-family: Arial, sans-serif; max-width: 740px; margin: 0 auto; padding: 20px; color: #1e293b; font-size: 12px; }
@@ -180,18 +181,18 @@ export default function Transcript() {
 </style></head><body>
 
 <div class="header">
-  <div class="school">${tenant?.name || slug}</div>
+  <div class="school">${safeSchool}</div>
   <div class="title">OFFICIAL ACADEMIC TRANSCRIPT</div>
   <div class="subtitle">This document is an official record of academic performance</div>
 </div>
 
 <div class="info-grid">
-  <div class="info-item"><span class="info-label">Student Name</span><span class="info-value">${student.last_name} ${student.first_name}</span></div>
-  <div class="info-item"><span class="info-label">Matric No.</span><span class="info-value">${student.matric_number}</span></div>
-  <div class="info-item"><span class="info-label">Department</span><span class="info-value">${(student.departments as any)?.name || "—"}</span></div>
-  <div class="info-item"><span class="info-label">Current Level</span><span class="info-value">${student.level} Level</span></div>
-  <div class="info-item"><span class="info-label">Mode of Entry</span><span class="info-value">${student.mode_of_entry || "—"}</span></div>
-  <div class="info-item"><span class="info-label">Entry Session</span><span class="info-value">${student.entry_session || "—"}</span></div>
+  <div class="info-item"><span class="info-label">Student Name</span><span class="info-value">${escapeHtml(student.last_name)} ${escapeHtml(student.first_name)}</span></div>
+  <div class="info-item"><span class="info-label">Matric No.</span><span class="info-value">${escapeHtml(student.matric_number)}</span></div>
+  <div class="info-item"><span class="info-label">Department</span><span class="info-value">${escapeHtml((student.departments as any)?.name || "—")}</span></div>
+  <div class="info-item"><span class="info-label">Current Level</span><span class="info-value">${escapeHtml(student.level)} Level</span></div>
+  <div class="info-item"><span class="info-label">Mode of Entry</span><span class="info-value">${escapeHtml(student.mode_of_entry || "—")}</span></div>
+  <div class="info-item"><span class="info-label">Entry Session</span><span class="info-value">${escapeHtml(student.entry_session || "—")}</span></div>
 </div>
 
 ${semesterSections}
@@ -199,8 +200,8 @@ ${semesterSections}
 <div class="cgpa-box">
   <div>
     <div class="cgpa-label">Cumulative Grade Point Average</div>
-    <div class="cgpa-val">${formatGPA(cgpa)}<span style="font-size:16px;opacity:0.7"> / 5.00</span></div>
-    <div class="cgpa-class">${getHonourClass(cgpa)}</div>
+    <div class="cgpa-val">${escapeHtml(formatGPA(cgpa))}<span style="font-size:16px;opacity:0.7"> / 5.00</span></div>
+    <div class="cgpa-class">${escapeHtml(getHonourClass(cgpa))}</div>
   </div>
   <div class="cgpa-stats">
     <div>Total Credit Units: <strong>${totalUnits}</strong></div>
@@ -217,7 +218,7 @@ ${semesterSections}
 
 <div class="footer">
   This transcript is computer-generated and is valid only when officially signed and stamped.<br>
-  Generated by GMIS · ${new Date().toLocaleDateString("en-GB")} · ${tenant?.name || slug}
+  Generated by GMIS · ${escapeHtml(new Date().toLocaleDateString("en-GB"))} · ${safeSchool}
 </div>
 
 <button onclick="window.print()" style="display:block;margin:24px auto;padding:10px 28px;background:#1e3a8a;color:#fff;border:none;border-radius:8px;font-size:14px;cursor:pointer">

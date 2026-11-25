@@ -40,6 +40,7 @@ export interface Organization {
 
 // ── TenantInfo (subset of Organization used in TenantContext) ──
 export interface TenantInfo {
+  id?:               string;
   slug:              string;
   name:              string;
   logo_url?:         string;
@@ -47,6 +48,9 @@ export interface TenantInfo {
   supabase_anon_key: string;
   status:            string;
   features:          string[];
+  masterFeatures?:   string[];
+  disabledModules?:  string[];
+  featuresLoaded?:   boolean;
 }
 
 // ── Tenant DB — Student ────────────────────────────────────

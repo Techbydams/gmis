@@ -1,211 +1,74 @@
 -- ============================================================
--- GMIS — Platform DB Security Fixes
+-- GMIS — Platform DB Security Fixes (Synchronized Phase 0 Baseline)
 -- Project: arbgvtpjcvfcckepdhef (gmis master)
 --
--- Run this in the Platform Supabase SQL Editor.
--- Safe to re-run — all policies are dropped before recreation.
+-- Canonical idempotent setup/hardening script aligned with:
+--   migrations/phase0/0001_platform_phase0_security.sql
+-- Safe to re-run — all policies & RPCs are replaced atomically.
 --
 -- GMIS · A product of DAMS Technologies · gmis.app
 -- ============================================================
+
+-- ── Migrations tracking & service_role privileges ──────────
+CREATE TABLE IF NOT EXISTS public.platform_schema_migrations (
+  version     VARCHAR PRIMARY KEY,
+  description TEXT NOT NULL,
+  checksum    VARCHAR NOT NULL,
+  applied_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+GRANT USAGE ON SCHEMA public TO service_role;
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO service_role;
+GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO service_role;
+GRANT ALL PRIVILEGES ON ALL FUNCTIONS IN SCHEMA public TO service_role;
+
+ALTER TABLE public.organizations ADD COLUMN IF NOT EXISTS vault_service_key_id UUID;
 
 -- ============================================================
 -- FIX 1 — Enable RLS on all platform tables
 -- ============================================================
 
-ALTER TABLE organizations          ENABLE ROW LEVEL SECURITY;
-ALTER TABLE organization_documents ENABLE ROW LEVEL SECURITY;
-ALTER TABLE org_feature_toggles    ENABLE ROW LEVEL SECURITY;
-ALTER TABLE audit_logs             ENABLE ROW LEVEL SECURITY;
-ALTER TABLE platform_admins        ENABLE ROW LEVEL SECURITY;
-ALTER TABLE subscription_plans     ENABLE ROW LEVEL SECURITY;
-ALTER TABLE features               ENABLE ROW LEVEL SECURITY;
-ALTER TABLE org_payments           ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.organizations          ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.organization_documents ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.org_feature_toggles    ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.audit_logs             ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.platform_admins        ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.subscription_plans     ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.features               ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.org_payments           ENABLE ROW LEVEL SECURITY;
 
 -- ============================================================
 -- FIX 2 — Drop all existing policies before recreating
---          (makes this script idempotent / safe to re-run)
 -- ============================================================
 
--- organizations
-DROP POLICY IF EXISTS public_read_approved_orgs ON organizations;
-DROP POLICY IF EXISTS allow_org_registration    ON organizations;
-DROP POLICY IF EXISTS allow_org_update          ON organizations;
-DROP POLICY IF EXISTS allow_org_insert          ON organizations;
+DROP POLICY IF EXISTS public_read_approved_orgs     ON public.organizations;
+DROP POLICY IF EXISTS platform_admin_read_orgs      ON public.organizations;
+DROP POLICY IF EXISTS allow_org_registration        ON public.organizations;
+DROP POLICY IF EXISTS allow_org_update              ON public.organizations;
+DROP POLICY IF EXISTS allow_org_insert              ON public.organizations;
 
--- org_feature_toggles
-DROP POLICY IF EXISTS public_read_feature_toggles ON org_feature_toggles;
-DROP POLICY IF EXISTS allow_toggle_update         ON org_feature_toggles;
-DROP POLICY IF EXISTS allow_toggle_upsert         ON org_feature_toggles;
+DROP POLICY IF EXISTS public_read_feature_toggles   ON public.org_feature_toggles;
+DROP POLICY IF EXISTS allow_toggle_update           ON public.org_feature_toggles;
+DROP POLICY IF EXISTS allow_toggle_upsert           ON public.org_feature_toggles;
 
--- organization_documents
-DROP POLICY IF EXISTS allow_doc_select ON organization_documents;
-DROP POLICY IF EXISTS allow_doc_insert ON organization_documents;
-DROP POLICY IF EXISTS allow_doc_upload ON organization_documents;
+DROP POLICY IF EXISTS allow_doc_select              ON public.organization_documents;
+DROP POLICY IF EXISTS allow_doc_insert              ON public.organization_documents;
+DROP POLICY IF EXISTS allow_doc_upload              ON public.organization_documents;
+DROP POLICY IF EXISTS anon_insert_org_docs          ON public.organization_documents;
+DROP POLICY IF EXISTS service_all_org_docs_t        ON public.organization_documents;
 
--- audit_logs
-DROP POLICY IF EXISTS allow_audit_insert ON audit_logs;
-DROP POLICY IF EXISTS admin_read_audit   ON audit_logs;
+DROP POLICY IF EXISTS allow_audit_insert            ON public.audit_logs;
+DROP POLICY IF EXISTS admin_read_audit              ON public.audit_logs;
 
--- subscription_plans
-DROP POLICY IF EXISTS public_read_plans ON subscription_plans;
-
--- features
-DROP POLICY IF EXISTS public_read_features ON features;
-
--- org_payments
-DROP POLICY IF EXISTS admin_read_org_payments   ON org_payments;
-DROP POLICY IF EXISTS admin_insert_org_payments ON org_payments;
-
--- platform_admins
-DROP POLICY IF EXISTS admin_read_self ON platform_admins;
+DROP POLICY IF EXISTS public_read_plans             ON public.subscription_plans;
+DROP POLICY IF EXISTS public_read_features          ON public.features;
+DROP POLICY IF EXISTS admin_read_org_payments       ON public.org_payments;
+DROP POLICY IF EXISTS admin_insert_org_payments     ON public.org_payments;
+DROP POLICY IF EXISTS admin_read_self               ON public.platform_admins;
 
 -- ============================================================
--- FIX 3 — organizations policies
+-- FIX 3 — organizations policies & safe org_public view
 -- ============================================================
--- The anon client must read org info to resolve tenant portals.
--- SELECT is restricted to 'approved' orgs, and only safe columns
--- (service key is hidden via the org_public view — see FIX 6).
-
--- Any anon/authenticated user can read approved orgs
-CREATE POLICY public_read_approved_orgs ON organizations
-  FOR SELECT
-  USING (status = 'approved');
-
--- Institutions register themselves (status must start as 'pending',
--- and they must NEVER be allowed to set Supabase keys themselves)
-CREATE POLICY allow_org_registration ON organizations
-  FOR INSERT
-  WITH CHECK (
-    status               = 'pending'
-    AND supabase_url         IS NULL
-    AND supabase_service_key IS NULL
-  );
-
--- Duplicate INSERT policy removed (allow_org_insert was identical to
--- allow_org_registration — only one INSERT policy needed)
-
--- Only platform admins (authenticated via Supabase Auth) can update orgs
-CREATE POLICY allow_org_update ON organizations
-  FOR UPDATE
-  USING (
-    EXISTS (
-      SELECT 1 FROM platform_admins p
-      WHERE p.supabase_uid = auth.uid()
-      AND   p.is_active    = TRUE
-    )
-  );
-
--- ============================================================
--- FIX 4 — org_feature_toggles policies
--- ============================================================
-
--- Any user can read feature toggles for approved orgs
--- (used by tenant portals to know which features are on)
-CREATE POLICY public_read_feature_toggles ON org_feature_toggles
-  FOR SELECT
-  USING (
-    org_id IN (SELECT id FROM organizations WHERE status = 'approved')
-  );
-
--- Only platform admins can toggle features
-CREATE POLICY allow_toggle_update ON org_feature_toggles
-  FOR UPDATE
-  USING (
-    EXISTS (
-      SELECT 1 FROM platform_admins p
-      WHERE p.supabase_uid = auth.uid() AND p.is_active = TRUE
-    )
-  );
-
-CREATE POLICY allow_toggle_upsert ON org_feature_toggles
-  FOR INSERT
-  WITH CHECK (
-    EXISTS (
-      SELECT 1 FROM platform_admins p
-      WHERE p.supabase_uid = auth.uid() AND p.is_active = TRUE
-    )
-  );
-
--- ============================================================
--- FIX 5 — organization_documents, audit_logs, payments policies
--- ============================================================
-
--- Documents: institutions can upload (INSERT), admin sees all
-CREATE POLICY allow_doc_select ON organization_documents
-  FOR SELECT
-  USING (
-    EXISTS (
-      SELECT 1 FROM platform_admins p
-      WHERE p.supabase_uid = auth.uid() AND p.is_active = TRUE
-    )
-  );
-
-CREATE POLICY allow_doc_insert ON organization_documents
-  FOR INSERT
-  WITH CHECK (auth.uid() IS NOT NULL);
-
-CREATE POLICY allow_doc_upload ON organization_documents
-  FOR UPDATE
-  USING (
-    EXISTS (
-      SELECT 1 FROM platform_admins p
-      WHERE p.supabase_uid = auth.uid() AND p.is_active = TRUE
-    )
-  );
-
--- Audit logs: anyone authenticated can insert, only admins can read
-CREATE POLICY allow_audit_insert ON audit_logs
-  FOR INSERT
-  WITH CHECK (auth.uid() IS NOT NULL);
-
-CREATE POLICY admin_read_audit ON audit_logs
-  FOR SELECT
-  USING (
-    EXISTS (
-      SELECT 1 FROM platform_admins p
-      WHERE p.supabase_uid = auth.uid() AND p.is_active = TRUE
-    )
-  );
-
--- Subscription plans: public read (pricing page, registration form)
-CREATE POLICY public_read_plans ON subscription_plans
-  FOR SELECT
-  USING (is_active = TRUE);
-
--- Features catalogue: public read
-CREATE POLICY public_read_features ON features
-  FOR SELECT
-  USING (TRUE);
-
--- Org payments: platform admin only
-CREATE POLICY admin_read_org_payments ON org_payments
-  FOR SELECT
-  USING (
-    EXISTS (
-      SELECT 1 FROM platform_admins p
-      WHERE p.supabase_uid = auth.uid() AND p.is_active = TRUE
-    )
-  );
-
-CREATE POLICY admin_insert_org_payments ON org_payments
-  FOR INSERT
-  WITH CHECK (
-    EXISTS (
-      SELECT 1 FROM platform_admins p
-      WHERE p.supabase_uid = auth.uid() AND p.is_active = TRUE
-    )
-  );
-
--- Platform admins table: each admin can only read their own row
-CREATE POLICY admin_read_self ON platform_admins
-  FOR SELECT
-  USING (supabase_uid = auth.uid());
-
--- ============================================================
--- FIX 6 — Safe public view (hides supabase_service_key)
--- ============================================================
--- TenantContext queries this view instead of the full table.
--- Only safe columns are exposed — service key stays hidden.
 
 CREATE OR REPLACE VIEW public.org_public AS
   SELECT
@@ -219,17 +82,123 @@ CREATE OR REPLACE VIEW public.org_public AS
     type,
     state,
     country
-  FROM organizations
+  FROM public.organizations
   WHERE status = 'approved';
 
-GRANT SELECT ON public.org_public TO anon, authenticated;
+ALTER VIEW public.org_public SET (security_invoker = false);
+REVOKE ALL ON public.org_public FROM PUBLIC;
+GRANT SELECT ON public.org_public TO anon, authenticated, service_role;
 
--- Revoke direct table SELECT from anon/authenticated so they
--- are forced through the safe view and cannot read the service key
-REVOKE SELECT ON organizations FROM anon, authenticated;
+-- Prevent anon/authenticated REST probing on organizations table directly
+REVOKE SELECT ON public.organizations FROM anon, authenticated;
+
+-- Only active platform_admins can read organizations rows via RLS
+CREATE POLICY platform_admin_read_orgs ON public.organizations
+  FOR SELECT
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.platform_admins p
+      WHERE p.supabase_uid = auth.uid() AND p.is_active = TRUE
+    )
+  );
+
+CREATE POLICY allow_org_registration ON public.organizations
+  FOR INSERT
+  WITH CHECK (
+    status               = 'pending'
+    AND supabase_url         IS NULL
+    AND supabase_anon_key    IS NULL
+    AND supabase_service_key IS NULL
+    AND vault_service_key_id IS NULL
+  );
+
+CREATE POLICY allow_org_update ON public.organizations
+  FOR UPDATE
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.platform_admins p
+      WHERE p.supabase_uid = auth.uid() AND p.is_active = TRUE
+    )
+  )
+  WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM public.platform_admins p
+      WHERE p.supabase_uid = auth.uid() AND p.is_active = TRUE
+    )
+  );
+
+GRANT SELECT, UPDATE ON public.organizations TO authenticated;
+GRANT INSERT ON public.organizations TO anon, authenticated;
 
 -- ============================================================
--- FIX 7 — Fix function search_path (prevents schema injection)
+-- FIX 4 — org_feature_toggles policies
+-- ============================================================
+
+CREATE POLICY public_read_feature_toggles ON public.org_feature_toggles
+  FOR SELECT
+  USING (
+    EXISTS (SELECT 1 FROM public.organizations o WHERE o.id = org_id AND o.status = 'approved')
+    OR EXISTS (SELECT 1 FROM public.platform_admins p WHERE p.supabase_uid = auth.uid() AND p.is_active = TRUE)
+  );
+
+CREATE POLICY allow_toggle_update ON public.org_feature_toggles
+  FOR UPDATE
+  USING (EXISTS (SELECT 1 FROM public.platform_admins p WHERE p.supabase_uid = auth.uid() AND p.is_active = TRUE))
+  WITH CHECK (EXISTS (SELECT 1 FROM public.platform_admins p WHERE p.supabase_uid = auth.uid() AND p.is_active = TRUE));
+
+CREATE POLICY allow_toggle_upsert ON public.org_feature_toggles
+  FOR INSERT
+  WITH CHECK (EXISTS (SELECT 1 FROM public.platform_admins p WHERE p.supabase_uid = auth.uid() AND p.is_active = TRUE));
+
+-- ============================================================
+-- FIX 5 — organization_documents, audit_logs, plans, features, payments
+-- ============================================================
+
+CREATE POLICY allow_doc_select ON public.organization_documents
+  FOR SELECT
+  USING (EXISTS (SELECT 1 FROM public.platform_admins p WHERE p.supabase_uid = auth.uid() AND p.is_active = TRUE));
+
+CREATE POLICY anon_insert_org_docs ON public.organization_documents
+  FOR INSERT TO anon, authenticated
+  WITH CHECK (
+    length(trim(file_url)) > 0
+    AND length(trim(file_name)) > 0
+    AND file_url LIKE '%/org-documents/%'
+    AND EXISTS (SELECT 1 FROM public.organizations o WHERE o.id = org_id AND o.status = 'pending')
+  );
+
+CREATE POLICY allow_doc_upload ON public.organization_documents
+  FOR UPDATE
+  USING (EXISTS (SELECT 1 FROM public.platform_admins p WHERE p.supabase_uid = auth.uid() AND p.is_active = TRUE));
+
+CREATE POLICY allow_audit_insert ON public.audit_logs
+  FOR INSERT
+  WITH CHECK (
+    auth.role() = 'service_role'
+    OR EXISTS (SELECT 1 FROM public.platform_admins p WHERE p.supabase_uid = auth.uid() AND p.is_active = TRUE)
+  );
+
+CREATE POLICY admin_read_audit ON public.audit_logs
+  FOR SELECT
+  USING (EXISTS (SELECT 1 FROM public.platform_admins p WHERE p.supabase_uid = auth.uid() AND p.is_active = TRUE));
+
+CREATE POLICY public_read_plans ON public.subscription_plans
+  FOR SELECT USING (is_active = TRUE);
+
+CREATE POLICY public_read_features ON public.features
+  FOR SELECT USING (TRUE);
+
+CREATE POLICY admin_read_org_payments ON public.org_payments
+  FOR SELECT USING (EXISTS (SELECT 1 FROM public.platform_admins p WHERE p.supabase_uid = auth.uid() AND p.is_active = TRUE));
+
+CREATE POLICY admin_insert_org_payments ON public.org_payments
+  FOR INSERT WITH CHECK (EXISTS (SELECT 1 FROM public.platform_admins p WHERE p.supabase_uid = auth.uid() AND p.is_active = TRUE));
+
+CREATE POLICY admin_read_self ON public.platform_admins
+  FOR SELECT USING (supabase_uid = auth.uid() AND is_active = TRUE);
+
+-- ============================================================
+-- FIX 6 — Hardened Functions & SECURITY DEFINER RPCs
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION public.update_updated_at()
@@ -243,18 +212,81 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION public.provision_org_features(p_org_id UUID)
-  RETURNS VOID
+CREATE OR REPLACE FUNCTION public.check_slug_available(p_slug TEXT)
+  RETURNS BOOLEAN
   LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path = public, pg_catalog
+AS $$
+DECLARE
+  v_clean TEXT := lower(trim(COALESCE(p_slug, '')));
+BEGIN
+  IF v_clean !~ '^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$' THEN
+    RETURN FALSE;
+  END IF;
+  IF v_clean IN ('www', 'api', 'admin', 'platform', 'app', 'mail', 'support', 'gmis') THEN
+    RETURN FALSE;
+  END IF;
+  RETURN NOT EXISTS (
+    SELECT 1 FROM public.organizations o
+    WHERE lower(o.slug) = v_clean AND o.status <> 'rejected'
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.check_slug_available(TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.check_slug_available(TEXT) TO anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.get_tenant_features(p_org_id UUID)
+  RETURNS TABLE(feature_key TEXT, is_enabled BOOLEAN)
+  LANGUAGE plpgsql
+  SECURITY DEFINER
   SET search_path = public, pg_catalog
 AS $$
 BEGIN
-  INSERT INTO org_feature_toggles (org_id, feature_id, is_enabled)
-  SELECT p_org_id, id, TRUE
-  FROM features
+  IF p_org_id IS NULL THEN
+    RETURN;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.organizations o WHERE o.id = p_org_id AND o.status = 'approved') THEN
+    RETURN;
+  END IF;
+  RETURN QUERY
+  SELECT f.key::TEXT AS feature_key, COALESCE(t.is_enabled, TRUE) AS is_enabled
+  FROM public.features f
+  LEFT JOIN public.org_feature_toggles t ON t.feature_id = f.id AND t.org_id = p_org_id
+  ORDER BY f.key;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.get_tenant_features(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_tenant_features(UUID) TO anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.provision_org_features(p_org_id UUID)
+  RETURNS VOID
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path = public, pg_catalog
+AS $$
+BEGIN
+  IF pg_trigger_depth() = 0
+     AND COALESCE(auth.role(), '') <> 'service_role'
+     AND NOT EXISTS (
+       SELECT 1 FROM public.platform_admins p
+       WHERE p.supabase_uid = auth.uid() AND p.is_active = TRUE
+     ) THEN
+    RAISE EXCEPTION 'Unauthorized: only active platform admins or approved triggers may provision features'
+      USING ERRCODE = '42501';
+  END IF;
+
+  INSERT INTO public.org_feature_toggles (org_id, feature_id, is_enabled)
+  SELECT p_org_id, f.id, TRUE
+  FROM public.features f
   ON CONFLICT (org_id, feature_id) DO NOTHING;
 END;
 $$;
+
+REVOKE ALL ON FUNCTION public.provision_org_features(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.provision_org_features(UUID) TO authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION public.on_org_approved()
   RETURNS TRIGGER
@@ -263,61 +295,28 @@ CREATE OR REPLACE FUNCTION public.on_org_approved()
 AS $$
 BEGIN
   IF NEW.status = 'approved' AND OLD.status != 'approved' THEN
-    PERFORM provision_org_features(NEW.id);
+    PERFORM public.provision_org_features(NEW.id);
   END IF;
   RETURN NEW;
 END;
 $$;
 
--- Also fix trial expiry (was missing from the original function)
 CREATE OR REPLACE FUNCTION public.auto_lock_overdue_orgs()
   RETURNS VOID
   LANGUAGE plpgsql
   SET search_path = public, pg_catalog
 AS $$
 BEGIN
-  -- Lock paid subscriptions that have expired
-  UPDATE organizations
-  SET
-    status         = 'locked',
-    locked_at      = NOW(),
-    lock_reason    = 'Subscription payment overdue',
-    payment_status = 'overdue'
-  WHERE
-    status         = 'approved'
-    AND payment_status = 'paid'
-    AND subscription_end < NOW();
+  UPDATE public.organizations
+  SET status = 'locked', locked_at = NOW(), lock_reason = 'Subscription payment overdue', payment_status = 'overdue'
+  WHERE status = 'approved' AND payment_status = 'paid' AND subscription_end < NOW();
 
-  -- Lock trial orgs whose trial has expired (was missing before)
-  UPDATE organizations
-  SET
-    status         = 'locked',
-    locked_at      = NOW(),
-    lock_reason    = 'Free trial expired',
-    payment_status = 'overdue'
-  WHERE
-    status         = 'approved'
-    AND payment_status = 'trial'
-    AND trial_ends_at  < NOW();
+  UPDATE public.organizations
+  SET status = 'locked', locked_at = NOW(), lock_reason = 'Free trial expired', payment_status = 'overdue'
+  WHERE status = 'approved' AND payment_status = 'trial' AND trial_ends_at < NOW();
 END;
 $$;
 
--- ============================================================
--- DONE — Manual steps still required after this script
--- ============================================================
--- 1. Enable "Leaked Password Protection":
---    Supabase Dashboard → Authentication → Settings →
---    Enable "Prevent use of leaked passwords"
---
--- 2. Set up pg_cron for nightly auto-lock:
---    a. Database → Extensions → enable pg_cron
---    b. Run: SELECT cron.schedule(
---              'lock-overdue-orgs',
---              '0 2 * * *',
---              'SELECT public.auto_lock_overdue_orgs()'
---            );
---
--- 3. Update TenantContext.tsx to query org_public instead of organizations:
---    .from("org_public").select("id,name,slug,logo_url,supabase_url,supabase_anon_key,status")
---    .eq("slug", s.toLowerCase().trim())
--- ============================================================
+INSERT INTO public.platform_schema_migrations (version, description, checksum)
+VALUES ('0001_platform_phase0_security', 'Phase 0 Platform RLS, Vault, audit_logs & SECURITY DEFINER RPC hardening', 'phase0-v1')
+ON CONFLICT (version) DO NOTHING;

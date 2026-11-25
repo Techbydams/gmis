@@ -2,47 +2,115 @@
    GMIS · A product of DAMS Technologies · gmis.app
    · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
-import { useEffect } from "react";
-import { Slot, useRouter } from "expo-router";
+import { useEffect, useState } from "react";
+import { Slot, useRouter, useSegments } from "expo-router";
 import { View, Platform } from "react-native";
 import { Spinner } from "@/components/ui";
 import { useTheme } from "@/context/ThemeContext";
 import { getTenantSlug } from "@/lib/helpers";
+import { supabase } from "@/lib/supabase";
 import { layout } from "@/styles/shared";
 
-// ── Platform admin is ONLY accessible from gmis.app (no subdomain) ──
-// If a user on estam.gmis.app tries to reach /(platform)/*,
-// redirect them to their institution login instead.
+// Platform admin is ONLY accessible from gmis.app (no subdomain)
+// AND protected routes require an active platform_admins session.
 export default function PlatformLayout() {
   const router     = useRouter();
+  const segments   = useSegments();
   const { colors } = useTheme();
+  const [checking, setChecking] = useState(true);
+  const [allowed,  setAllowed]  = useState(false);
+
+  const isLoginRoute = segments[1] === "login";
 
   useEffect(() => {
-    if (Platform.OS !== "web") return;
-    const hostname  = window.location.hostname;
-    const isLocalhost = hostname === "localhost" || hostname === "127.0.0.1";
-    if (isLocalhost) return; // Dev — allow access
+    let mounted = true;
 
-    const subdomain = getTenantSlug();
-    if (subdomain) {
-      // Institution subdomain — no platform admin access
-      router.replace("/(tenant)/login");
-    }
-  }, []);
+    async function verifyAccess() {
+      if (Platform.OS === "web") {
+        const hostname    = window.location.hostname;
+        const isLocalhost = hostname === "localhost" || hostname === "127.0.0.1";
+        const subdomain   = getTenantSlug();
+        if (!isLocalhost && subdomain) {
+          if (mounted) {
+            setAllowed(false);
+            setChecking(false);
+          }
+          router.replace("/(tenant)/login");
+          return;
+        }
+      }
 
-  // On web with a subdomain, redirect happens in useEffect above.
-  // On native or gmis.app — render normally.
-  if (Platform.OS === "web") {
-    const hostname  = typeof window !== "undefined" ? window.location.hostname : "";
-    const isLocalhost = hostname === "localhost" || hostname === "127.0.0.1";
-    const subdomain   = typeof window !== "undefined" ? getTenantSlug() : null;
-    if (!isLocalhost && subdomain) {
-      return (
-        <View style={[layout.fill, layout.centred, { backgroundColor: colors.bg.primary }]}>
-          <Spinner size="lg" label="Redirecting..." />
-        </View>
-      );
+      if (isLoginRoute) {
+        if (mounted) {
+          setAllowed(true);
+          setChecking(false);
+        }
+        return;
+      }
+
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) {
+          if (mounted) {
+            setAllowed(false);
+            setChecking(false);
+          }
+          router.replace("/(platform)/login");
+          return;
+        }
+
+        const { data: admin } = await supabase
+          .from("platform_admins")
+          .select("id, is_active")
+          .eq("supabase_uid", user.id)
+          .eq("is_active", true)
+          .maybeSingle();
+
+        if (!admin) {
+          await supabase.auth.signOut();
+          if (mounted) {
+            setAllowed(false);
+            setChecking(false);
+          }
+          router.replace("/(platform)/login");
+          return;
+        }
+
+        if (mounted) {
+          setAllowed(true);
+          setChecking(false);
+        }
+      } catch {
+        if (mounted) {
+          setAllowed(false);
+          setChecking(false);
+        }
+        router.replace("/(platform)/login");
+      }
     }
+
+    setChecking(true);
+    verifyAccess();
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!isLoginRoute && !session?.user) {
+        setAllowed(false);
+        router.replace("/(platform)/login");
+      }
+    });
+
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
+  }, [isLoginRoute, router]);
+
+  if (checking || (!isLoginRoute && !allowed)) {
+    return (
+      <View style={[layout.fill, layout.centred, { backgroundColor: colors.bg.primary }]}>
+        <Spinner size="lg" label="Verifying platform access..." />
+      </View>
+    );
   }
 
   return <Slot />;

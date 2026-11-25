@@ -30,7 +30,7 @@ import { useToast }        from "@/components/ui/Toast";
 import { Text }            from "@/components/ui/Text";
 import { Card }            from "@/components/ui/Card";
 import { Badge }           from "@/components/ui/Badge";
-import { Icon }            from "@/components/ui/Icon";
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { Spinner }         from "@/components/ui/Spinner";
 import { EmptyState }      from "@/components/ui/EmptyState";
 import { BottomSheet }     from "@/components/ui/BottomSheet";
@@ -56,12 +56,12 @@ interface Announcement {
   created_at: string;
 }
 
-const TYPE_OPTIONS: { key: AnnouncementType; label: string; color: string; icon: string }[] = [
-  { key: "announcement", label: "Announcement", color: "#2d6cff", icon: "ðŸ“¢" },
-  { key: "general",      label: "General",      color: "#6b7280", icon: "ðŸ“‹" },
-  { key: "result",       label: "Result",       color: "#10b981", icon: "ðŸ“Š" },
-  { key: "payment",      label: "Payment",      color: "#f0b429", icon: "ðŸ’³" },
-  { key: "alert",        label: "Alert",        color: "#ef4444", icon: "âš ï¸" },
+const TYPE_OPTIONS: { key: AnnouncementType; label: string; color: string; icon: IconName }[] = [
+  { key: "announcement", label: "Announcement", color: "#2d6cff", icon: "nav-news"       },
+  { key: "general",      label: "General",      color: "#6b7280", icon: "academic-exam"  },
+  { key: "result",       label: "Result",       color: "#10b981", icon: "nav-results"    },
+  { key: "payment",      label: "Payment",      color: "#f0b429", icon: "nav-payments"   },
+  { key: "alert",        label: "Alert",        color: "#ef4444", icon: "status-warning" },
 ];
 
 const TYPE_VARIANT_MAP: Record<AnnouncementType, "blue" | "green" | "amber" | "red" | "gray"> = {
@@ -200,12 +200,15 @@ function ComposeSheet({ visible, onClose, onPost, colors }: ComposeSheetProps) {
               activeOpacity={0.75}
               style={[
                 styles.typeChip,
+                layout.row,
                 {
+                  gap: spacing[1],
                   backgroundColor: type === t.key ? t.color : colors.bg.hover,
                   borderColor: type === t.key ? t.color : colors.border.DEFAULT,
                 },
               ]}
             >
+              <Icon name={t.icon} size="xs" color={type === t.key ? "#fff" : t.color} />
               <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: type === t.key ? "#fff" : colors.text.secondary }}>
                 {t.label}
               </Text>

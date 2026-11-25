@@ -1,4 +1,11 @@
-# GMIS — Institution Provisioning Automation
+> **SUPERSEDED (v2.1 Phase 1 Implementation):**  
+> This early draft has been superseded by `GMIS_GLOBAL_ARCHITECTURE.md` (v2.1) and the implemented Phase 1 architecture:
+> - Control-Plane Dispatcher: `supabase/functions/provision-institution/index.ts` & `handler.ts`
+> - Dedicated Secure Provisioning Worker: `workers/provisioning-worker/` (Node.js 22 LTS + strict TLS `pg` over Supavisor port 5432, HMAC-SHA256 verified, Vault-encrypted credentials, lookup-before-create zero duplicate project guarantee)
+> - Canonical secrets: `SUPABASE_MANAGEMENT_TOKEN`, `SUPABASE_ORG_ID`, `SUPABASE_DEFAULT_REGION`, `PLATFORM_SUPABASE_URL`, `PLATFORM_SERVICE_ROLE_KEY`, `PROVISIONING_WORKER_URL`, `PROVISIONING_WORKER_SIGNING_SECRET`, `PROVISIONING_EMAIL_API_KEY`
+> - Platform DB migration: `gmis-app/supabase/migrations/phase1/0002_platform_phase1_onboarding_and_provisioning.sql`
+
+# GMIS — Institution Provisioning Automation (Legacy Draft)
 
 ## Current Manual Flow (what happens today)
 

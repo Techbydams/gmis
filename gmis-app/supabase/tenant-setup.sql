@@ -163,7 +163,7 @@ CREATE TABLE IF NOT EXISTS students (
   created_at            TIMESTAMPTZ DEFAULT NOW(),
   updated_at            TIMESTAMPTZ DEFAULT NOW(),
   CONSTRAINT students_status_check CHECK (
-    status = ANY (ARRAY['pending','active','suspended','graduated','withdrawn'])
+    status = ANY (ARRAY['pending','active','suspended','graduated','withdrawn','rejected'])
   ),
   CONSTRAINT students_level_check CHECK (
     level = ANY (ARRAY['100','200','300','400','500','600'])
@@ -395,22 +395,67 @@ CREATE TABLE IF NOT EXISTS payment_gateways (
   )
 );
 
+-- ── Payment Gateway Secrets (server-only, zero client access) ─
+CREATE TABLE IF NOT EXISTS payment_gateway_secrets (
+  gateway_id      UUID PRIMARY KEY REFERENCES payment_gateways(id) ON DELETE CASCADE,
+  credentials     JSONB NOT NULL DEFAULT '{}'::JSONB,
+  vault_secret_id UUID,
+  updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- ── Student Payments ──────────────────────────────────────
 CREATE TABLE IF NOT EXISTS student_payments (
-  id           UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  student_id   UUID NOT NULL REFERENCES students(id) ON DELETE CASCADE,
-  fee_type_id  UUID REFERENCES fee_types(id),
-  amount       NUMERIC(12,2) NOT NULL,
-  reference    VARCHAR NOT NULL UNIQUE,   -- our internal reference
-  paystack_ref VARCHAR,                   -- gateway reference
-  status       VARCHAR DEFAULT 'pending',
-  session      VARCHAR,
-  semester     VARCHAR,
-  paid_at      TIMESTAMPTZ,
-  created_at   TIMESTAMPTZ DEFAULT NOW(),
+  id                   UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  student_id           UUID NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+  fee_type_id          UUID REFERENCES fee_types(id),
+  fee_structure_id     UUID REFERENCES fee_structure(id) ON DELETE SET NULL,
+  amount               NUMERIC(12,2) NOT NULL CHECK (amount > 0),
+  reference            VARCHAR NOT NULL UNIQUE,   -- our internal reference
+  paystack_ref         VARCHAR,                   -- gateway reference
+  status               VARCHAR DEFAULT 'pending',
+  session              VARCHAR,
+  semester             VARCHAR,
+  paid_at              TIMESTAMPTZ,
+  verified_at          TIMESTAMPTZ,
+  gateway_payload_hash VARCHAR,
+  -- Authoritative gateway & currency recorded server-side by initiate_student_payment().
+  gateway              VARCHAR(32) NOT NULL DEFAULT 'paystack',
+  currency_code        CHAR(3) NOT NULL DEFAULT 'NGN',
+  created_at           TIMESTAMPTZ DEFAULT NOW(),
   CONSTRAINT student_payments_status_check CHECK (
     status = ANY (ARRAY['pending','success','failed','refunded'])
+  ),
+  CONSTRAINT student_payments_gateway_check CHECK (
+    gateway = ANY (ARRAY['paystack','flutterwave','remita','interswitch','squad','custom'])
   )
+);
+
+-- ── Payment Verification Audit Ledger (service_role only) ──
+CREATE TABLE IF NOT EXISTS payment_verification_logs (
+  id             UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  payment_id     UUID REFERENCES student_payments(id) ON DELETE SET NULL,
+  reference      VARCHAR NOT NULL,
+  gateway        VARCHAR(32) NOT NULL,
+  gateway_status VARCHAR,
+  amount_minor   NUMERIC,
+  currency_code  CHAR(3),
+  caller_kind    VARCHAR NOT NULL CHECK (caller_kind IN ('jwt','webhook')),
+  outcome        VARCHAR NOT NULL CHECK (outcome IN ('verified','rejected','already_verified')),
+  detail         TEXT,
+  verified_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_payment_verification_logs_payment ON payment_verification_logs(payment_id);
+
+-- ── Course Materials (handouts) ───────────────────────────
+CREATE TABLE IF NOT EXISTS course_materials (
+  id          UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  course_id   UUID NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+  lecturer_id UUID NOT NULL REFERENCES lecturers(id) ON DELETE CASCADE,
+  title       VARCHAR NOT NULL,
+  file_name   VARCHAR NOT NULL,
+  file_url    TEXT NOT NULL,
+  file_size   BIGINT DEFAULT 0,
+  created_at  TIMESTAMPTZ DEFAULT NOW()
 );
 
 -- ============================================================
@@ -521,14 +566,15 @@ CREATE TABLE IF NOT EXISTS post_comments (
 
 -- ── Academic Calendar ─────────────────────────────────────
 CREATE TABLE IF NOT EXISTS academic_calendar (
-  id          UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  title       VARCHAR NOT NULL,
-  description TEXT,
-  event_date  DATE NOT NULL,
-  end_date    DATE,
-  event_type  VARCHAR NOT NULL DEFAULT 'academic',
-  session     VARCHAR,
-  created_at  TIMESTAMPTZ DEFAULT NOW(),
+  id           UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  title        VARCHAR NOT NULL,
+  description  TEXT,
+  event_date   DATE NOT NULL,
+  end_date     DATE,
+  event_type   VARCHAR NOT NULL DEFAULT 'academic',
+  session      VARCHAR,
+  is_published BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at   TIMESTAMPTZ DEFAULT NOW(),
   CONSTRAINT academic_calendar_event_type_check CHECK (
     event_type = ANY (ARRAY['academic','exam','registration','holiday','deadline','election'])
   )
@@ -614,20 +660,29 @@ CREATE TABLE IF NOT EXISTS org_settings (
   registration_open       BOOLEAN DEFAULT FALSE,
   require_fee_before_reg  BOOLEAN DEFAULT FALSE,
   id_card_template        TEXT,           -- base64 or URL of ID card template
-  paystack_public_key     VARCHAR,        -- ⚠ Move to payment_gateways
-  paystack_secret_key     VARCHAR,        -- ⚠ SECURITY: encrypt or move to vault
+  paystack_public_key     VARCHAR,        -- public key only
+  paystack_secret_key     VARCHAR,        -- legacy placeholder; store secrets strictly in payment_gateway_secrets
+  disabled_modules        TEXT[] NOT NULL DEFAULT '{}'::TEXT[],
   updated_at              TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- ── Schema Migrations (Phase 0 Version Tracking) ──────────
+CREATE TABLE IF NOT EXISTS schema_migrations (
+  version     VARCHAR PRIMARY KEY,
+  description TEXT NOT NULL,
+  checksum    VARCHAR NOT NULL,
+  applied_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- ============================================================
--- SECTION 10 — FUNCTIONS
+-- SECTION 10 — FUNCTIONS & SECURITY DEFINER RPCS
 -- ============================================================
 
 -- ── update_updated_at (timestamp trigger) ─────────────────
 CREATE OR REPLACE FUNCTION public.update_updated_at()
   RETURNS TRIGGER
   LANGUAGE plpgsql
-  SET search_path = public, pg_catalog          -- prevents search_path injection
+  SET search_path = public, pg_catalog
 AS $$
 BEGIN
   NEW.updated_at = NOW();
@@ -635,16 +690,46 @@ BEGIN
 END;
 $$;
 
+-- ── compute_result_total_score ────────────────────────────
+CREATE OR REPLACE FUNCTION public.compute_result_total_score()
+  RETURNS TRIGGER
+  LANGUAGE plpgsql
+  SET search_path = public, pg_catalog
+AS $$
+BEGIN
+  IF NEW.ca_score IS NOT NULL OR NEW.exam_score IS NOT NULL THEN
+    NEW.score := COALESCE(NEW.ca_score, 0) + COALESCE(NEW.exam_score, 0);
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+-- ── guard_admin_self_update ───────────────────────────────
+CREATE OR REPLACE FUNCTION public.guard_admin_self_update()
+  RETURNS TRIGGER
+  LANGUAGE plpgsql
+  SET search_path = public, pg_catalog
+AS $$
+BEGIN
+  IF COALESCE(auth.role(), '') = 'service_role' OR current_user = 'postgres' THEN
+    RETURN NEW;
+  END IF;
+  IF (NEW.role IS DISTINCT FROM OLD.role OR NEW.is_active IS DISTINCT FROM OLD.is_active)
+     AND NOT public.is_active_super_admin() THEN
+    RAISE EXCEPTION 'Unauthorized: cannot self-modify admin role or active flag'
+      USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
 -- ── lock_result_on_submit ─────────────────────────────────
--- Automatically locks a result row when it is first submitted
--- by a lecturer, preventing any further edits.
 CREATE OR REPLACE FUNCTION public.lock_result_on_submit()
   RETURNS TRIGGER
   LANGUAGE plpgsql
   SET search_path = public, pg_catalog
 AS $$
 BEGIN
-  -- Only fire when submitted_at transitions from NULL → a value
   IF NEW.submitted_at IS NOT NULL AND OLD.submitted_at IS NULL THEN
     NEW.is_locked = TRUE;
   END IF;
@@ -652,10 +737,7 @@ BEGIN
 END;
 $$;
 
--- ── calculate_gpa ─────────────────────────────────────────
--- Returns the GPA for a student for a given session + semester.
--- Only counts published results with a valid grade_point.
--- Uses the Nigerian 5-point scale.
+-- ── calculate_gpa (SECURITY DEFINER + caller authorization) ──
 CREATE OR REPLACE FUNCTION public.calculate_gpa(
   p_student_id UUID,
   p_session    VARCHAR,
@@ -663,18 +745,35 @@ CREATE OR REPLACE FUNCTION public.calculate_gpa(
 )
   RETURNS NUMERIC
   LANGUAGE plpgsql
+  SECURITY DEFINER
   SET search_path = public, pg_catalog
 AS $$
 DECLARE
+  v_uid          UUID := auth.uid();
   v_total_points NUMERIC := 0;
   v_total_units  INT     := 0;
 BEGIN
+  IF COALESCE(auth.role(), '') <> 'service_role' THEN
+    IF v_uid IS NULL OR NOT (
+      EXISTS (SELECT 1 FROM public.students s WHERE s.id = p_student_id AND (s.supabase_uid = v_uid OR s.parent_supabase_uid = v_uid))
+      OR EXISTS (SELECT 1 FROM public.admin_users a WHERE a.supabase_uid = v_uid AND a.is_active = TRUE)
+      OR EXISTS (
+        SELECT 1 FROM public.semester_registrations sr
+        JOIN public.courses c ON c.id = sr.course_id
+        JOIN public.lecturers l ON l.id = c.lecturer_id
+        WHERE sr.student_id = p_student_id AND l.supabase_uid = v_uid AND l.is_active = TRUE
+      )
+    ) THEN
+      RAISE EXCEPTION 'Unauthorized GPA calculation request' USING ERRCODE = '42501';
+    END IF;
+  END IF;
+
   SELECT
     COALESCE(SUM(r.grade_point * c.credit_units), 0),
     COALESCE(SUM(c.credit_units), 0)
   INTO v_total_points, v_total_units
-  FROM results r
-  JOIN courses c ON r.course_id = c.id
+  FROM public.results r
+  JOIN public.courses c ON r.course_id = c.id
   WHERE r.student_id = p_student_id
     AND r.session    = p_session
     AND r.semester   = p_semester
@@ -686,16 +785,381 @@ BEGIN
 END;
 $$;
 
+REVOKE ALL ON FUNCTION public.calculate_gpa(UUID, VARCHAR, VARCHAR) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.calculate_gpa(UUID, VARCHAR, VARCHAR) TO authenticated, service_role;
+
+-- ── lookup_student_by_matric ──────────────────────────────
+CREATE OR REPLACE FUNCTION public.lookup_student_by_matric(p_matric TEXT)
+  RETURNS TABLE(email TEXT)
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path = public, pg_catalog
+AS $$
+DECLARE
+  v_clean TEXT := upper(trim(COALESCE(p_matric, '')));
+BEGIN
+  IF length(v_clean) < 3 THEN
+    RETURN;
+  END IF;
+  RETURN QUERY
+  SELECT s.email::TEXT
+  FROM public.students s
+  WHERE upper(trim(s.matric_number)) = v_clean AND s.status <> 'rejected'
+  LIMIT 1;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.lookup_student_by_matric(TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.lookup_student_by_matric(TEXT) TO anon, authenticated, service_role;
+
+-- ── register_student ──────────────────────────────────────
+CREATE OR REPLACE FUNCTION public.register_student(
+  p_supabase_uid    UUID,
+  p_matric_number   TEXT,
+  p_email           TEXT,
+  p_first_name      TEXT,
+  p_last_name       TEXT,
+  p_gender          TEXT,
+  p_level           TEXT,
+  p_department_id   UUID DEFAULT NULL,
+  p_current_session TEXT DEFAULT '2024/2025',
+  p_date_of_birth   DATE DEFAULT NULL,
+  p_phone           TEXT DEFAULT NULL,
+  p_parent_email    TEXT DEFAULT NULL
+)
+  RETURNS JSONB
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path = public, pg_catalog
+AS $$
+DECLARE
+  v_matric  TEXT := upper(trim(COALESCE(p_matric_number, '')));
+  v_email   TEXT := lower(trim(COALESCE(p_email, '')));
+  v_parent  TEXT := NULLIF(lower(trim(COALESCE(p_parent_email, ''))), '');
+  v_auth_ok BOOLEAN := FALSE;
+  v_id      UUID;
+BEGIN
+  IF p_supabase_uid IS NULL OR v_email = '' OR v_matric = '' THEN
+    RETURN jsonb_build_object('success', FALSE, 'error', 'invalid_input');
+  END IF;
+
+  IF auth.uid() IS NOT NULL THEN
+    v_auth_ok := (auth.uid() = p_supabase_uid);
+  ELSE
+    SELECT EXISTS (
+      SELECT 1 FROM auth.users u
+      WHERE u.id = p_supabase_uid
+        AND lower(u.email) = v_email
+        AND u.created_at > NOW() - INTERVAL '30 minutes'
+    ) INTO v_auth_ok;
+  END IF;
+
+  IF NOT v_auth_ok THEN
+    RAISE EXCEPTION 'Unauthorized registration identity binding' USING ERRCODE = '42501';
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM public.students WHERE upper(matric_number) = v_matric) THEN
+    RETURN jsonb_build_object('success', FALSE, 'error', 'matric_taken');
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.students WHERE lower(email) = v_email) THEN
+    RETURN jsonb_build_object('success', FALSE, 'error', 'email_taken');
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.students WHERE supabase_uid = p_supabase_uid) THEN
+    RETURN jsonb_build_object('success', FALSE, 'error', 'account_already_linked');
+  END IF;
+
+  INSERT INTO public.students (
+    supabase_uid, matric_number, email, first_name, last_name,
+    gender, level, department_id, current_session, entry_session,
+    date_of_birth, phone, parent_email, status, force_password_reset
+  ) VALUES (
+    p_supabase_uid, v_matric, v_email, trim(p_first_name), trim(p_last_name),
+    lower(trim(COALESCE(p_gender, 'other'))), trim(p_level), p_department_id,
+    COALESCE(NULLIF(trim(p_current_session), ''), '2024/2025'),
+    COALESCE(NULLIF(trim(p_current_session), ''), '2024/2025'),
+    p_date_of_birth, NULLIF(trim(COALESCE(p_phone, '')), ''), v_parent,
+    'pending', FALSE
+  ) RETURNING id INTO v_id;
+
+  RETURN jsonb_build_object('success', TRUE, 'student_id', v_id, 'status', 'pending');
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.register_student(UUID, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, UUID, TEXT, DATE, TEXT, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.register_student(UUID, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, UUID, TEXT, DATE, TEXT, TEXT) TO anon, authenticated, service_role;
+
+-- ── claim_institution_account ─────────────────────────────
+CREATE OR REPLACE FUNCTION public.claim_institution_account(p_role TEXT)
+  RETURNS JSONB
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path = public, pg_catalog
+AS $$
+DECLARE
+  v_uid            UUID := auth.uid();
+  v_verified_email TEXT;
+  v_confirmed_at   TIMESTAMPTZ;
+  v_clean_role     TEXT := lower(trim(COALESCE(p_role, '')));
+  v_claimed        INT  := 0;
+  v_rec_id         UUID;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Authentication required' USING ERRCODE = '42501';
+  END IF;
+  IF v_clean_role NOT IN ('admin', 'lecturer', 'parent', 'student') THEN
+    RAISE EXCEPTION 'Invalid claim role: %', p_role USING ERRCODE = '22023';
+  END IF;
+
+  SELECT u.email, u.email_confirmed_at INTO v_verified_email, v_confirmed_at
+  FROM auth.users u WHERE u.id = v_uid;
+
+  IF v_verified_email IS NULL OR v_confirmed_at IS NULL THEN
+    RAISE EXCEPTION 'Email must be confirmed before claiming an institutional account' USING ERRCODE = '42501';
+  END IF;
+
+  v_verified_email := lower(trim(v_verified_email));
+
+  IF v_clean_role = 'admin' THEN
+    UPDATE public.admin_users SET supabase_uid = v_uid
+    WHERE lower(trim(email)) = v_verified_email AND supabase_uid IS NULL AND is_active = TRUE
+    RETURNING id INTO v_rec_id;
+    GET DIAGNOSTICS v_claimed = ROW_COUNT;
+  ELSIF v_clean_role = 'lecturer' THEN
+    UPDATE public.lecturers SET supabase_uid = v_uid, updated_at = NOW()
+    WHERE lower(trim(email)) = v_verified_email AND supabase_uid IS NULL AND is_active = TRUE
+    RETURNING id INTO v_rec_id;
+    GET DIAGNOSTICS v_claimed = ROW_COUNT;
+  ELSIF v_clean_role = 'student' THEN
+    UPDATE public.students SET supabase_uid = v_uid, email_verified = TRUE, updated_at = NOW()
+    WHERE lower(trim(email)) = v_verified_email AND supabase_uid IS NULL AND status <> 'rejected'
+    RETURNING id INTO v_rec_id;
+    GET DIAGNOSTICS v_claimed = ROW_COUNT;
+  ELSIF v_clean_role = 'parent' THEN
+    UPDATE public.students SET parent_supabase_uid = v_uid, updated_at = NOW()
+    WHERE lower(trim(parent_email)) = v_verified_email AND parent_supabase_uid IS NULL AND status = 'active';
+    GET DIAGNOSTICS v_claimed = ROW_COUNT;
+  END IF;
+
+  IF v_claimed = 0 THEN
+    RAISE EXCEPTION 'No unclaimed active % record found for verified email', v_clean_role USING ERRCODE = '42501';
+  END IF;
+
+  RETURN jsonb_build_object('success', TRUE, 'role', v_clean_role, 'claimed_count', v_claimed, 'record_id', v_rec_id);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.claim_institution_account(TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.claim_institution_account(TEXT) TO authenticated, service_role;
+
+-- ── record_qr_attendance ──────────────────────────────────
+CREATE OR REPLACE FUNCTION public.record_qr_attendance(
+  p_qr_id      UUID,
+  p_course_id  UUID,
+  p_class_date DATE,
+  p_device_id  TEXT
+)
+  RETURNS JSONB
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path = public, pg_catalog
+AS $$
+DECLARE
+  v_uid         UUID := auth.uid();
+  v_student_id  UUID;
+  v_course_name TEXT;
+  v_dev_owner   UUID;
+  v_att_id      UUID;
+  v_att_status  VARCHAR;
+  v_clean_dev   TEXT := NULLIF(trim(COALESCE(p_device_id, '')), '');
+  v_qr          RECORD;
+BEGIN
+  IF v_uid IS NULL THEN RAISE EXCEPTION 'Authentication required' USING ERRCODE = '42501'; END IF;
+  IF v_clean_dev IS NULL THEN
+    RETURN jsonb_build_object('success', FALSE, 'error', 'missing_device_id', 'message', 'Device identifier missing.');
+  END IF;
+
+  SELECT s.id INTO v_student_id FROM public.students s WHERE s.supabase_uid = v_uid AND s.status = 'active' LIMIT 1;
+  IF v_student_id IS NULL THEN RAISE EXCEPTION 'Active student profile not found for caller' USING ERRCODE = '42501'; END IF;
+
+  SELECT q.id, q.course_id, q.class_date, q.expires_at, q.is_active, c.course_code || ' — ' || c.course_name AS cname
+  INTO v_qr FROM public.qr_codes q JOIN public.courses c ON c.id = q.course_id WHERE q.id = p_qr_id FOR UPDATE OF q;
+
+  IF v_qr.id IS NULL OR v_qr.is_active = FALSE THEN
+    RETURN jsonb_build_object('success', FALSE, 'error', 'qr_inactive', 'message', 'QR code not found or deactivated.');
+  END IF;
+  IF v_qr.course_id <> p_course_id OR v_qr.class_date <> p_class_date THEN
+    RETURN jsonb_build_object('success', FALSE, 'error', 'qr_mismatch', 'message', 'QR code does not match this class session.');
+  END IF;
+  IF v_qr.expires_at IS NOT NULL AND v_qr.expires_at < NOW() THEN
+    RETURN jsonb_build_object('success', FALSE, 'error', 'qr_expired', 'message', 'This QR code has expired.');
+  END IF;
+
+  v_course_name := v_qr.cname;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.semester_registrations sr
+    WHERE sr.student_id = v_student_id AND sr.course_id = p_course_id AND sr.status = 'registered'
+  ) THEN
+    RETURN jsonb_build_object('success', FALSE, 'error', 'not_registered', 'course_name', v_course_name, 'message', 'You are not registered for this course.');
+  END IF;
+
+  SELECT a.student_id INTO v_dev_owner FROM public.attendance_records a
+  WHERE a.device_id = v_clean_dev AND a.course_id = p_course_id AND a.class_date = p_class_date LIMIT 1;
+  IF v_dev_owner IS NOT NULL AND v_dev_owner <> v_student_id THEN
+    RETURN jsonb_build_object('success', FALSE, 'error', 'device_used', 'course_name', v_course_name, 'message', 'This device was already used by another student for this class today.');
+  END IF;
+
+  SELECT a.id, a.status INTO v_att_id, v_att_status FROM public.attendance_records a
+  WHERE a.student_id = v_student_id AND a.course_id = p_course_id AND a.class_date = p_class_date LIMIT 1;
+
+  IF v_att_id IS NOT NULL THEN
+    IF v_att_status = 'present' THEN
+      RETURN jsonb_build_object('success', TRUE, 'already_marked', TRUE, 'course_name', v_course_name, 'message', 'Your attendance was already marked for this class today.');
+    END IF;
+    UPDATE public.attendance_records SET status = 'present', device_id = v_clean_dev, qr_code_id = p_qr_id WHERE id = v_att_id;
+  ELSE
+    INSERT INTO public.attendance_records (student_id, course_id, qr_code_id, class_date, status, device_id)
+    VALUES (v_student_id, p_course_id, p_qr_id, p_class_date, 'present', v_clean_dev);
+  END IF;
+
+  UPDATE public.qr_codes SET used_count = COALESCE(used_count, 0) + 1 WHERE id = p_qr_id;
+  RETURN jsonb_build_object('success', TRUE, 'already_marked', FALSE, 'course_name', v_course_name, 'message', 'Your attendance has been successfully recorded.');
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.record_qr_attendance(UUID, UUID, DATE, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.record_qr_attendance(UUID, UUID, DATE, TEXT) TO authenticated, service_role;
+
+-- ── initiate_student_payment ──────────────────────────────
+CREATE OR REPLACE FUNCTION public.initiate_student_payment(
+  p_student_id       UUID,
+  p_fee_structure_id UUID,
+  p_gateway          TEXT DEFAULT 'paystack'
+)
+  RETURNS JSONB
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path = public, pg_catalog
+AS $$
+DECLARE
+  v_uid UUID := auth.uid();
+  v_fee RECORD;
+  v_ref TEXT;
+  v_id  UUID;
+  v_gw  TEXT := lower(trim(COALESCE(p_gateway, 'paystack')));
+BEGIN
+  IF v_uid IS NULL THEN RAISE EXCEPTION 'Authentication required' USING ERRCODE = '42501'; END IF;
+  IF NOT (
+    EXISTS (SELECT 1 FROM public.students s WHERE s.id = p_student_id AND (s.supabase_uid = v_uid OR s.parent_supabase_uid = v_uid))
+    OR EXISTS (SELECT 1 FROM public.admin_users a WHERE a.supabase_uid = v_uid AND a.is_active = TRUE)
+  ) THEN
+    RAISE EXCEPTION 'Unauthorized payment initiation for target student' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT f.id, f.fee_type_id, f.amount, f.session, f.semester INTO v_fee
+  FROM public.fee_structure f WHERE f.id = p_fee_structure_id AND f.is_active = TRUE;
+
+  IF v_fee.id IS NULL OR v_fee.amount IS NULL OR v_fee.amount <= 0 THEN
+    RAISE EXCEPTION 'Active positive fee item not found' USING ERRCODE = 'P0002';
+  END IF;
+
+  v_ref := 'GMIS-' || UPPER(REPLACE(gen_random_uuid()::TEXT, '-', ''));
+  INSERT INTO public.student_payments (student_id, fee_type_id, fee_structure_id, amount, reference, status, session, semester, gateway, currency_code)
+  VALUES (p_student_id, v_fee.fee_type_id, v_fee.id, v_fee.amount, v_ref, 'pending', v_fee.session, v_fee.semester, v_gw, 'NGN')
+  RETURNING id INTO v_id;
+
+  RETURN jsonb_build_object('id', v_id, 'reference', v_ref, 'amount', v_fee.amount, 'currency_code', 'NGN', 'gateway', v_gw, 'status', 'pending');
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.initiate_student_payment(UUID, UUID, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.initiate_student_payment(UUID, UUID, TEXT) TO authenticated, service_role;
+
+-- ── save_payment_gateway_config ───────────────────────────
+CREATE OR REPLACE FUNCTION public.save_payment_gateway_config(
+  p_gateway            TEXT,
+  p_is_enabled         BOOLEAN DEFAULT NULL,
+  p_is_default         BOOLEAN DEFAULT NULL,
+  p_test_mode          BOOLEAN DEFAULT TRUE,
+  p_public_credentials JSONB DEFAULT '{}'::JSONB,
+  p_secret_credentials JSONB DEFAULT '{}'::JSONB
+)
+  RETURNS JSONB
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path = public, pg_catalog
+AS $$
+DECLARE
+  v_uid     UUID := auth.uid();
+  v_gw      TEXT := lower(trim(COALESCE(p_gateway, '')));
+  v_gw_id   UUID;
+  v_pub     JSONB;
+  v_sec     JSONB;
+  v_has_sec BOOLEAN := FALSE;
+BEGIN
+  IF v_uid IS NULL OR NOT EXISTS (SELECT 1 FROM public.admin_users a WHERE a.supabase_uid = v_uid AND a.is_active = TRUE) THEN
+    RAISE EXCEPTION 'Only active institution admins may manage payment gateways' USING ERRCODE = '42501';
+  END IF;
+
+  v_pub := COALESCE(p_public_credentials, '{}'::JSONB) - 'secret_key' - 'webhook_secret' - 'encryption_key' - 'api_key' - 'mac_key';
+  SELECT jsonb_object_agg(k, v) INTO v_sec
+  FROM jsonb_each(COALESCE(p_secret_credentials, '{}'::JSONB)) AS kv(k, v)
+  WHERE k IN ('secret_key', 'webhook_secret', 'encryption_key', 'api_key', 'mac_key')
+    AND jsonb_typeof(v) = 'string' AND length(trim(v #>> '{}')) > 0;
+
+  IF p_is_default IS TRUE THEN UPDATE public.payment_gateways SET is_default = FALSE WHERE gateway <> v_gw; END IF;
+
+  INSERT INTO public.payment_gateways (gateway, is_enabled, is_default, test_mode, credentials)
+  VALUES (v_gw, COALESCE(p_is_enabled, TRUE), COALESCE(p_is_default, FALSE), COALESCE(p_test_mode, TRUE), v_pub)
+  ON CONFLICT (gateway) DO UPDATE SET
+    is_enabled  = COALESCE(p_is_enabled, public.payment_gateways.is_enabled),
+    is_default  = COALESCE(p_is_default, public.payment_gateways.is_default),
+    test_mode   = COALESCE(p_test_mode,  public.payment_gateways.test_mode),
+    credentials = COALESCE(public.payment_gateways.credentials, '{}'::JSONB) || v_pub,
+    updated_at  = NOW()
+  RETURNING id INTO v_gw_id;
+
+  IF v_sec IS NOT NULL AND v_sec <> '{}'::JSONB THEN
+    INSERT INTO public.payment_gateway_secrets (gateway_id, credentials, updated_at)
+    VALUES (v_gw_id, v_sec, NOW())
+    ON CONFLICT (gateway_id) DO UPDATE SET credentials = public.payment_gateway_secrets.credentials || EXCLUDED.credentials, updated_at = NOW();
+  END IF;
+
+  SELECT EXISTS (SELECT 1 FROM public.payment_gateway_secrets s WHERE s.gateway_id = v_gw_id AND s.credentials <> '{}'::JSONB) INTO v_has_sec;
+  UPDATE public.payment_gateways SET credentials = COALESCE(credentials, '{}'::JSONB) || jsonb_build_object('has_secret', v_has_sec) WHERE id = v_gw_id;
+  IF v_gw = 'paystack' AND COALESCE(v_pub->>'public_key', '') <> '' THEN
+    UPDATE public.org_settings SET paystack_public_key = v_pub->>'public_key';
+  END IF;
+
+  RETURN jsonb_build_object('success', TRUE, 'id', v_gw_id, 'has_secret', v_has_sec);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.save_payment_gateway_config(TEXT, BOOLEAN, BOOLEAN, BOOLEAN, JSONB, JSONB) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.save_payment_gateway_config(TEXT, BOOLEAN, BOOLEAN, BOOLEAN, JSONB, JSONB) TO authenticated, service_role;
+
 -- ============================================================
 -- SECTION 11 — TRIGGERS
 -- ============================================================
 
--- ── Results: lock on submit ───────────────────────────────
+-- ── Results: lock on submit & auto-compute total score ────
 DROP TRIGGER IF EXISTS auto_lock_results ON results;
 CREATE TRIGGER auto_lock_results
   BEFORE UPDATE ON results
   FOR EACH ROW
   EXECUTE FUNCTION lock_result_on_submit();
+
+DROP TRIGGER IF EXISTS compute_results_score ON results;
+CREATE TRIGGER compute_results_score
+  BEFORE INSERT OR UPDATE ON results
+  FOR EACH ROW
+  EXECUTE FUNCTION compute_result_total_score();
+
+DROP TRIGGER IF EXISTS trg_guard_admin_self_update ON admin_users;
+CREATE TRIGGER trg_guard_admin_self_update
+  BEFORE UPDATE ON admin_users
+  FOR EACH ROW
+  EXECUTE FUNCTION guard_admin_self_update();
 
 -- ── Results: updated_at ───────────────────────────────────
 DROP TRIGGER IF EXISTS t_results ON results;
@@ -842,21 +1306,43 @@ FROM sess s,
   ) AS sem(name, is_current)
 ON CONFLICT (session_id, name) DO NOTHING;
 
--- ── Paystack Payment Gateway (disabled by default) ────────
+-- ── Paystack Payment Gateway (disabled by default, zero client secrets) ──
 INSERT INTO payment_gateways (gateway, is_enabled, is_default, test_mode, credentials) VALUES
-  ('paystack', FALSE, TRUE, TRUE, '{"public_key": "", "secret_key": ""}')
+  ('paystack', FALSE, TRUE, TRUE, '{"public_key": "", "has_secret": false}')
 ON CONFLICT (gateway) DO NOTHING;
 
 -- ============================================================
--- SECTION 14 — ROW LEVEL SECURITY
+-- SECTION 14 — VIEWS, SERVICE GRANTS & ROW LEVEL SECURITY
 -- ============================================================
--- NOTE: GMIS uses application-level auth (app/_layout.tsx AuthGate)
--- as the primary access control layer. Each institution has its own
--- isolated Supabase project. RLS provides a second layer of defence.
---
--- Enabling RLS below closes the gap where the anon key alone could
--- be used to query tables via the REST API without going through
--- the app. All policies require auth.uid() to be valid.
+
+GRANT USAGE ON SCHEMA public TO service_role;
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO service_role;
+GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO service_role;
+GRANT ALL PRIVILEGES ON ALL FUNCTIONS IN SCHEMA public TO service_role;
+
+-- Safe non-secret projections for client portals
+CREATE OR REPLACE VIEW public.org_settings_public AS
+  SELECT
+    id, school_name, school_logo, school_address, school_phone, school_email,
+    current_session, current_semester, allow_self_registration,
+    registration_open, require_fee_before_reg, id_card_template,
+    paystack_public_key, disabled_modules, updated_at
+  FROM public.org_settings;
+
+ALTER VIEW public.org_settings_public SET (security_invoker = false);
+REVOKE ALL ON public.org_settings_public FROM PUBLIC;
+GRANT SELECT ON public.org_settings_public TO anon, authenticated, service_role;
+
+CREATE OR REPLACE VIEW public.payment_gateways_public AS
+  SELECT
+    id, gateway, is_enabled, is_default, test_mode,
+    (COALESCE(credentials, '{}'::jsonb) - 'secret_key' - 'webhook_secret' - 'encryption_key' - 'api_key' - 'mac_key') AS public_config,
+    updated_at
+  FROM public.payment_gateways;
+
+ALTER VIEW public.payment_gateways_public SET (security_invoker = false);
+REVOKE ALL ON public.payment_gateways_public FROM PUBLIC;
+GRANT SELECT ON public.payment_gateways_public TO authenticated, service_role;
 
 -- Enable RLS on all tables
 ALTER TABLE faculties              ENABLE ROW LEVEL SECURITY;
@@ -866,6 +1352,7 @@ ALTER TABLE lecturers              ENABLE ROW LEVEL SECURITY;
 ALTER TABLE students               ENABLE ROW LEVEL SECURITY;
 ALTER TABLE courses                ENABLE ROW LEVEL SECURITY;
 ALTER TABLE course_departments     ENABLE ROW LEVEL SECURITY;
+ALTER TABLE course_materials       ENABLE ROW LEVEL SECURITY;
 ALTER TABLE semester_registrations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE course_edit_requests   ENABLE ROW LEVEL SECURITY;
 ALTER TABLE results                ENABLE ROW LEVEL SECURITY;
@@ -876,6 +1363,7 @@ ALTER TABLE attendance_records     ENABLE ROW LEVEL SECURITY;
 ALTER TABLE fee_types              ENABLE ROW LEVEL SECURITY;
 ALTER TABLE fee_structure          ENABLE ROW LEVEL SECURITY;
 ALTER TABLE payment_gateways       ENABLE ROW LEVEL SECURITY;
+ALTER TABLE payment_gateway_secrets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE student_payments       ENABLE ROW LEVEL SECURITY;
 ALTER TABLE notifications          ENABLE ROW LEVEL SECURITY;
 ALTER TABLE news                   ENABLE ROW LEVEL SECURITY;
@@ -893,16 +1381,100 @@ ALTER TABLE election_votes         ENABLE ROW LEVEL SECURITY;
 ALTER TABLE clearance_items        ENABLE ROW LEVEL SECURITY;
 ALTER TABLE org_settings           ENABLE ROW LEVEL SECURITY;
 ALTER TABLE grading_system         ENABLE ROW LEVEL SECURITY;
-ALTER TABLE announcements          ENABLE ROW LEVEL SECURITY;
+ALTER TABLE payment_verification_logs ENABLE ROW LEVEL SECURITY;
 
--- ── Public read (any authenticated user) ─────────────────
--- Faculties, departments, courses, timetable: all users can read
+-- ── RLS-safe identity helpers ──────────────────────────────
+-- Direct subqueries on `students` inside RLS expressions recurse
+-- (students -> semester_registrations -> students). These SECURITY DEFINER
+-- helpers run as owner, expose only a boolean, and obey the same four
+-- Phase 0 invariants as all other SECURITY DEFINER functions.
+CREATE OR REPLACE FUNCTION public.is_own_student(p_student_id UUID)
+  RETURNS BOOLEAN LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_catalog
+AS $$ BEGIN
+  IF auth.uid() IS NULL OR p_student_id IS NULL THEN RETURN FALSE; END IF;
+  RETURN EXISTS (SELECT 1 FROM public.students s WHERE s.id = p_student_id AND s.supabase_uid = auth.uid());
+END $$;
+REVOKE ALL ON FUNCTION public.is_own_student(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.is_own_student(UUID) TO authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.is_ward_student(p_student_id UUID)
+  RETURNS BOOLEAN LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_catalog
+AS $$ BEGIN
+  IF auth.uid() IS NULL OR p_student_id IS NULL THEN RETURN FALSE; END IF;
+  RETURN EXISTS (SELECT 1 FROM public.students s WHERE s.id = p_student_id AND s.parent_supabase_uid = auth.uid());
+END $$;
+REVOKE ALL ON FUNCTION public.is_ward_student(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.is_ward_student(UUID) TO authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.lecturer_teaches_student(p_student_id UUID)
+  RETURNS BOOLEAN LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_catalog
+AS $$ BEGIN
+  IF auth.uid() IS NULL OR p_student_id IS NULL THEN RETURN FALSE; END IF;
+  RETURN EXISTS (
+    SELECT 1 FROM public.semester_registrations sr
+    JOIN public.courses c ON c.id = sr.course_id
+    JOIN public.lecturers l ON l.id = c.lecturer_id
+    WHERE sr.student_id = p_student_id AND l.supabase_uid = auth.uid() AND l.is_active = TRUE
+  );
+END $$;
+REVOKE ALL ON FUNCTION public.lecturer_teaches_student(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.lecturer_teaches_student(UUID) TO authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.student_sees_lecturer(p_lecturer_id UUID)
+  RETURNS BOOLEAN LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_catalog
+AS $$ BEGIN
+  IF auth.uid() IS NULL OR p_lecturer_id IS NULL THEN RETURN FALSE; END IF;
+  RETURN EXISTS (
+    SELECT 1 FROM public.students s
+    JOIN public.semester_registrations sr ON sr.student_id = s.id
+    JOIN public.courses c ON c.id = sr.course_id
+    WHERE s.supabase_uid = auth.uid() AND c.lecturer_id = p_lecturer_id
+  );
+END $$;
+REVOKE ALL ON FUNCTION public.student_sees_lecturer(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.student_sees_lecturer(UUID) TO authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.student_enrolled_in_course(p_course_id UUID)
+  RETURNS BOOLEAN LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_catalog
+AS $$ BEGIN
+  IF auth.uid() IS NULL OR p_course_id IS NULL THEN RETURN FALSE; END IF;
+  RETURN EXISTS (
+    SELECT 1 FROM public.students s
+    JOIN public.semester_registrations sr ON sr.student_id = s.id
+    WHERE s.supabase_uid = auth.uid() AND sr.course_id = p_course_id AND sr.status = 'registered'
+  );
+END $$;
+REVOKE ALL ON FUNCTION public.student_enrolled_in_course(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.student_enrolled_in_course(UUID) TO authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.is_active_super_admin()
+  RETURNS BOOLEAN LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_catalog
+AS $$ BEGIN
+  IF auth.uid() IS NULL THEN RETURN FALSE; END IF;
+  RETURN EXISTS (
+    SELECT 1 FROM public.admin_users a
+    WHERE a.supabase_uid = auth.uid() AND a.role = 'super_admin' AND a.is_active = TRUE
+  );
+END $$;
+REVOKE ALL ON FUNCTION public.is_active_super_admin() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.is_active_super_admin() TO authenticated, service_role;
+
+-- Server-only gateway secrets & verification ledger (zero anon/authenticated grants)
+REVOKE ALL ON public.payment_gateway_secrets FROM PUBLIC, anon, authenticated;
+GRANT ALL ON public.payment_gateway_secrets TO service_role;
+REVOKE ALL ON public.payment_verification_logs FROM PUBLIC, anon, authenticated;
+GRANT ALL ON public.payment_verification_logs TO service_role;
+
+-- ── Authenticated shared reads ────────────────────────────
 CREATE POLICY auth_read_faculties     ON faculties        FOR SELECT USING (auth.uid() IS NOT NULL);
 CREATE POLICY auth_read_departments   ON departments      FOR SELECT USING (auth.uid() IS NOT NULL);
 CREATE POLICY auth_read_courses       ON courses          FOR SELECT USING (auth.uid() IS NOT NULL AND is_active = TRUE);
 CREATE POLICY auth_read_timetable     ON timetable        FOR SELECT USING (auth.uid() IS NOT NULL);
 CREATE POLICY auth_read_exam_tt       ON exam_timetable   FOR SELECT USING (auth.uid() IS NOT NULL);
-CREATE POLICY auth_read_calendar      ON academic_calendar FOR SELECT USING (auth.uid() IS NOT NULL);
+CREATE POLICY auth_read_calendar      ON academic_calendar FOR SELECT USING (
+  (auth.uid() IS NOT NULL AND is_published = TRUE)
+  OR EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid() AND a.is_active = TRUE)
+);
 CREATE POLICY auth_read_sessions      ON academic_sessions FOR SELECT USING (auth.uid() IS NOT NULL);
 CREATE POLICY auth_read_semesters     ON semesters        FOR SELECT USING (auth.uid() IS NOT NULL);
 CREATE POLICY auth_read_grades        ON grading_system   FOR SELECT USING (auth.uid() IS NOT NULL);
@@ -912,147 +1484,179 @@ CREATE POLICY auth_read_fee_types     ON fee_types        FOR SELECT USING (auth
 CREATE POLICY auth_read_fee_structure ON fee_structure    FOR SELECT USING (auth.uid() IS NOT NULL AND is_active = TRUE);
 CREATE POLICY auth_read_elections     ON elections        FOR SELECT USING (auth.uid() IS NOT NULL);
 CREATE POLICY auth_read_candidates    ON election_candidates FOR SELECT USING (auth.uid() IS NOT NULL);
-CREATE POLICY auth_read_org_settings  ON org_settings     FOR SELECT USING (auth.uid() IS NOT NULL);
-CREATE POLICY auth_read_qr            ON qr_codes         FOR SELECT USING (auth.uid() IS NOT NULL AND is_active = TRUE);
+CREATE POLICY admin_read_org_settings ON org_settings     FOR SELECT USING (
+  EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid() AND a.is_active = TRUE)
+);
 CREATE POLICY auth_read_course_depts  ON course_departments FOR SELECT USING (auth.uid() IS NOT NULL);
 
--- ── Students: own row only, admin sees all ────────────────
-CREATE POLICY student_read_own     ON students FOR SELECT
+-- ── Students: least-privilege isolation per role ──────────
+CREATE POLICY student_read_own ON students FOR SELECT
   USING (supabase_uid = auth.uid());
-CREATE POLICY student_insert_self  ON students FOR INSERT
-  WITH CHECK (supabase_uid = auth.uid());
--- Admin and lecturer can read students (needed for grade entry, attendance)
-CREATE POLICY admin_all_students   ON students FOR ALL
+CREATE POLICY parent_read_own_wards ON students FOR SELECT
+  USING (parent_supabase_uid = auth.uid());
+CREATE POLICY lecturer_read_enrolled_students ON students FOR SELECT
   USING (
-    EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid() AND a.is_active = TRUE)
-    OR
-    EXISTS (SELECT 1 FROM lecturers  l WHERE l.supabase_uid = auth.uid() AND l.is_active = TRUE)
+    EXISTS (
+      SELECT 1 FROM semester_registrations sr
+      JOIN courses c ON c.id = sr.course_id
+      JOIN lecturers l ON l.id = c.lecturer_id
+      WHERE sr.student_id = students.id
+        AND l.supabase_uid = auth.uid()
+        AND l.is_active = TRUE
+    )
   );
+CREATE POLICY admin_all_students ON students FOR ALL
+  USING (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid() AND a.is_active = TRUE))
+  WITH CHECK (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid() AND a.is_active = TRUE));
 
--- ── Results: student sees own published, lecturer manages ─
+-- ── Results: student/parent published read, scoped lecturer ─
 CREATE POLICY student_read_own_published_results ON results FOR SELECT
   USING (
-    student_id IN (SELECT id FROM students WHERE supabase_uid = auth.uid())
+    public.is_own_student(student_id)
+    AND published = TRUE
+  );
+CREATE POLICY parent_read_own_ward_published_results ON results FOR SELECT
+  USING (
+    public.is_ward_student(student_id)
     AND published = TRUE
   );
 CREATE POLICY lecturer_manage_results ON results FOR ALL
   USING (
-    lecturer_id IN (SELECT id FROM lecturers WHERE supabase_uid = auth.uid())
-    AND is_locked = FALSE
+    is_locked = FALSE AND published = FALSE
+    AND EXISTS (
+      SELECT 1 FROM courses c JOIN lecturers l ON l.id = c.lecturer_id
+      WHERE c.id = results.course_id AND l.supabase_uid = auth.uid() AND l.is_active = TRUE
+    )
+  )
+  WITH CHECK (
+    is_locked = FALSE AND published = FALSE
+    AND EXISTS (
+      SELECT 1 FROM courses c JOIN lecturers l ON l.id = c.lecturer_id
+      WHERE c.id = results.course_id AND l.supabase_uid = auth.uid() AND l.is_active = TRUE
+    )
   );
 CREATE POLICY admin_all_results ON results FOR ALL
-  USING (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid()));
+  USING (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid() AND a.is_active = TRUE))
+  WITH CHECK (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid() AND a.is_active = TRUE));
 
--- ── Semester registrations: student manages own ───────────
+-- ── Semester registrations & course materials ─────────────
 CREATE POLICY student_manage_own_regs ON semester_registrations FOR ALL
-  USING (student_id IN (SELECT id FROM students WHERE supabase_uid = auth.uid()));
+  USING (public.is_own_student(student_id))
+  WITH CHECK (public.is_own_student(student_id));
 CREATE POLICY admin_all_regs ON semester_registrations FOR ALL
-  USING (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid()));
+  USING (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid() AND a.is_active = TRUE));
 
--- ── Student payments: student manages own ────────────────
-CREATE POLICY student_manage_own_payments ON student_payments FOR ALL
-  USING (student_id IN (SELECT id FROM students WHERE supabase_uid = auth.uid()));
+CREATE POLICY admin_manage_materials ON course_materials FOR ALL
+  USING (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid() AND a.is_active = TRUE));
+CREATE POLICY lecturer_manage_materials ON course_materials FOR ALL
+  USING (
+    EXISTS (
+      SELECT 1 FROM lecturers l JOIN courses c ON c.lecturer_id = l.id
+      WHERE l.supabase_uid = auth.uid() AND l.is_active = TRUE
+        AND l.id = course_materials.lecturer_id AND c.id = course_materials.course_id
+    )
+  )
+  WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM lecturers l JOIN courses c ON c.lecturer_id = l.id
+      WHERE l.supabase_uid = auth.uid() AND l.is_active = TRUE
+        AND l.id = course_materials.lecturer_id AND c.id = course_materials.course_id
+    )
+  );
+CREATE POLICY student_read_materials ON course_materials FOR SELECT
+  USING (public.student_enrolled_in_course(course_materials.course_id));
+
+-- ── Student payments: read-only for clients; server RPC/Edge writes ──
+CREATE POLICY student_read_own_payments ON student_payments FOR SELECT
+  USING (public.is_own_student(student_id));
+CREATE POLICY parent_read_own_ward_payments ON student_payments FOR SELECT
+  USING (public.is_ward_student(student_id));
 CREATE POLICY admin_read_payments ON student_payments FOR SELECT
-  USING (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid()));
+  USING (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid() AND a.is_active = TRUE));
 
--- ── Notifications: own only ───────────────────────────────
+-- ── Notifications ─────────────────────────────────────────
 CREATE POLICY auth_read_notifications ON notifications FOR ALL
   USING (user_id = auth.uid());
 
--- ── Admin writes ──────────────────────────────────────────
-CREATE POLICY admin_write_courses     ON courses       FOR ALL
-  USING (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid()));
-CREATE POLICY admin_write_faculties   ON faculties     FOR ALL
-  USING (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid()));
-CREATE POLICY admin_write_depts       ON departments   FOR ALL
-  USING (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid()));
-CREATE POLICY admin_write_fees        ON fee_structure FOR ALL
-  USING (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid()));
-CREATE POLICY admin_write_timetable   ON timetable     FOR ALL
-  USING (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid()));
-CREATE POLICY admin_write_lecturers   ON lecturers     FOR ALL
-  USING (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid()));
-CREATE POLICY admin_all_news          ON news          FOR ALL
-  USING (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid()));
-CREATE POLICY admin_manage_elections  ON elections     FOR ALL
-  USING (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid()));
-CREATE POLICY admin_write_org_settings ON org_settings FOR ALL
-  USING (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid()));
-
--- ── Admin users: self read only (no anon listing) ─────────
-CREATE POLICY admins_read_self   ON admin_users FOR SELECT
-  USING (supabase_uid = auth.uid());
-CREATE POLICY admins_can_insert  ON admin_users FOR INSERT
-  WITH CHECK (auth.uid() IS NOT NULL);
-CREATE POLICY admins_update_own  ON admin_users FOR UPDATE
-  USING (supabase_uid = auth.uid());
-
--- ── Payment gateways: admin only ─────────────────────────
--- SECURITY: credentials JSONB contains secret keys — restrict tightly
-CREATE POLICY admin_manage_gateways ON payment_gateways FOR ALL
-  USING (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid()));
-
--- ── QR codes: lecturer manages, student reads active ──────
-CREATE POLICY lecturer_manage_qr ON qr_codes FOR ALL
-  USING (lecturer_id IN (SELECT id FROM lecturers WHERE supabase_uid = auth.uid()));
-CREATE POLICY student_read_active_qr ON qr_codes FOR SELECT
+-- ── Lecturers & Admin writes (active admins only) ─────────
+CREATE POLICY lecturer_read_self ON lecturers FOR SELECT
   USING (
-    auth.uid() IS NOT NULL
-    AND is_active = TRUE
-    AND expires_at > NOW()
+    supabase_uid = auth.uid()
+    OR public.student_sees_lecturer(lecturers.id)
+    OR EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid() AND a.is_active = TRUE)
   );
+CREATE POLICY admin_write_courses      ON courses       FOR ALL USING (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid() AND a.is_active = TRUE));
+CREATE POLICY admin_write_faculties    ON faculties     FOR ALL USING (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid() AND a.is_active = TRUE));
+CREATE POLICY admin_write_depts        ON departments   FOR ALL USING (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid() AND a.is_active = TRUE));
+CREATE POLICY admin_write_fees         ON fee_structure FOR ALL USING (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid() AND a.is_active = TRUE));
+CREATE POLICY admin_write_timetable    ON timetable     FOR ALL USING (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid() AND a.is_active = TRUE));
+CREATE POLICY admin_write_lecturers    ON lecturers     FOR ALL USING (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid() AND a.is_active = TRUE));
+CREATE POLICY admin_all_news           ON news          FOR ALL USING (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid() AND a.is_active = TRUE));
+CREATE POLICY admin_manage_elections   ON elections     FOR ALL USING (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid() AND a.is_active = TRUE));
+CREATE POLICY admin_write_org_settings ON org_settings  FOR ALL USING (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid() AND a.is_active = TRUE));
 
--- ── Attendance: student marks own, admin/lecturer reads ───
-CREATE POLICY student_mark_attendance ON attendance_records FOR INSERT
-  WITH CHECK (student_id IN (SELECT id FROM students WHERE supabase_uid = auth.uid()));
-CREATE POLICY admin_read_attendance   ON attendance_records FOR SELECT
-  USING (EXISTS (
-    SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid()
-    UNION ALL
-    SELECT 1 FROM lecturers   l WHERE l.supabase_uid = auth.uid()
-  ));
+-- ── Admin users: strict super_admin insert, zero privilege escalation ──
+CREATE POLICY admins_read_self ON admin_users FOR SELECT
+  USING ((supabase_uid = auth.uid() AND is_active = TRUE) OR public.is_active_super_admin());
+CREATE POLICY super_admin_insert_admins ON admin_users FOR INSERT
+  WITH CHECK (auth.role() = 'service_role' OR public.is_active_super_admin());
+CREATE POLICY admins_update_own ON admin_users FOR UPDATE
+  USING (supabase_uid = auth.uid() AND is_active = TRUE)
+  WITH CHECK (supabase_uid = auth.uid());
+
+-- ── Payment gateways: active admin only ───────────────────
+CREATE POLICY admin_manage_gateways ON payment_gateways FOR ALL
+  USING (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid() AND a.is_active = TRUE))
+  WITH CHECK (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid() AND a.is_active = TRUE));
+
+-- ── QR codes & attendance (students use record_qr_attendance RPC) ──
+CREATE POLICY lecturer_manage_qr ON qr_codes FOR ALL
+  USING (lecturer_id IN (SELECT id FROM lecturers WHERE supabase_uid = auth.uid() AND is_active = TRUE));
+CREATE POLICY student_read_active_qr ON qr_codes FOR SELECT
+  USING (auth.uid() IS NOT NULL AND is_active = TRUE AND expires_at > NOW());
+
+CREATE POLICY admin_read_attendance ON attendance_records FOR ALL
+  USING (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid() AND a.is_active = TRUE))
+  WITH CHECK (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid() AND a.is_active = TRUE));
 CREATE POLICY student_read_own_attendance ON attendance_records FOR SELECT
-  USING (student_id IN (SELECT id FROM students WHERE supabase_uid = auth.uid()));
+  USING (public.is_own_student(student_id));
+CREATE POLICY parent_read_own_ward_attendance ON attendance_records FOR SELECT
+  USING (public.is_ward_student(student_id));
+CREATE POLICY lecturer_read_course_attendance ON attendance_records FOR SELECT
+  USING (EXISTS (SELECT 1 FROM courses c JOIN lecturers l ON l.id = c.lecturer_id WHERE c.id = attendance_records.course_id AND l.supabase_uid = auth.uid() AND l.is_active = TRUE));
+CREATE POLICY lecturer_insert_course_attendance ON attendance_records FOR INSERT
+  WITH CHECK (EXISTS (SELECT 1 FROM courses c JOIN lecturers l ON l.id = c.lecturer_id WHERE c.id = attendance_records.course_id AND l.supabase_uid = auth.uid() AND l.is_active = TRUE));
+CREATE POLICY lecturer_update_course_attendance ON attendance_records FOR UPDATE
+  USING (EXISTS (SELECT 1 FROM courses c JOIN lecturers l ON l.id = c.lecturer_id WHERE c.id = attendance_records.course_id AND l.supabase_uid = auth.uid() AND l.is_active = TRUE))
+  WITH CHECK (EXISTS (SELECT 1 FROM courses c JOIN lecturers l ON l.id = c.lecturer_id WHERE c.id = attendance_records.course_id AND l.supabase_uid = auth.uid() AND l.is_active = TRUE));
 
--- ── Social: auth users can read, students post ────────────
-CREATE POLICY auth_read_posts     ON social_posts FOR SELECT USING (auth.uid() IS NOT NULL);
-CREATE POLICY student_write_post  ON social_posts FOR INSERT
-  WITH CHECK (student_id IN (SELECT id FROM students WHERE supabase_uid = auth.uid()));
-CREATE POLICY student_delete_own_post ON social_posts FOR DELETE
-  USING (student_id IN (SELECT id FROM students WHERE supabase_uid = auth.uid()));
-CREATE POLICY auth_read_likes     ON post_likes    FOR SELECT USING (auth.uid() IS NOT NULL);
-CREATE POLICY auth_manage_likes   ON post_likes    FOR ALL
-  USING (student_id IN (SELECT id FROM students WHERE supabase_uid = auth.uid()));
-CREATE POLICY auth_read_comments  ON post_comments FOR SELECT USING (auth.uid() IS NOT NULL);
-CREATE POLICY auth_manage_comments ON post_comments FOR ALL
-  USING (student_id IN (SELECT id FROM students WHERE supabase_uid = auth.uid()));
+-- ── Social, Chat, Clearance & Elections ───────────────────
+CREATE POLICY auth_read_posts         ON social_posts FOR SELECT USING (auth.uid() IS NOT NULL);
+CREATE POLICY student_write_post      ON social_posts FOR INSERT WITH CHECK (public.is_own_student(student_id));
+CREATE POLICY student_delete_own_post ON social_posts FOR DELETE USING (public.is_own_student(student_id));
+CREATE POLICY auth_read_likes         ON post_likes   FOR SELECT USING (auth.uid() IS NOT NULL);
+CREATE POLICY auth_manage_likes       ON post_likes   FOR ALL USING (public.is_own_student(student_id));
+CREATE POLICY auth_read_comments      ON post_comments FOR SELECT USING (auth.uid() IS NOT NULL);
+CREATE POLICY auth_manage_comments    ON post_comments FOR ALL USING (public.is_own_student(student_id));
 
--- ── Chat: participants only ───────────────────────────────
-CREATE POLICY auth_read_chat  ON chat_messages FOR SELECT USING (auth.uid() IS NOT NULL);
-CREATE POLICY auth_send_chat  ON chat_messages FOR INSERT WITH CHECK (auth.uid() IS NOT NULL);
+CREATE POLICY auth_read_chat ON chat_messages FOR SELECT USING (auth.uid() IS NOT NULL);
+CREATE POLICY auth_send_chat ON chat_messages FOR INSERT WITH CHECK (auth.uid() IS NOT NULL);
 
--- ── Clearance: student reads own, admin manages ───────────
 CREATE POLICY student_read_clearance ON clearance_items FOR SELECT
-  USING (student_id IN (SELECT id FROM students WHERE supabase_uid = auth.uid()));
+  USING (public.is_own_student(student_id));
 CREATE POLICY admin_manage_clearance ON clearance_items FOR ALL
-  USING (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid()));
+  USING (EXISTS (SELECT 1 FROM admin_users a WHERE a.supabase_uid = auth.uid() AND a.is_active = TRUE));
 
--- ── Elections: student votes ──────────────────────────────
 CREATE POLICY student_vote ON election_votes FOR INSERT
   WITH CHECK (voter_id IN (SELECT id FROM students WHERE supabase_uid = auth.uid()));
 CREATE POLICY student_read_votes ON election_votes FOR SELECT
   USING (auth.uid() IS NOT NULL);
 
+-- ── Record Phase 0 baseline migration ─────────────────────
+INSERT INTO schema_migrations (version, description, checksum)
+VALUES ('0001_tenant_phase0_security_and_parity', 'Phase 0 Tenant RLS isolation, payment hardening, secret isolation & SECURITY DEFINER RPCs', 'phase0-tenant-v1')
+ON CONFLICT (version) DO NOTHING;
+
 -- ============================================================
--- DONE
--- ============================================================
--- Next steps:
--- 1. Update org_settings with institution's real name, email, logo
--- 2. Set the correct current_session and current_semester
--- 3. Add faculties and departments
--- 4. Create the first super_admin user via Supabase Auth, then
---    insert a row into admin_users with that supabase_uid
--- 5. Configure payment_gateways with Paystack credentials
--- 6. Update the PLATFORM DB organizations record with this project's
---    supabase_url and supabase_anon_key
+-- DONE — All Phase 0 RLS & RPC Security Controls Enabled
 -- ============================================================

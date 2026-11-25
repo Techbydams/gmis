@@ -9,7 +9,8 @@
 
 BEGIN;
 
--- Restore Phase 0 org_public projection
+-- Restore Phase 0 org_public projection & security settings
+DROP VIEW IF EXISTS public.org_public;
 CREATE OR REPLACE VIEW public.org_public AS
   SELECT
     id,
@@ -25,9 +26,38 @@ CREATE OR REPLACE VIEW public.org_public AS
   FROM public.organizations
   WHERE status = 'approved';
 
-GRANT SELECT ON public.org_public TO anon, authenticated;
+ALTER VIEW public.org_public SET (security_invoker = false);
+REVOKE ALL ON public.org_public FROM PUBLIC;
+GRANT SELECT ON public.org_public TO anon, authenticated, service_role;
+
+-- Restore Phase 0 check_slug_available
+CREATE OR REPLACE FUNCTION public.check_slug_available(p_slug TEXT)
+  RETURNS BOOLEAN
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path = public, pg_catalog
+AS $$
+DECLARE
+  v_clean TEXT := lower(trim(COALESCE(p_slug, '')));
+BEGIN
+  IF v_clean !~ '^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$' THEN
+    RETURN FALSE;
+  END IF;
+  IF v_clean IN ('www', 'api', 'admin', 'platform', 'app', 'mail', 'support', 'gmis') THEN
+    RETURN FALSE;
+  END IF;
+  RETURN NOT EXISTS (
+    SELECT 1 FROM public.organizations o
+    WHERE lower(o.slug) = v_clean AND o.status <> 'rejected'
+  );
+END;
+$$;
+REVOKE ALL ON FUNCTION public.check_slug_available(TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.check_slug_available(TEXT) TO anon, authenticated, service_role;
 
 -- Drop Phase 1 RPCs & Triggers
+DROP FUNCTION IF EXISTS public.create_vault_secret(TEXT, TEXT, TEXT);
+DROP FUNCTION IF EXISTS public.read_vault_secret(UUID);
 DROP FUNCTION IF EXISTS public.review_institution_application(UUID, TEXT, TEXT, TEXT[]);
 DROP FUNCTION IF EXISTS public.submit_institution_application(JSONB);
 DROP TRIGGER  IF EXISTS t_enforce_application_status_transition ON public.institution_applications;

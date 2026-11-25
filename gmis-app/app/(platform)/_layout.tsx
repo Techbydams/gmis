@@ -20,7 +20,7 @@ export default function PlatformLayout() {
   const [checking, setChecking] = useState(true);
   const [allowed,  setAllowed]  = useState(false);
 
-  const isLoginRoute = segments[1] === "login";
+  const isLoginRoute = (segments as string[])[1] === "login";
 
   useEffect(() => {
     let mounted = true;

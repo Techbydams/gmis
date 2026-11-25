@@ -31,7 +31,7 @@ import {
 } from "../adapters/postgresRunner.js";
 import {
   buildTenantSeedQueries,
-  TENANT_BASELINE_MIGRATIONS,
+  loadCanonicalTenantMigrations,
   TENANT_SCHEMA_VERSION,
 } from "../sql/tenantBaselineMigrations.js";
 import type {
@@ -358,7 +358,7 @@ export async function runProvisioningPipeline(
 
     const migRes = await runTransactionalTenantMigrations({
       config: pgConfig,
-      migrations: TENANT_BASELINE_MIGRATIONS,
+      migrations: loadCanonicalTenantMigrations(),
       pgClientFactory: deps.pgClientFactory,
       onLog: async (level, msg) => {
         await deps.platform.appendLog({

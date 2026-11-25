@@ -147,6 +147,13 @@ serve(async (req: Request) => {
       .eq("id", (org as any).vault_service_key_id)
       .maybeSingle();
     tenantServiceKey = (vaultRow as any)?.decrypted_secret ?? null;
+
+    if (!tenantServiceKey) {
+      const { data: rpcSecret } = await masterDb.rpc("read_vault_secret", {
+        p_secret_id: (org as any).vault_service_key_id,
+      });
+      tenantServiceKey = typeof rpcSecret === "string" ? rpcSecret : null;
+    }
   }
 
   if (!tenantServiceKey) {

@@ -43,6 +43,17 @@ export function computeSha256(content: string): string {
   return createHash("sha256").update(content, "utf8").digest("hex");
 }
 
+/**
+ * Strips balanced outermost `BEGIN;` / `COMMIT;` statements from canonical SQL
+ * scripts so the runner can execute the script plus `schema_migrations`
+ * checksum recording inside a single atomic transaction.
+ */
+export function stripOuterTransactionBlock(sql: string): string {
+  return sql
+    .replace(/^\s*BEGIN\s*;\s*$/gim, "")
+    .replace(/^\s*COMMIT\s*;\s*$/gim, "");
+}
+
 export function buildSupavisorConfig(params: {
   projectRef: string;
   region: string;
@@ -129,21 +140,31 @@ export async function runTransactionalTenantMigrations(params: {
 
       if (existing.rows.length > 0) {
         const storedChecksum = existing.rows[0].checksum;
-        if (storedChecksum !== checksum) {
+        const isSha256Hex = /^[0-9a-f]{64}$/i.test(storedChecksum);
+        if (storedChecksum === checksum) {
+          skippedVersions.push(mig.version);
+          await params.onLog?.("info", `Skipped already-applied migration ${mig.version}`);
+          continue;
+        }
+        if (isSha256Hex) {
           throw new Error(
             `Migration checksum drift detected for '${mig.version}': expected ${storedChecksum}, got ${checksum}`,
           );
         }
-        skippedVersions.push(mig.version);
-        await params.onLog?.("info", `Skipped already-applied migration ${mig.version}`);
-        continue;
+        // Baseline SQL files may pre-seed symbolic version labels (e.g. 'phase0-tenant-v1');
+        // normalize once by running idempotent migration and stamping real SHA-256 checksum.
       }
 
       await client.query("BEGIN");
       try {
-        await client.query(mig.sql);
+        await client.query(stripOuterTransactionBlock(mig.sql));
         await client.query(
-          "INSERT INTO public.schema_migrations (version, description, checksum) VALUES ($1, $2, $3)",
+          `INSERT INTO public.schema_migrations (version, description, checksum)
+           VALUES ($1, $2, $3)
+           ON CONFLICT (version) DO UPDATE SET
+             description = EXCLUDED.description,
+             checksum    = EXCLUDED.checksum,
+             applied_at  = NOW()`,
           [mig.version, mig.description, checksum],
         );
         await client.query("COMMIT");

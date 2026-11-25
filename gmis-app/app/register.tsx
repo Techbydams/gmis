@@ -583,7 +583,7 @@ export default function RegisterPage() {
             />
             <ReviewRow label="Status" value="Submitted (Awaiting Review)" />
           </View>
-          <Button label="Back to GMIS Home" full onPress={() => router.replace("/")} />
+          <Button label="Back to GMIS home" full onPress={() => router.replace("/(landing)")} />
         </Card>
       </View>
     );
@@ -617,7 +617,10 @@ export default function RegisterPage() {
 
       {/* Header */}
       <View style={[styles.header, { borderBottomColor: colors.border.DEFAULT }]}>
-        <TouchableOpacity onPress={() => router.back()} style={[layout.row, { gap: spacing[2] }]}>
+        <TouchableOpacity
+          onPress={() => (router.canGoBack() ? router.back() : router.replace("/(landing)"))}
+          style={[layout.row, { gap: spacing[2] }]}
+        >
           <Icon name="ui-back" size="sm" color={colors.text.secondary} />
           <Text variant="label" color="secondary">
             Back

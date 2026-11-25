@@ -87,7 +87,7 @@ function AuthGate() {
     // segments looks like: ["(tenant)", "login"]
     //                  or: ["(tenant)", "(student)", "dashboard"]
     //                  or: ["(tenant)", "(admin)", "academic"]
-    const afterTenant = segments[1] as string | undefined;
+    const afterTenant = (segments as string[])[1];
 
     // Is the user on a public page (login, signup, etc.)?
     const onPublicPage = !afterTenant || PUBLIC_SEGMENTS.has(afterTenant);
@@ -129,7 +129,7 @@ function AuthGate() {
     // All good — user is authenticated, on the right section
   }, [user, loading, segments]);
 
-  const afterTenant = segments[1] as string | undefined;
+  const afterTenant = (segments as string[])[1];
   const onPublicPage = !afterTenant || PUBLIC_SEGMENTS.has(afterTenant);
   const requiredFeature = featureKeyForTenantSegments(segments as string[]);
   const isParentPortalDisabled =

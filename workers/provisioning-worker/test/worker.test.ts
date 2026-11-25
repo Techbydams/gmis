@@ -11,6 +11,7 @@ import {
   buildSupavisorConfig,
   runTransactionalTenantMigrations,
 } from "../src/adapters/postgresRunner.js";
+import { loadCanonicalTenantMigrations } from "../src/sql/tenantBaselineMigrations.js";
 import { runProvisioningPipeline } from "../src/services/provisionPipeline.js";
 import { createWorkerHttpHandler } from "../src/server.js";
 import type {
@@ -94,7 +95,7 @@ function createTestHarness() {
           const row = store.schemaMigrations.get(v);
           return { rows: row ? ([row] as unknown as Row[]) : [] };
         }
-        if (s.includes("INSERT INTO public.schema_migrations")) {
+        if (s.includes("INSERT INTO public.schema_migrations") && params.length >= 3) {
           if (store.failNextMigration) {
             store.failNextMigration = false;
             throw new Error("Simulated Postgres connection drop mid-migration");
@@ -156,7 +157,7 @@ function createTestHarness() {
           { name: "Second Term", order: 2 },
           { name: "Third Term", order: 3 },
         ],
-        default_features: ["results", "payments", "courses", "parent_portal"],
+        default_features: ["results", "essa_fee_payment", "semester_reg", "parent_portal"],
       },
     ],
   ]);
@@ -548,6 +549,32 @@ test("AC-1.4 BYO & Secret Isolation: Executes identical schema_migrations on byo
   for (const entry of h.logs) {
     assert.ok(!entry.message.includes("ultra-secret-byo-pass"));
     assert.ok(!entry.message.includes("ultra-secret-byo-service-key"));
+  }
+});
+
+test("Phase 0 Parity: Worker loads canonical tenant-setup.sql and 0001_tenant_phase0_security_and_parity.sql", async () => {
+  const migrations = loadCanonicalTenantMigrations();
+  assert.equal(migrations.length, 2);
+  assert.equal(migrations[0].version, "0000_tenant_canonical_baseline");
+  assert.equal(migrations[1].version, "0001_tenant_phase0_security_and_parity");
+
+  const combined = `${migrations[0].sql}\n${migrations[1].sql}`;
+  for (const requiredObject of [
+    "payment_gateway_secrets",
+    "payment_verification_logs",
+    "org_settings_public",
+    "payment_gateways_public",
+    "claim_institution_account",
+    "record_qr_attendance",
+    "initiate_student_payment",
+    "register_student",
+    "lookup_student_by_matric",
+    "is_own_student",
+    "is_ward_student",
+    "lecturer_teaches_student",
+    "schema_migrations",
+  ]) {
+    assert.ok(combined.includes(requiredObject), `Missing canonical Phase 0 object: ${requiredObject}`);
   }
 });
 

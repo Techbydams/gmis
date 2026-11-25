@@ -381,6 +381,8 @@ CREATE TRIGGER t_provisioning_jobs_updated
   FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();
 
 -- ── 7. Safe Public View org_public ──────────────────────────
+-- PostgreSQL CREATE OR REPLACE VIEW requires preserving existing column
+-- order (id..country) and strictly appending new columns at the end.
 CREATE OR REPLACE VIEW public.org_public AS
   SELECT
     id,
@@ -391,10 +393,10 @@ CREATE OR REPLACE VIEW public.org_public AS
     supabase_anon_key,
     status,
     type,
-    category_id,
-    enabled_stages,
     state,
     country,
+    category_id,
+    enabled_stages,
     country_code,
     currency_code,
     currency_minor_units,
@@ -405,7 +407,9 @@ CREATE OR REPLACE VIEW public.org_public AS
   FROM public.organizations
   WHERE status = 'approved';
 
-GRANT SELECT ON public.org_public TO anon, authenticated;
+ALTER VIEW public.org_public SET (security_invoker = false);
+REVOKE ALL ON public.org_public FROM PUBLIC;
+GRANT SELECT ON public.org_public TO anon, authenticated, service_role;
 
 -- ── 8. Row Level Security on All Phase 1 Tables ─────────────
 ALTER TABLE public.institution_categories      ENABLE ROW LEVEL SECURITY;
@@ -550,6 +554,7 @@ BEGIN
   IF EXISTS (
     SELECT 1 FROM public.organizations o
     WHERE lower(o.slug) = v_slug
+      AND o.status <> 'rejected'
   ) THEN
     RETURN FALSE;
   END IF;
@@ -567,7 +572,7 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION public.check_slug_available(TEXT) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.check_slug_available(TEXT) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.check_slug_available(TEXT) TO anon, authenticated, service_role;
 
 -- 9.2 submit_institution_application(p_payload JSONB)
 CREATE OR REPLACE FUNCTION public.submit_institution_application(p_payload JSONB)
@@ -716,7 +721,7 @@ BEGIN
       v_doc_name := COALESCE(NULLIF(trim(v_doc->>'file_name'), ''), 'document');
 
       IF v_doc_url <> '' THEN
-        IF v_doc_url NOT LIKE '%org-documents/%' THEN
+        IF v_doc_url NOT LIKE '%/org-documents/%' THEN
           RAISE EXCEPTION 'Document URL must reference the org-documents storage bucket' USING ERRCODE = '22023';
         END IF;
 
@@ -744,7 +749,7 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION public.submit_institution_application(JSONB) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.submit_institution_application(JSONB) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.submit_institution_application(JSONB) TO anon, authenticated, service_role;
 
 -- 9.3 review_institution_application(p_application_id, p_action, p_notes, p_selected_stages)
 CREATE OR REPLACE FUNCTION public.review_institution_application(
@@ -858,8 +863,86 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.review_institution_application(UUID, TEXT, TEXT, TEXT[]) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.review_institution_application(UUID, TEXT, TEXT, TEXT[]) TO authenticated;
+REVOKE ALL ON FUNCTION public.review_institution_application(UUID, TEXT, TEXT, TEXT[]) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.review_institution_application(UUID, TEXT, TEXT, TEXT[]) TO authenticated, service_role;
+
+-- 9.4 Server-only Vault helper RPCs (Worker & verify-payment use service_role only)
+CREATE OR REPLACE FUNCTION public.create_vault_secret(
+  p_name        TEXT,
+  p_secret      TEXT,
+  p_description TEXT DEFAULT ''
+)
+  RETURNS UUID
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path = public, pg_catalog
+AS $$
+DECLARE
+  v_id UUID;
+BEGIN
+  IF NOT (
+    COALESCE(auth.role(), '') = 'service_role'
+    OR (
+      session_user = 'postgres'
+      AND COALESCE(auth.role(), '') = ''
+    )
+  ) THEN
+    RAISE EXCEPTION 'Unauthorized: Vault secret creation requires service_role' USING ERRCODE = '42501';
+  END IF;
+
+  IF NULLIF(trim(COALESCE(p_secret, '')), '') IS NULL THEN
+    RAISE EXCEPTION 'Secret value cannot be empty' USING ERRCODE = '22023';
+  END IF;
+
+  -- Supabase Vault signature: vault.create_secret(new_secret, new_name, new_description)
+  SELECT vault.create_secret(p_secret, NULLIF(trim(COALESCE(p_name, '')), ''), COALESCE(p_description, ''))
+  INTO v_id;
+
+  RETURN v_id;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.create_vault_secret(TEXT, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.create_vault_secret(TEXT, TEXT, TEXT) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.read_vault_secret(p_secret_id UUID)
+  RETURNS TEXT
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path = public, pg_catalog
+AS $$
+DECLARE
+  v_secret TEXT;
+BEGIN
+  IF NOT (
+    COALESCE(auth.role(), '') = 'service_role'
+    OR (
+      session_user = 'postgres'
+      AND COALESCE(auth.role(), '') = ''
+    )
+  ) THEN
+    RAISE EXCEPTION 'Unauthorized: Vault secret decryption requires service_role' USING ERRCODE = '42501';
+  END IF;
+
+  IF p_secret_id IS NULL THEN
+    RETURN NULL;
+  END IF;
+
+  SELECT decrypted_secret INTO v_secret
+  FROM vault.decrypted_secrets
+  WHERE id = p_secret_id
+  LIMIT 1;
+
+  RETURN v_secret;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.read_vault_secret(UUID) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.read_vault_secret(UUID) TO service_role;
+
+GRANT USAGE ON SCHEMA public TO service_role;
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO service_role;
+GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO service_role;
 
 -- ── 10. Pre-Seed Global Academic Structure Templates ─────────
 INSERT INTO public.academic_structure_templates (
@@ -880,7 +963,7 @@ INSERT INTO public.academic_structure_templates (
   '[{"grade":"A","min":70,"max":100,"gp":5.0,"remark":"Excellent"},{"grade":"B","min":60,"max":69,"gp":4.0,"remark":"Good"},{"grade":"C","min":50,"max":59,"gp":3.0,"remark":"Average"},{"grade":"D","min":45,"max":49,"gp":2.0,"remark":"Below Average"},{"grade":"E","min":40,"max":44,"gp":1.0,"remark":"Pass"},{"grade":"F","min":0,"max":39,"gp":0.0,"remark":"Fail"}]'::jsonb,
   '[{"name":"Continuous Assessment + Exam","components":[{"key":"ca","weight":30},{"key":"exam","weight":70}]}]'::jsonb,
   '{"learner":"Student","educator":"Lecturer","unit":"Course","division":"Faculty","subdivision":"Department","period":"Semester"}'::jsonb,
-  ARRAY['results','payments','courses','timetable','gpa','clearance','qr_attendance','id_cards','ai_assistant','elections'],
+  ARRAY['results','timetable','essa_fee_payment','semester_reg','gpa_calculator','clearance','chat_system','social_feed','voting_system','academic_calendar','ai_assistant','attendance','parent_portal','lecturer_dashboard','course_management','student_view','result_upload','handout_payment','student_approvals','student_profiles','bulk_upload','result_release','fee_structure','id_card_gen','paystack_config','lecturer_mgmt','news_updates'],
   1
 ),
 (
@@ -895,7 +978,7 @@ INSERT INTO public.academic_structure_templates (
   '[{"grade":"A","min":75,"max":100,"gp":4.0,"remark":"Distinction"},{"grade":"AB","min":70,"max":74,"gp":3.5,"remark":"Upper Credit"},{"grade":"B","min":65,"max":69,"gp":3.25,"remark":"Credit"},{"grade":"BC","min":60,"max":64,"gp":3.0,"remark":"Lower Credit"},{"grade":"C","min":55,"max":59,"gp":2.75,"remark":"Merit"},{"grade":"CD","min":50,"max":54,"gp":2.5,"remark":"Pass"},{"grade":"D","min":40,"max":49,"gp":2.0,"remark":"Weak Pass"},{"grade":"F","min":0,"max":39,"gp":0.0,"remark":"Fail"}]'::jsonb,
   '[{"name":"Practical + CA + Exam","components":[{"key":"ca","weight":40},{"key":"exam","weight":60}]}]'::jsonb,
   '{"learner":"Student","educator":"Lecturer","unit":"Course","division":"School","subdivision":"Department","period":"Semester"}'::jsonb,
-  ARRAY['results','payments','courses','timetable','gpa','clearance','qr_attendance','id_cards'],
+  ARRAY['results','timetable','essa_fee_payment','semester_reg','gpa_calculator','clearance','academic_calendar','attendance','lecturer_dashboard','course_management','student_view','result_upload','student_approvals','student_profiles','bulk_upload','result_release','fee_structure','id_card_gen','paystack_config','lecturer_mgmt','news_updates'],
   2
 ),
 (
@@ -910,7 +993,7 @@ INSERT INTO public.academic_structure_templates (
   '[{"grade":"A","min":70,"max":100,"gp":5.0,"remark":"Distinction"},{"grade":"B","min":60,"max":69,"gp":4.0,"remark":"Credit"},{"grade":"C","min":50,"max":59,"gp":3.0,"remark":"Merit"},{"grade":"D","min":45,"max":49,"gp":2.0,"remark":"Pass"},{"grade":"E","min":40,"max":44,"gp":1.0,"remark":"Low Pass"},{"grade":"F","min":0,"max":39,"gp":0.0,"remark":"Fail"}]'::jsonb,
   '[{"name":"CA + Exam","components":[{"key":"ca","weight":40},{"key":"exam","weight":60}]}]'::jsonb,
   '{"learner":"Student","educator":"Lecturer","unit":"Course","division":"School","subdivision":"Department","period":"Semester"}'::jsonb,
-  ARRAY['results','payments','courses','timetable','gpa','clearance'],
+  ARRAY['results','timetable','essa_fee_payment','semester_reg','gpa_calculator','clearance','academic_calendar','attendance','lecturer_dashboard','course_management','student_view','result_upload','student_approvals','student_profiles','result_release','fee_structure','paystack_config','lecturer_mgmt','news_updates'],
   3
 ),
 (
@@ -925,7 +1008,7 @@ INSERT INTO public.academic_structure_templates (
   '[{"grade":"A1","min":75,"max":100,"gp":5.0,"remark":"Excellent"},{"grade":"B2","min":70,"max":74,"gp":4.5,"remark":"Very Good"},{"grade":"B3","min":65,"max":69,"gp":4.0,"remark":"Good"},{"grade":"C4","min":60,"max":64,"gp":3.5,"remark":"Credit"},{"grade":"C5","min":55,"max":59,"gp":3.0,"remark":"Credit"},{"grade":"C6","min":50,"max":54,"gp":2.5,"remark":"Credit"},{"grade":"D7","min":45,"max":49,"gp":2.0,"remark":"Pass"},{"grade":"E8","min":40,"max":44,"gp":1.0,"remark":"Pass"},{"grade":"F9","min":0,"max":39,"gp":0.0,"remark":"Fail"}]'::jsonb,
   '[{"name":"School Term Assessment","components":[{"key":"homework","weight":10},{"key":"test1","weight":15},{"key":"midterm","weight":15},{"key":"exam","weight":60}]}]'::jsonb,
   '{"learner":"Pupil / Student","educator":"Class Teacher","unit":"Subject","division":"School Section","subdivision":"Class Arm","period":"Term"}'::jsonb,
-  ARRAY['results','payments','courses','timetable','attendance','parent_portal','report_cards','assignments'],
+  ARRAY['results','timetable','essa_fee_payment','semester_reg','academic_calendar','attendance','parent_portal','lecturer_dashboard','course_management','student_view','result_upload','student_approvals','student_profiles','bulk_upload','result_release','fee_structure','id_card_gen','paystack_config','lecturer_mgmt','news_updates'],
   4
 ),
 (
@@ -940,7 +1023,7 @@ INSERT INTO public.academic_structure_templates (
   '[{"grade":"Très Bien","min":80,"max":100,"gp":5.0,"remark":"Félicitations"},{"grade":"Bien","min":70,"max":79,"gp":4.0,"remark":"Encouragements"},{"grade":"Assez Bien","min":60,"max":69,"gp":3.0,"remark":"Satisfaisant"},{"grade":"Passable","min":50,"max":59,"gp":2.0,"remark":"Passable"},{"grade":"Insuffisant","min":0,"max":49,"gp":0.0,"remark":"Insuffisant"}]'::jsonb,
   '[{"name":"Devoirs & Composition (/20)","components":[{"key":"devoir1","weight":25},{"key":"devoir2","weight":25},{"key":"composition","weight":50}]}]'::jsonb,
   '{"learner":"Élève","educator":"Enseignant","unit":"Matière","division":"Cycle","subdivision":"Classe","period":"Trimestre"}'::jsonb,
-  ARRAY['results','payments','courses','timetable','attendance','parent_portal','report_cards'],
+  ARRAY['results','timetable','essa_fee_payment','semester_reg','academic_calendar','attendance','parent_portal','lecturer_dashboard','course_management','student_view','result_upload','student_approvals','student_profiles','bulk_upload','result_release','fee_structure','id_card_gen','lecturer_mgmt','news_updates'],
   5
 ),
 (
@@ -955,7 +1038,7 @@ INSERT INTO public.academic_structure_templates (
   '[{"grade":"9","min":90,"max":100,"gp":5.0,"remark":"Exceptional"},{"grade":"8","min":80,"max":89,"gp":4.5,"remark":"Distinction"},{"grade":"7","min":70,"max":79,"gp":4.0,"remark":"High Merit"},{"grade":"6","min":60,"max":69,"gp":3.0,"remark":"Merit"},{"grade":"5","min":50,"max":59,"gp":2.0,"remark":"Strong Pass"},{"grade":"4","min":40,"max":49,"gp":1.0,"remark":"Standard Pass"},{"grade":"U","min":0,"max":39,"gp":0.0,"remark":"Ungraded"}]'::jsonb,
   '[{"name":"Formative & Summative","components":[{"key":"coursework","weight":30},{"key":"exam","weight":70}]}]'::jsonb,
   '{"learner":"Pupil","educator":"Teacher","unit":"Subject","division":"Key Stage","subdivision":"Form Group","period":"Term"}'::jsonb,
-  ARRAY['results','payments','courses','timetable','attendance','parent_portal','report_cards','assignments'],
+  ARRAY['results','timetable','essa_fee_payment','semester_reg','academic_calendar','attendance','parent_portal','lecturer_dashboard','course_management','student_view','result_upload','student_approvals','student_profiles','bulk_upload','result_release','fee_structure','id_card_gen','lecturer_mgmt','news_updates'],
   6
 ),
 (
@@ -970,7 +1053,7 @@ INSERT INTO public.academic_structure_templates (
   '[{"grade":"A","min":90,"max":100,"gp":4.0,"remark":"Honor Roll"},{"grade":"B","min":80,"max":89,"gp":3.0,"remark":"Above Average"},{"grade":"C","min":70,"max":79,"gp":2.0,"remark":"Satisfactory"},{"grade":"D","min":60,"max":69,"gp":1.0,"remark":"Minimum Pass"},{"grade":"F","min":0,"max":59,"gp":0.0,"remark":"Fail"}]'::jsonb,
   '[{"name":"US Standard Term Grading","components":[{"key":"homework","weight":20},{"key":"quizzes","weight":30},{"key":"final_exam","weight":50}]}]'::jsonb,
   '{"learner":"Student","educator":"Teacher","unit":"Class","division":"Division","subdivision":"Homeroom","period":"Semester"}'::jsonb,
-  ARRAY['results','payments','courses','timetable','attendance','parent_portal','report_cards','assignments'],
+  ARRAY['results','timetable','essa_fee_payment','semester_reg','academic_calendar','attendance','parent_portal','lecturer_dashboard','course_management','student_view','result_upload','student_approvals','student_profiles','bulk_upload','result_release','fee_structure','id_card_gen','lecturer_mgmt','news_updates'],
   7
 ),
 (
@@ -985,7 +1068,7 @@ INSERT INTO public.academic_structure_templates (
   '[{"grade":"DIST","min":80,"max":100,"gp":5.0,"remark":"Distinction"},{"grade":"COMP","min":60,"max":79,"gp":3.5,"remark":"Competent"},{"grade":"PASS","min":50,"max":59,"gp":2.0,"remark":"Pass"},{"grade":"NYC","min":0,"max":49,"gp":0.0,"remark":"Not Yet Competent"}]'::jsonb,
   '[{"name":"Practical Competency","components":[{"key":"workshop","weight":70},{"key":"theory","weight":30}]}]'::jsonb,
   '{"learner":"Trainee","educator":"Instructor","unit":"Module","division":"Trade School","subdivision":"Workshop Cohort","period":"Cycle"}'::jsonb,
-  ARRAY['results','payments','courses','timetable','attendance','id_cards'],
+  ARRAY['results','timetable','essa_fee_payment','semester_reg','attendance','lecturer_dashboard','course_management','student_view','result_upload','student_approvals','student_profiles','result_release','fee_structure','id_card_gen','paystack_config','lecturer_mgmt','news_updates'],
   8
 ),
 (
@@ -1000,7 +1083,7 @@ INSERT INTO public.academic_structure_templates (
   '[{"grade":"A","min":90,"max":100,"gp":4.0,"remark":"Excellent"},{"grade":"B","min":80,"max":89,"gp":3.0,"remark":"Good"},{"grade":"C","min":70,"max":79,"gp":2.0,"remark":"Satisfactory"},{"grade":"D","min":60,"max":69,"gp":1.0,"remark":"Pass"},{"grade":"F","min":0,"max":59,"gp":0.0,"remark":"Fail"}]'::jsonb,
   '[{"name":"Semester Evaluation","components":[{"key":"coursework","weight":40},{"key":"exam","weight":60}]}]'::jsonb,
   '{"learner":"Student","educator":"Professor","unit":"Course","division":"College","subdivision":"Department","period":"Semester"}'::jsonb,
-  ARRAY['results','payments','courses','timetable','gpa','clearance','qr_attendance','id_cards','ai_assistant','elections'],
+  ARRAY['results','timetable','essa_fee_payment','semester_reg','gpa_calculator','clearance','chat_system','social_feed','voting_system','academic_calendar','ai_assistant','attendance','parent_portal','lecturer_dashboard','course_management','student_view','result_upload','handout_payment','student_approvals','student_profiles','bulk_upload','result_release','fee_structure','id_card_gen','lecturer_mgmt','news_updates'],
   9
 )
 ON CONFLICT (key) DO UPDATE SET

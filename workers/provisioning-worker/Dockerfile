@@ -2,13 +2,16 @@ FROM node:22-alpine
 
 WORKDIR /app
 
-COPY package.json ./
+COPY workers/provisioning-worker/package.json ./
 RUN npm install --omit=dev
 
-COPY dist ./dist
+COPY workers/provisioning-worker/dist ./dist
+COPY gmis-app/supabase/tenant-setup.sql ./canonical-sql/tenant-setup.sql
+COPY gmis-app/supabase/migrations/phase0/0001_tenant_phase0_security_and_parity.sql ./canonical-sql/migrations/phase0/0001_tenant_phase0_security_and_parity.sql
 
 ENV NODE_ENV=production
 ENV PORT=8787
+ENV GMIS_TENANT_SQL_DIR=/app/canonical-sql
 
 EXPOSE 8787
 

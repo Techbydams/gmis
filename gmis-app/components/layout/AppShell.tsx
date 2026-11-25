@@ -28,7 +28,9 @@ import {
   studentBottomNav, adminBottomNav, lecturerBottomNav, parentBottomNav,
 } from "./BottomNav";
 import { useTheme }      from "@/context/ThemeContext";
+import { useTenant }     from "@/context/TenantContext";
 import { useResponsive } from "@/lib/responsive";
+import { ROUTE_FEATURE_MAP, isFeatureEnabledForTenant } from "@/lib/features";
 import { DrawerContext } from "@/context/DrawerContext";
 import { layout }        from "@/styles/shared";
 import type { NavItem, SidebarUser } from "./Sidebar";
@@ -84,8 +86,16 @@ export function AppShell({
 }: AppShellProps) {
   const router                         = useRouter();
   const { colors }                     = useTheme();
+  const { tenant }                     = useTenant();
   const { showSidebar, showBottomNav } = useResponsive();
   const [drawerOpen, setDrawerOpen]    = useState(false);
+
+  const visibleSidebarItems = sidebarNavMap[role].filter((item) =>
+    isFeatureEnabledForTenant(tenant, ROUTE_FEATURE_MAP[item.href]),
+  );
+  const visibleBottomItems = bottomNavMap[role].filter((item) =>
+    item.label === "More" || isFeatureEnabledForTenant(tenant, ROUTE_FEATURE_MAP[item.href]),
+  );
 
   const handleNavigate = (path: string) => {
     router.push(path as any);
@@ -103,7 +113,7 @@ export function AppShell({
           {/* Desktop sidebar — only when showSidebar */}
           {showSidebar && (
             <Sidebar
-              items={sidebarNavMap[role]}
+              items={visibleSidebarItems}
               user={user}
               schoolName={schoolName}
               schoolLogoUrl={schoolLogoUrl}
@@ -135,7 +145,7 @@ export function AppShell({
 
             {/* Mobile bottom nav */}
             {showBottomNav && (
-              <BottomNav items={bottomNavMap[role]} />
+              <BottomNav items={visibleBottomItems} />
             )}
           </View>
         </View>
@@ -146,7 +156,7 @@ export function AppShell({
             visible={drawerOpen}
             onClose={() => setDrawerOpen(false)}
             onNavigate={handleNavigate}
-            items={sidebarNavMap[role]}
+            items={visibleSidebarItems}
             user={user}
             schoolName={schoolName}
             schoolLogoUrl={schoolLogoUrl}

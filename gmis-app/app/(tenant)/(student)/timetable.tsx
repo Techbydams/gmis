@@ -79,13 +79,27 @@ export default function StudentTimetable() {
       if (!s) { setLoading(false); return; }
 
       const { data: regs } = await db.from("semester_registrations").select("course_id").eq("student_id", (s as any).id).eq("status", "registered");
-      const courseIds = (regs || []).map((r: any) => r.course_id);
+      let courseIds = (regs || []).map((r: any) => r.course_id);
 
-      let query = db.from("timetable").select("*, courses(course_code, course_name, credit_units, lecturers(full_name))");
-      if (courseIds.length > 0) query = query.in("course_id", courseIds);
-      else query = query.eq("department_id", (s as any).department_id);
+      if (courseIds.length === 0 && (s as any).department_id) {
+        const { data: deptCourses } = await db
+          .from("courses")
+          .select("id")
+          .or(`department_id.eq.${(s as any).department_id},is_general.eq.true`)
+          .eq("is_active", true);
+        courseIds = (deptCourses || []).map((c: any) => c.id);
+      }
 
-      const { data } = await query.order("start_time");
+      if (courseIds.length === 0) {
+        setTimetable([]);
+        return;
+      }
+
+      const { data } = await db
+        .from("timetable")
+        .select("*, courses(course_code, course_name, credit_units, lecturers(full_name))")
+        .in("course_id", courseIds)
+        .order("start_time");
       setTimetable((data || []) as TTEntry[]);
     } finally { setLoading(false); setRefreshing(false); }
   };

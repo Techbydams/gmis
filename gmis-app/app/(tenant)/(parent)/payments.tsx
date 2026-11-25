@@ -9,7 +9,7 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { View, ScrollView, StyleSheet } from "react-native";
-import { useLocalSearchParams } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import { useAuth }         from "@/context/AuthContext";
 import { useTenant }       from "@/context/TenantContext";
 import { getTenantClient } from "@/lib/supabase";
@@ -23,8 +23,9 @@ import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 
 export default function ParentPayments() {
+  const router           = useRouter();
   const { ward }         = useLocalSearchParams<{ ward: string }>();
-  const { user }         = useAuth();
+  const { user, signOut }= useAuth();
   const { tenant, slug } = useTenant();
   const { colors }       = useTheme();
   const { pagePadding }  = useResponsive();
@@ -45,9 +46,10 @@ export default function ParentPayments() {
 
     const [sRes, pRes, fRes] = await Promise.allSettled([
       db.from("students").select("first_name, last_name, matric_number, level").eq("id", ward).maybeSingle(),
-      db.from("student_payments").select("id, amount, status, payment_reference, paid_at, fee_structure(name, amount)")
+      db.from("student_payments")
+        .select("id, amount, status, reference, paid_at, fee_type_id, fee_structure_id, fee_structure(name, amount), fee_types(name)")
         .eq("student_id", ward).order("paid_at", { ascending: false }),
-      db.from("fee_structure").select("id, name, amount, is_active").eq("is_active", true),
+      db.from("fee_structure").select("id, fee_type_id, name, amount, is_active, fee_types(name)").eq("is_active", true),
     ]);
 
     if (sRes.status === "fulfilled" && sRes.value.data) setStudent(sRes.value.data);
@@ -65,7 +67,7 @@ export default function ParentPayments() {
 
   return (
     <AppShell role="parent" user={shellUser} schoolName={tenant?.name || ""} pageTitle="Fee Status"
-      onLogout={async () => {}}>
+      onLogout={async () => { await signOut(); router.replace("/(tenant)/login"); }}>
       <ScrollView
         style={[layout.fill, { backgroundColor: colors.bg.primary }]}
         contentContainerStyle={{ padding: pagePadding, gap: spacing[4] }}
@@ -110,7 +112,11 @@ export default function ParentPayments() {
                 {fees.map((fee: any, i: number) => {
                   const paid = payments.some((p) => {
                     const feeStruct = p.fee_structure as any;
-                    return feeStruct?.name === fee.name && p.status === "success";
+                    return p.status === "success" && (
+                      p.fee_structure_id === fee.id ||
+                      (fee.fee_type_id && p.fee_type_id === fee.fee_type_id) ||
+                      feeStruct?.name === fee.name
+                    );
                   });
                   return (
                     <View key={fee.id} style={[styles.feeRow, { borderBottomColor: colors.border.subtle, borderBottomWidth: i < fees.length - 1 ? 1 : 0 }]}>
@@ -118,7 +124,7 @@ export default function ParentPayments() {
                         {paid && <Icon name="ui-check" size="xs" color="#fff" />}
                       </View>
                       <View style={layout.fill}>
-                        <Text variant="label" weight="semibold" color="primary">{fee.name}</Text>
+                        <Text variant="label" weight="semibold" color="primary">{fee.name || fee.fee_types?.name || "Fee Item"}</Text>
                         <Text variant="micro" color="muted">{formatNaira(fee.amount)}</Text>
                       </View>
                       <Badge label={paid ? "Paid" : "Unpaid"} variant={paid ? "green" : "red"} size="sm" />
@@ -143,10 +149,10 @@ export default function ParentPayments() {
                       </View>
                       <View style={layout.fill}>
                         <Text variant="label" weight="semibold" color="primary">
-                          {(p.fee_structure as any)?.name || "Payment"}
+                          {(p.fee_structure as any)?.name || (p.fee_types as any)?.name || "Payment"}
                         </Text>
                         <Text variant="micro" color="muted">
-                          {p.payment_reference || ""}
+                          {p.reference || ""}
                           {p.paid_at ? ` · ${new Date(p.paid_at).toLocaleDateString("en-GB")}` : ""}
                         </Text>
                       </View>

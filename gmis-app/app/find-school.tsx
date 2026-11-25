@@ -129,9 +129,9 @@ export default function FindSchool() {
     setResults([]);
     setError(null);
 
-    // Include supabase_url + supabase_anon_key so we don't need a second query
+    // Include supabase_url + supabase_anon_key via safe public view
     const { data, error: searchError } = await supabase
-      .from("organizations")
+      .from("org_public")
       .select("id, name, slug, type, logo_url, status, supabase_url, supabase_anon_key")
       .eq("status", "approved")
       .or(`name.ilike.%${query}%,slug.ilike.%${query}%`)

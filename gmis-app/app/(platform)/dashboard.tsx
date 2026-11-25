@@ -114,6 +114,7 @@ export default function PlatformDashboard() {
   const [selected,  setSelected]  = useState<Org | null>(null);
   const [loading,   setLoading]   = useState(true);
   const [refreshing,setRefreshing]= useState(false);
+  const [adminId,   setAdminId]   = useState<string | null>(null);
   const [adminName, setAdminName] = useState("Admin");
   const [stats,     setStats]     = useState({ total: 0, pending: 0, approved: 0, locked: 0 });
   const [toast,     setToast]     = useState<{ msg: string; ok?: boolean } | null>(null);
@@ -125,15 +126,31 @@ export default function PlatformDashboard() {
 
   useEffect(() => { loadData(); loadAdminInfo(); }, []);
 
+  const writeAuditLog = async (action: string, orgId: string | null, details: Record<string, unknown>) => {
+    try {
+      await supabase.from("audit_logs").insert({
+        admin_id: adminId,
+        org_id:   orgId,
+        action,
+        details,
+      } as any);
+    } catch {
+      // Non-fatal UI logging fallback
+    }
+  };
+
   const loadAdminInfo = async () => {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) { router.replace("/(platform)/login"); return; }
     const { data: admin } = await supabase
       .from("platform_admins")
-      .select("full_name")
+      .select("id, full_name, is_active")
       .eq("supabase_uid", user.id)
+      .eq("is_active", true)
       .maybeSingle();
-    if (admin) setAdminName((admin as any).full_name || "Admin");
+    if (!admin) { router.replace("/(platform)/login"); return; }
+    setAdminId((admin as any).id);
+    setAdminName((admin as any).full_name || "Admin");
   };
 
   const loadData = async (isRefresh = false) => {
@@ -141,7 +158,9 @@ export default function PlatformDashboard() {
     try {
       const { data } = await supabase
         .from("organizations")
-        .select("*, organization_documents(*)")
+        .select(
+          "id, name, slug, email, phone, address, state, country, website, logo_url, type, year_founded, status, rejection_reason, approved_by, approved_at, locked_at, lock_reason, plan_id, subscription_start, subscription_end, payment_status, trial_ends_at, last_payment_at, admin_name, admin_email, admin_phone, supabase_url, supabase_anon_key, created_at, updated_at, organization_documents(id, document_type, file_url, file_name, verified)"
+        )
         .order("created_at", { ascending: false });
 
       if (data) {
@@ -167,18 +186,21 @@ export default function PlatformDashboard() {
   const approveOrg = async (org: Org) => {
     const { error } = await supabase
       .from("organizations")
-      .update({ status: "approved", approved_at: new Date().toISOString() } as any)
+      .update({ status: "approved", approved_at: new Date().toISOString(), approved_by: adminId } as any)
       .eq("id", org.id);
     if (error) { showToast("Failed to approve"); return; }
+    await writeAuditLog("approve_org", org.id, { slug: org.slug, name: org.name });
     showToast(`${org.name} approved!`, true);
     setSelected(null);
     loadData(true);
   };
 
   const rejectOrg = async (org: Org, reason: string) => {
-    await supabase.from("organizations")
+    const { error } = await supabase.from("organizations")
       .update({ status: "rejected", rejection_reason: reason } as any)
       .eq("id", org.id);
+    if (error) { showToast("Failed to reject"); return; }
+    await writeAuditLog("reject_org", org.id, { slug: org.slug, reason });
     showToast(`${org.name} rejected.`);
     setSelected(null);
     loadData(true);
@@ -186,11 +208,13 @@ export default function PlatformDashboard() {
 
   const toggleLock = async (org: Org) => {
     const newStatus = org.status === "locked" ? "approved" : "locked";
-    await supabase.from("organizations").update({
+    const { error } = await supabase.from("organizations").update({
       status:     newStatus,
       locked_at:  newStatus === "locked" ? new Date().toISOString() : null,
       lock_reason: newStatus === "locked" ? "Manual lock by platform admin" : null,
     } as any).eq("id", org.id);
+    if (error) { showToast("Failed to update lock state"); return; }
+    await writeAuditLog(newStatus === "locked" ? "lock_org" : "unlock_org", org.id, { slug: org.slug });
     showToast(`${org.name} ${newStatus === "locked" ? "locked" : "unlocked"}.`, newStatus !== "locked");
     loadData(true);
   };
@@ -206,9 +230,11 @@ export default function PlatformDashboard() {
 
   const toggleFeature = async (featureId: string) => {
     const current = toggles.find((t) => t.feature_id === featureId);
-    const newVal  = !current?.is_enabled;
-    await supabase.from("org_feature_toggles")
-      .upsert({ org_id: toggleOrg, feature_id: featureId, is_enabled: newVal } as any, { onConflict: "org_id,feature_id" });
+    const newVal  = !(current?.is_enabled ?? true);
+    const { error } = await supabase.from("org_feature_toggles")
+      .upsert({ org_id: toggleOrg, feature_id: featureId, is_enabled: newVal, toggled_by: adminId, toggled_at: new Date().toISOString() } as any, { onConflict: "org_id,feature_id" });
+    if (error) { showToast("Failed to toggle feature"); return; }
+    await writeAuditLog("toggle_feature", toggleOrg, { feature_id: featureId, is_enabled: newVal });
     setToggles((prev) =>
       prev.some((t) => t.feature_id === featureId)
         ? prev.map((t) => t.feature_id === featureId ? { ...t, is_enabled: newVal } : t)

@@ -1,11 +1,10 @@
 // ============================================================
-// GMIS — Tenant Context (FIXED)
+// GMIS — Tenant Context (Hardened Phase 0)
 //
-// KEY FIX: Added setTenantFromOrg() method.
-// When find-school already has the org object (including
-// supabase_url + supabase_anon_key), we skip the second
-// DB query entirely. This eliminates the infinite spinner
-// caused by the second query failing or being slow.
+// Reads public organization data via `org_public` view,
+// hydrates Master entitlements via `get_tenant_features()` RPC,
+// merges campus `disabled_modules` from `org_settings_public`,
+// and preserves single-query fast paths for find-school.
 // ============================================================
 
 /* · · · · · · · · · · · · · · · · · · · · · · · · · · · · ·
@@ -27,9 +26,9 @@ import { supabase, getTenantClient } from "@/lib/supabase";
 import { getTenantSlug } from "@/lib/helpers";
 import type { TenantInfo, Organization } from "@/types";
 
-const STORED_SLUG_KEY  = "gmis:org_slug";
-const STORED_ORG_KEY   = (slug: string) => `gmis:org_cache:${slug}`;
-const ORG_CACHE_TTL    = 60 * 60 * 1000; // 1 hour
+const STORED_SLUG_KEY = "gmis:org_slug";
+const STORED_ORG_KEY  = (slug: string) => `gmis:org_cache:${slug}`;
+const ORG_CACHE_TTL   = 15 * 60 * 1000; // 15 minutes
 
 interface TenantContextType {
   tenant:          TenantInfo | null;
@@ -38,12 +37,10 @@ interface TenantContextType {
   error:           string | null;
   isMainPlatform:  boolean;
   tenantDb:        SupabaseClient | null;
-  // Expo Router alias — same as tenantDb
   tenantClient:    SupabaseClient | null;
-  // Set tenant by slug (re-queries DB)
   setTenantSlug:   (slug: string) => Promise<void>;
-  // Set tenant directly from org object — NO second DB query
   setTenantFromOrg: (org: Organization) => Promise<void>;
+  refreshFeatures: () => Promise<void>;
   clearTenant:     () => void;
 }
 
@@ -53,8 +50,68 @@ const TenantContext = createContext<TenantContextType>({
   tenantDb: null, tenantClient: null,
   setTenantSlug: async () => {},
   setTenantFromOrg: async () => {},
+  refreshFeatures: async () => {},
   clearTenant: () => {},
 });
+
+async function fetchEntitlements(
+  orgId: string | undefined,
+  tenantClient: SupabaseClient,
+): Promise<{
+  masterFeatures: string[];
+  disabledModules: string[];
+  features: string[];
+  featuresLoaded: boolean;
+}> {
+  let masterFeatures: string[] = [];
+  let featuresLoaded = false;
+  let disabledModules: string[] = [];
+
+  if (orgId) {
+    // Primary Phase 0 RPC
+    const { data: rpcData, error: rpcErr } = await supabase.rpc("get_tenant_features", {
+      p_org_id: orgId,
+    });
+
+    if (!rpcErr && Array.isArray(rpcData) && rpcData.length > 0) {
+      masterFeatures = (rpcData as { feature_key: string; is_enabled: boolean }[])
+        .filter((r) => r.is_enabled)
+        .map((r) => r.feature_key);
+      featuresLoaded = true;
+    } else {
+      // Fallback before Phase 0 SQL migration is applied
+      const { data: toggleRows } = await supabase
+        .from("org_feature_toggles")
+        .select("is_enabled, features(key)")
+        .eq("org_id", orgId);
+
+      if (Array.isArray(toggleRows) && toggleRows.length > 0) {
+        masterFeatures = (toggleRows as any[])
+          .filter((r) => r.is_enabled && r.features?.key)
+          .map((r) => r.features.key as string);
+        featuresLoaded = true;
+      }
+    }
+  }
+
+  // Load campus-level disabled_modules from safe projection if available
+  try {
+    const { data: cfg } = await tenantClient
+      .from("org_settings_public")
+      .select("disabled_modules")
+      .maybeSingle();
+    if (Array.isArray((cfg as any)?.disabled_modules)) {
+      disabledModules = (cfg as any).disabled_modules as string[];
+    }
+  } catch {
+    // Safe ignore prior to schema migration
+  }
+
+  const disabledSet = new Set(disabledModules);
+  const features = masterFeatures.filter((k) => !disabledSet.has(k));
+
+  return { masterFeatures, disabledModules, features, featuresLoaded };
+}
 
 // ── Provider ───────────────────────────────────────────────
 export function TenantProvider({ children }: { children: ReactNode }) {
@@ -64,9 +121,24 @@ export function TenantProvider({ children }: { children: ReactNode }) {
   const [error,    setError]    = useState<string | null>(null);
   const [tenantDb, setTenantDb] = useState<SupabaseClient | null>(null);
 
+  const applyEntitlements = useCallback(async (orgId: string | undefined, client: SupabaseClient) => {
+    const ent = await fetchEntitlements(orgId, client);
+    setTenant((prev) => prev ? {
+      ...prev,
+      id:              orgId ?? prev.id,
+      features:        ent.features,
+      masterFeatures:  ent.masterFeatures,
+      disabledModules: ent.disabledModules,
+      featuresLoaded:  ent.featuresLoaded,
+    } : prev);
+  }, []);
+
+  const refreshFeatures = useCallback(async () => {
+    if (!tenantDb || !tenant?.id) return;
+    await applyEntitlements(tenant.id, tenantDb);
+  }, [tenantDb, tenant?.id, applyEntitlements]);
+
   // ── Set tenant directly from org object ───────────────
-  // Use this when you already have the org data.
-  // Avoids a second DB round-trip.
   const setTenantFromOrg = useCallback(async (org: Organization) => {
     if (!org.supabase_url || !org.supabase_anon_key) {
       setError(`School portal not fully configured. Contact your admin.`);
@@ -88,57 +160,74 @@ export function TenantProvider({ children }: { children: ReactNode }) {
 
     const client = getTenantClient(org.supabase_url, org.supabase_anon_key, org.slug);
     setTenantDb(client);
+
+    const cachedAny = org as any;
+    const preloadedFeatures = Array.isArray(cachedAny.features) ? cachedAny.features : [];
+    const preloadedMaster   = Array.isArray(cachedAny.masterFeatures) ? cachedAny.masterFeatures : preloadedFeatures;
+    const preloadedDisabled = Array.isArray(cachedAny.disabledModules) ? cachedAny.disabledModules : [];
+
     setTenant({
+      id:                org.id,
       slug:              org.slug,
       name:              org.name,
       logo_url:          org.logo_url ?? undefined,
       supabase_url:      org.supabase_url,
       supabase_anon_key: org.supabase_anon_key,
       status:            org.status,
-      features:          [],
+      features:          preloadedFeatures,
+      masterFeatures:    preloadedMaster,
+      disabledModules:   preloadedDisabled,
+      featuresLoaded:    Boolean(cachedAny.featuresLoaded),
     });
     setSlug(org.slug);
     setError(null);
 
-    // Persist for native
     if (Platform.OS !== "web") {
       try { await AsyncStorage.setItem(STORED_SLUG_KEY, org.slug); } catch {}
     }
-  }, []);
+
+    // Always sync live Master + Campus feature entitlements
+    applyEntitlements(org.id, client).catch(() => {});
+  }, [applyEntitlements]);
 
   // ── Set tenant by slug (queries DB) ───────────────────
   const loadTenant = useCallback(async (s: string) => {
     setLoading(true);
     setError(null);
+    const cleanSlug = s.toLowerCase().trim();
 
-    // ── Fast path: use cached org if fresh ──────────────
+    // Fast path: cached org + entitlements
     try {
-      const raw = await AsyncStorage.getItem(STORED_ORG_KEY(s));
+      const raw = await AsyncStorage.getItem(STORED_ORG_KEY(cleanSlug));
       if (raw) {
         const cached = JSON.parse(raw) as Organization & { _ts: number };
         if (cached._ts && Date.now() - cached._ts < ORG_CACHE_TTL) {
           await setTenantFromOrg(cached);
           setLoading(false);
-          // Refresh cache in background — no await
           supabase
             .from("org_public")
             .select("id, name, slug, logo_url, supabase_url, supabase_anon_key, status")
-            .eq("slug", s.toLowerCase().trim())
+            .eq("slug", cleanSlug)
             .maybeSingle()
-            .then(({ data: fresh }) => {
-              if (fresh) AsyncStorage.setItem(STORED_ORG_KEY(s), JSON.stringify({ ...fresh, _ts: Date.now() })).catch(() => {});
+            .then(async ({ data: fresh }) => {
+              if (fresh) {
+                const c = getTenantClient((fresh as any).supabase_url, (fresh as any).supabase_anon_key, cleanSlug);
+                const ent = await fetchEntitlements((fresh as any).id, c);
+                const merged = { ...fresh, ...ent, _ts: Date.now() };
+                AsyncStorage.setItem(STORED_ORG_KEY(cleanSlug), JSON.stringify(merged)).catch(() => {});
+              }
             });
           return;
         }
       }
     } catch {}
 
-    // ── Slow path: DB query ──────────────────────────────
+    // Slow path: DB query via org_public + entitlements
     try {
       const { data: org, error: orgError } = await supabase
         .from("org_public")
         .select("id, name, slug, logo_url, supabase_url, supabase_anon_key, status")
-        .eq("slug", s.toLowerCase().trim())
+        .eq("slug", cleanSlug)
         .maybeSingle();
 
       if (orgError) {
@@ -154,9 +243,12 @@ export function TenantProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      await setTenantFromOrg(org as Organization);
-      // Save to cache
-      AsyncStorage.setItem(STORED_ORG_KEY(s), JSON.stringify({ ...org, _ts: Date.now() })).catch(() => {});
+      const client = getTenantClient((org as any).supabase_url, (org as any).supabase_anon_key, cleanSlug);
+      const ent = await fetchEntitlements((org as any).id, client);
+      const enriched = { ...org, ...ent };
+
+      await setTenantFromOrg(enriched as Organization);
+      AsyncStorage.setItem(STORED_ORG_KEY(cleanSlug), JSON.stringify({ ...enriched, _ts: Date.now() })).catch(() => {});
     } catch (err) {
       console.error("TenantContext exception:", err);
       setError("Failed to load school information. Please try again.");
@@ -168,19 +260,16 @@ export function TenantProvider({ children }: { children: ReactNode }) {
   // ── Init ───────────────────────────────────────────────
   useEffect(() => {
     async function init() {
-      // Web: try subdomain
       if (Platform.OS === "web") {
         const subdomain = getTenantSlug();
         if (subdomain) {
           await loadTenant(subdomain);
           return;
         }
-        // No subdomain (gmis.app or localhost) — not a tenant page
         setLoading(false);
         return;
       }
 
-      // Native: try stored slug
       try {
         const stored = await AsyncStorage.getItem(STORED_SLUG_KEY);
         if (stored) {
@@ -215,9 +304,10 @@ export function TenantProvider({ children }: { children: ReactNode }) {
       tenant, slug, loading, error,
       isMainPlatform,
       tenantDb,
-      tenantClient: tenantDb,   // alias
+      tenantClient: tenantDb,
       setTenantSlug,
       setTenantFromOrg,
+      refreshFeatures,
       clearTenant,
     }}>
       {children}
@@ -227,6 +317,6 @@ export function TenantProvider({ children }: { children: ReactNode }) {
 
 export function useTenant() {
   const ctx = useContext(TenantContext);
-  if (!ctx) throw new Error("useTenant must be inside <TenantProvider>");
+  if (!ctx) throw new Error("useTenant must be used inside <TenantProvider>");
   return ctx;
 }

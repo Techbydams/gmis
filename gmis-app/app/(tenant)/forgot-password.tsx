@@ -92,20 +92,19 @@ export default function ForgotPassword() {
     try {
       let email = input.trim().toLowerCase();
 
-      // For students entering matric number, resolve their email first
+      // For students entering matric number, resolve their email safely via RPC
       if (isStudentMatric(input)) {
-        const { data } = await db
-          .from("students")
-          .select("email")
-          .ilike("matric_number", email)
-          .maybeSingle();
+        const { data: rpcRows, error: rpcErr } = await db.rpc("lookup_student_by_matric", {
+          p_matric: input.trim().toUpperCase(),
+        });
 
-        if (!data?.email) {
+        const resolvedEmail = Array.isArray(rpcRows) ? rpcRows[0]?.email : (rpcRows as any)?.email;
+        if (rpcErr || !resolvedEmail) {
           setErrInput("Matric number not found. Try your email address instead.");
           setLoading(false);
           return;
         }
-        email = data.email;
+        email = String(resolvedEmail).trim().toLowerCase();
       }
 
       // Trigger Supabase password reset — sends email to the address

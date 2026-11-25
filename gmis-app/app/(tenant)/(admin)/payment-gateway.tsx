@@ -177,7 +177,11 @@ function GatewaySheet({ visible, onClose, gatewayKey, config, onSave, colors }: 
               style={[styles.input, { backgroundColor: colors.bg.input, color: colors.text.primary, borderColor: colors.border.DEFAULT, paddingRight: field.secret ? spacing[12] : spacing[4] }]}
               value={credentials[field.key] || ""}
               onChangeText={(v) => setField(field.key, v)}
-              placeholder={field.placeholder}
+              placeholder={
+                field.secret && (config?.credentials as any)?.has_secret
+                  ? "Configured (enter new value to rotate)"
+                  : field.placeholder
+              }
               placeholderTextColor={colors.text.muted}
               secureTextEntry={field.secret && !showSecrets[field.key]}
               autoCapitalize="none"
@@ -248,25 +252,50 @@ export default function AdminPaymentGateway() {
     if (!db) return;
     setLoading(true);
     const { data } = await db
-      .from("payment_gateways")
-      .select("id, gateway, is_enabled, is_default, test_mode, credentials")
+      .from("payment_gateways_public")
+      .select("id, gateway, is_enabled, is_default, test_mode, public_config")
       .limit(20);
     const map: Record<string, GatewayConfig | null> = {};
     GATEWAY_CATALOGUE.forEach((g) => { map[g.key] = null; });
-    (data || []).forEach((row: any) => { map[row.gateway] = row as GatewayConfig; });
+    (data || []).forEach((row: any) => {
+      map[row.gateway] = {
+        id: row.id,
+        gateway: row.gateway,
+        is_enabled: row.is_enabled,
+        is_default: row.is_default,
+        test_mode: row.test_mode,
+        credentials: row.public_config || {},
+      };
+    });
     setGateways(map as any);
     setLoading(false);
   }, [db]);
 
   const handleSave = async (gatewayKey: GatewayKey, patch: Partial<GatewayConfig>) => {
     if (!db) throw new Error("No DB");
-    const existing = gateways[gatewayKey];
-    if (existing?.id) {
-      await db.from("payment_gateways").update(patch as any).eq("id", existing.id);
-    } else {
-      await db.from("payment_gateways").insert({ gateway: gatewayKey, is_enabled: true, is_default: false, ...patch } as any);
-    }
-    showToast({ message: `${GATEWAY_CATALOGUE.find((g) => g.key === gatewayKey)?.name} settings saved!`, variant: "success" });
+    const catalogue = GATEWAY_CATALOGUE.find((g) => g.key === gatewayKey);
+    const secretKeys = new Set(
+      (catalogue?.fields || []).filter((f: any) => f.secret).map((f: any) => f.key),
+    );
+    const publicCreds: Record<string, string> = {};
+    const secretCreds: Record<string, string> = {};
+    Object.entries(patch.credentials || {}).forEach(([k, v]) => {
+      const val = String(v || "").trim();
+      if (!val) return;
+      if (secretKeys.has(k)) secretCreds[k] = val;
+      else publicCreds[k] = val;
+    });
+
+    const { error } = await db.rpc("save_payment_gateway_config", {
+      p_gateway:            gatewayKey,
+      p_is_enabled:         gateways[gatewayKey]?.is_enabled ?? true,
+      p_is_default:         gateways[gatewayKey]?.is_default ?? false,
+      p_test_mode:          patch.test_mode ?? true,
+      p_public_credentials: publicCreds,
+      p_secret_credentials: secretCreds,
+    });
+    if (error) throw error;
+    showToast({ message: `${catalogue?.name} settings saved securely!`, variant: "success" });
     await load();
   };
 
@@ -275,27 +304,39 @@ export default function AdminPaymentGateway() {
     setTogglingKey(gatewayKey);
     const existing = gateways[gatewayKey];
     const newState = !(existing?.is_enabled ?? false);
-    if (existing?.id) {
-      await db.from("payment_gateways").update({ is_enabled: newState } as any).eq("id", existing.id);
-    } else {
-      await db.from("payment_gateways").insert({ gateway: gatewayKey, is_enabled: newState, is_default: false, test_mode: true, credentials: {} } as any);
+    const { error } = await db.rpc("save_payment_gateway_config", {
+      p_gateway:            gatewayKey,
+      p_is_enabled:         newState,
+      p_is_default:         existing?.is_default ?? false,
+      p_test_mode:          existing?.test_mode ?? true,
+      p_public_credentials: existing?.credentials || {},
+      p_secret_credentials: {},
+    });
+    if (!error) {
+      setGateways((prev) => ({
+        ...prev,
+        [gatewayKey]: prev[gatewayKey]
+          ? { ...prev[gatewayKey]!, is_enabled: newState }
+          : { gateway: gatewayKey, is_enabled: newState, is_default: false, test_mode: true, credentials: {} },
+      }));
     }
-    setGateways((prev) => ({
-      ...prev,
-      [gatewayKey]: prev[gatewayKey]
-        ? { ...prev[gatewayKey]!, is_enabled: newState }
-        : { gateway: gatewayKey, is_enabled: newState, is_default: false, test_mode: true, credentials: {} },
-    }));
     setTogglingKey(null);
   };
 
   const setDefault = async (gatewayKey: GatewayKey) => {
     if (!db) return;
-    // Unset all defaults
-    await db.from("payment_gateways").update({ is_default: false } as any).neq("id", "");
     const existing = gateways[gatewayKey];
-    if (existing?.id) {
-      await db.from("payment_gateways").update({ is_default: true } as any).eq("id", existing.id);
+    const { error } = await db.rpc("save_payment_gateway_config", {
+      p_gateway:            gatewayKey,
+      p_is_enabled:         existing?.is_enabled ?? true,
+      p_is_default:         true,
+      p_test_mode:          existing?.test_mode ?? true,
+      p_public_credentials: existing?.credentials || {},
+      p_secret_credentials: {},
+    });
+    if (error) {
+      showToast({ message: error.message || "Could not update default gateway.", variant: "error" });
+      return;
     }
     showToast({ message: `${GATEWAY_CATALOGUE.find((g) => g.key === gatewayKey)?.name} set as default.`, variant: "success" });
     await load();

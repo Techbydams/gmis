@@ -237,7 +237,9 @@ export async function runProvisioningPipeline(
         });
 
         await deps.platform.upsertOrganization({
+          name: app.name,
           slug: app.proposed_slug,
+          email: app.admin_email,
           supabase_project_id: projectRef,
           vault_db_pass_id: dbPassVaultId,
           supabase_service_key: null,

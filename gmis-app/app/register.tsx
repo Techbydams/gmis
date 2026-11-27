@@ -25,7 +25,7 @@ import {
 import * as DocumentPicker from "expo-document-picker";
 import { useRouter } from "expo-router";
 import { supabase } from "@/lib/supabase";
-import { isValidEmail } from "@/lib/helpers";
+import { generateUuidV4, isValidEmail } from "@/lib/helpers";
 import {
   Badge,
   Button,
@@ -470,13 +470,18 @@ export default function RegisterPage() {
     doc: DocFile,
     storagePath: string,
   ): Promise<string> => {
-    const body: Blob | File = doc.webFile
-      ? doc.webFile
-      : await fetch(doc.uri!).then((r) => r.blob());
+    let body: File | ArrayBuffer;
+    if (doc.webFile) {
+      body = doc.webFile;
+    } else if (doc.uri) {
+      body = await fetch(doc.uri).then((r) => r.arrayBuffer());
+    } else {
+      throw new Error(`No file data found for ${doc.name}`);
+    }
 
     const { data, error } = await supabase.storage
       .from("org-documents")
-      .upload(storagePath, body, { upsert: true, contentType: doc.mimeType });
+      .upload(storagePath, body, { upsert: true, contentType: doc.mimeType || "application/pdf" });
     if (error) throw new Error(`Upload failed (${doc.name}): ${error.message}`);
 
     const { data: pub } = supabase.storage.from("org-documents").getPublicUrl(data.path);
@@ -491,7 +496,7 @@ export default function RegisterPage() {
 
     setSubmitting(true);
     try {
-      const nonce = Math.random().toString(36).slice(2, 10);
+      const nonce = generateUuidV4().slice(0, 8);
       const folder = `${form.proposed_slug}-${nonce}`;
 
       const uploadedDocs: Array<{

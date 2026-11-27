@@ -26,10 +26,14 @@ $ErrorActionPreference = 'Continue'
 & "$bin\dropdb.exe" -h $hostArg -p $port -U $user --if-exists gmis_tenant_stage | Out-Null
 & "$bin\dropdb.exe" -h $hostArg -p $port -U $user --if-exists gmis_platform_stage | Out-Null
 & "$bin\dropdb.exe" -h $hostArg -p $port -U $user --if-exists gmis_new_tenant_stage | Out-Null
+& "$bin\dropdb.exe" -h $hostArg -p $port -U $user --if-exists gmis_platform_live_upgrade_stage | Out-Null
+& "$bin\dropdb.exe" -h $hostArg -p $port -U $user --if-exists gmis_estam_live_upgrade_stage | Out-Null
 $ErrorActionPreference = 'Stop'
 & "$bin\createdb.exe" -h $hostArg -p $port -U $user gmis_tenant_stage
 & "$bin\createdb.exe" -h $hostArg -p $port -U $user gmis_platform_stage
 & "$bin\createdb.exe" -h $hostArg -p $port -U $user gmis_new_tenant_stage
+& "$bin\createdb.exe" -h $hostArg -p $port -U $user gmis_platform_live_upgrade_stage
+& "$bin\createdb.exe" -h $hostArg -p $port -U $user gmis_estam_live_upgrade_stage
 
 $p0 = 'gmis-app/supabase/migrations/phase0'
 $p1 = 'gmis-app/supabase/migrations/phase1'
@@ -67,4 +71,31 @@ Invoke-Sql 'gmis_new_tenant_stage' "$p0/0001_tenant_phase0_security_and_parity.s
 Invoke-Sql 'gmis_new_tenant_stage' "$p0/tests/verify_phase0_security.sql" 'New provisioned tenant structural security audit'
 Invoke-Sql 'gmis_new_tenant_stage' 'scripts/phase0/rls_attack_tests.sql' 'New provisioned tenant full Phase 0 RLS attack suite'
 
-Write-Host '=== ALL PHASE 0 + PHASE 1 STAGING DATABASE CHECKS PASSED ==='
+Write-Host '=== 6. LIVE-PARITY PLATFORM UPGRADE STAGE (arbgvtpjcvfcckepdhef EQUIVALENT) ==='
+Invoke-Sql 'gmis_platform_live_upgrade_stage' 'scripts/phase0/staging_harness.sql' 'Live-parity platform harness'
+Invoke-Sql 'gmis_platform_live_upgrade_stage' 'scripts/integration/live_platform_fixture.sql' 'Live-parity platform pre-Phase 0 fixture'
+Invoke-Sql 'gmis_platform_live_upgrade_stage' "$p0/0001_platform_phase0_security.sql" 'Live-parity Phase 0 platform upgrade'
+Invoke-Sql 'gmis_platform_live_upgrade_stage' "$p0/0001_platform_phase0_security.sql" 'Live-parity Phase 0 platform idempotency'
+Invoke-Sql 'gmis_platform_live_upgrade_stage' "$p0/rollback/0001_platform_phase0_security_rollback.sql" 'Live-parity Phase 0 platform rollback'
+Invoke-Sql 'gmis_platform_live_upgrade_stage' "$p0/0001_platform_phase0_security.sql" 'Live-parity Phase 0 platform reapply'
+Invoke-Sql 'gmis_platform_live_upgrade_stage' "$p0/0001b_estam_feature_baseline.sql" 'Live-parity ESTAM feature baseline'
+Invoke-Sql 'gmis_platform_live_upgrade_stage' "$p1/0002_platform_phase1_onboarding_and_provisioning.sql" 'Live-parity Phase 1 upgrade'
+Invoke-Sql 'gmis_platform_live_upgrade_stage' "$p1/rollback/0002_platform_phase1_onboarding_and_provisioning_rollback.sql" 'Live-parity Phase 1 rollback'
+Invoke-Sql 'gmis_platform_live_upgrade_stage' "$p1/0002_platform_phase1_onboarding_and_provisioning.sql" 'Live-parity Phase 1 reapply'
+Invoke-Sql 'gmis_platform_live_upgrade_stage' "$p0/tests/verify_phase0_security.sql" 'Live-parity platform structural audit'
+Invoke-Sql 'gmis_platform_live_upgrade_stage' "$p1/tests/verify_phase1_contracts.sql" 'Live-parity platform Phase 1 contract audit'
+Invoke-Sql 'gmis_platform_live_upgrade_stage' 'scripts/integration/verify_live_platform_upgrade.sql' 'Live-parity platform E2E & preservation audit'
+Invoke-Sql 'gmis_platform_live_upgrade_stage' 'scripts/phase0/platform_attack_tests.sql' 'Live-parity platform attack suite'
+
+Write-Host '=== 7. LIVE-PARITY ESTAM TENANT UPGRADE STAGE (lwcwfofplegdgdsvwbus EQUIVALENT) ==='
+Invoke-Sql 'gmis_estam_live_upgrade_stage' 'scripts/phase0/staging_harness.sql' 'Live-parity ESTAM harness'
+Invoke-Sql 'gmis_estam_live_upgrade_stage' 'scripts/integration/live_estam_fixture.sql' 'Live-parity ESTAM pre-Phase 0 fixture'
+Invoke-Sql 'gmis_estam_live_upgrade_stage' "$p0/0001_tenant_phase0_security_and_parity.sql" 'Live-parity ESTAM Phase 0 upgrade'
+Invoke-Sql 'gmis_estam_live_upgrade_stage' "$p0/0001_tenant_phase0_security_and_parity.sql" 'Live-parity ESTAM Phase 0 idempotency'
+Invoke-Sql 'gmis_estam_live_upgrade_stage' "$p0/rollback/0001_tenant_phase0_security_and_parity_rollback.sql" 'Live-parity ESTAM Phase 0 rollback'
+Invoke-Sql 'gmis_estam_live_upgrade_stage' "$p0/0001_tenant_phase0_security_and_parity.sql" 'Live-parity ESTAM Phase 0 reapply'
+Invoke-Sql 'gmis_estam_live_upgrade_stage' "$p0/tests/verify_phase0_security.sql" 'Live-parity ESTAM structural security audit'
+Invoke-Sql 'gmis_estam_live_upgrade_stage' 'scripts/integration/verify_live_estam_upgrade.sql' 'Live-parity ESTAM preservation, Paystack & workflow audit'
+Invoke-Sql 'gmis_estam_live_upgrade_stage' 'scripts/phase0/rls_attack_tests.sql' 'Live-parity ESTAM full Phase 0 RLS attack suite'
+
+Write-Host '=== ALL PHASE 0 + PHASE 1 STAGING & LIVE-PARITY UPGRADE CHECKS PASSED ==='

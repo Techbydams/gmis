@@ -22,6 +22,67 @@ GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO service_role;
 GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO service_role;
 GRANT ALL PRIVILEGES ON ALL FUNCTIONS IN SCHEMA public TO service_role;
 
+ALTER TABLE public.platform_admins
+  ADD COLUMN IF NOT EXISTS role VARCHAR(32) NOT NULL DEFAULT 'super_admin',
+  ADD COLUMN IF NOT EXISTS last_login TIMESTAMPTZ;
+
+REVOKE ALL ON public.organizations, public.platform_admins, public.organization_documents,
+              public.audit_logs, public.org_feature_toggles, public.org_payments,
+              public.features, public.subscription_plans, public.platform_schema_migrations
+  FROM PUBLIC, anon, authenticated;
+
+GRANT SELECT ON public.features, public.subscription_plans TO anon, authenticated;
+GRANT SELECT ON public.org_feature_toggles TO anon, authenticated;
+GRANT INSERT, UPDATE ON public.org_feature_toggles TO authenticated;
+GRANT SELECT, UPDATE ON public.platform_admins TO authenticated;
+GRANT SELECT, UPDATE ON public.organization_documents TO authenticated;
+GRANT INSERT ON public.organization_documents TO anon, authenticated;
+GRANT SELECT, INSERT ON public.audit_logs TO authenticated;
+GRANT SELECT, INSERT ON public.org_payments TO authenticated;
+
+DO $$
+DECLARE
+  v_damstech_uid UUID;
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'platform_admins' AND column_name = 'password_hash'
+  ) THEN
+    EXECUTE 'ALTER TABLE public.platform_admins ALTER COLUMN password_hash DROP NOT NULL';
+  END IF;
+
+  UPDATE public.platform_admins p
+  SET supabase_uid = u.id
+  FROM auth.users u
+  WHERE p.supabase_uid IS NULL
+    AND lower(trim(p.email)) = lower(trim(u.email))
+    AND u.email_confirmed_at IS NOT NULL
+    AND NOT EXISTS (
+      SELECT 1 FROM public.platform_admins p2 WHERE p2.supabase_uid = u.id
+    );
+
+  SELECT u.id INTO v_damstech_uid
+  FROM auth.users u
+  WHERE lower(trim(u.email)) = 'damstech@gmis.app'
+    AND u.email_confirmed_at IS NOT NULL
+  ORDER BY u.created_at ASC
+  LIMIT 1;
+
+  IF v_damstech_uid IS NOT NULL THEN
+    INSERT INTO public.platform_admins (supabase_uid, email, full_name, role, is_active)
+    VALUES (v_damstech_uid, 'damstech@gmis.app', 'GMIS Super Admin', 'super_admin', TRUE)
+    ON CONFLICT (email) DO UPDATE SET
+      supabase_uid = COALESCE(public.platform_admins.supabase_uid, EXCLUDED.supabase_uid),
+      role         = 'super_admin',
+      is_active    = TRUE;
+  END IF;
+
+  IF to_regprocedure('public.rls_auto_enable()') IS NOT NULL THEN
+    EXECUTE 'REVOKE ALL ON FUNCTION public.rls_auto_enable() FROM PUBLIC, anon, authenticated';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.rls_auto_enable() TO service_role';
+  END IF;
+END $$;
+
 ALTER TABLE public.organizations ADD COLUMN IF NOT EXISTS vault_service_key_id UUID;
 
 -- ============================================================
@@ -65,6 +126,7 @@ DROP POLICY IF EXISTS public_read_features          ON public.features;
 DROP POLICY IF EXISTS admin_read_org_payments       ON public.org_payments;
 DROP POLICY IF EXISTS admin_insert_org_payments     ON public.org_payments;
 DROP POLICY IF EXISTS admin_read_self               ON public.platform_admins;
+DROP POLICY IF EXISTS admin_update_own_login        ON public.platform_admins;
 
 -- ============================================================
 -- FIX 3 — organizations policies & safe org_public view
@@ -86,7 +148,7 @@ CREATE OR REPLACE VIEW public.org_public AS
   WHERE status = 'approved';
 
 ALTER VIEW public.org_public SET (security_invoker = false);
-REVOKE ALL ON public.org_public FROM PUBLIC;
+REVOKE ALL ON public.org_public FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON public.org_public TO anon, authenticated, service_role;
 
 -- Prevent anon/authenticated REST probing on organizations table directly
@@ -197,6 +259,42 @@ CREATE POLICY admin_insert_org_payments ON public.org_payments
 CREATE POLICY admin_read_self ON public.platform_admins
   FOR SELECT USING (supabase_uid = auth.uid() AND is_active = TRUE);
 
+CREATE POLICY admin_update_own_login ON public.platform_admins
+  FOR UPDATE
+  USING (supabase_uid = auth.uid() AND is_active = TRUE)
+  WITH CHECK (supabase_uid = auth.uid() AND is_active = TRUE);
+
+CREATE OR REPLACE FUNCTION public.guard_platform_admin_self_update()
+  RETURNS TRIGGER
+  LANGUAGE plpgsql
+  SET search_path = public, pg_catalog
+AS $$
+BEGIN
+  IF COALESCE(auth.role(), '') = 'service_role'
+     OR (current_user = 'postgres' AND COALESCE(auth.role(), '') = '') THEN
+    RETURN NEW;
+  END IF;
+  IF NEW.id IS DISTINCT FROM OLD.id
+     OR NEW.email IS DISTINCT FROM OLD.email
+     OR NEW.supabase_uid IS DISTINCT FROM OLD.supabase_uid
+     OR NEW.role IS DISTINCT FROM OLD.role
+     OR NEW.is_active IS DISTINCT FROM OLD.is_active THEN
+    RAISE EXCEPTION 'Unauthorized: platform admins may only update profile metadata or last_login'
+      USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.guard_platform_admin_self_update() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.guard_platform_admin_self_update() TO authenticated, service_role;
+
+DROP TRIGGER IF EXISTS trg_guard_platform_admin_self_update ON public.platform_admins;
+CREATE TRIGGER trg_guard_platform_admin_self_update
+  BEFORE UPDATE ON public.platform_admins
+  FOR EACH ROW
+  EXECUTE FUNCTION public.guard_platform_admin_self_update();
+
 -- ============================================================
 -- FIX 6 — Hardened Functions & SECURITY DEFINER RPCs
 -- ============================================================
@@ -285,7 +383,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.provision_org_features(UUID) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.provision_org_features(UUID) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.provision_org_features(UUID) TO authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION public.on_org_approved()

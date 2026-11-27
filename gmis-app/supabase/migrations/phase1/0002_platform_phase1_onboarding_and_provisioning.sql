@@ -408,7 +408,7 @@ CREATE OR REPLACE VIEW public.org_public AS
   WHERE status = 'approved';
 
 ALTER VIEW public.org_public SET (security_invoker = false);
-REVOKE ALL ON public.org_public FROM PUBLIC;
+REVOKE ALL ON public.org_public FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON public.org_public TO anon, authenticated, service_role;
 
 -- ── 8. Row Level Security on All Phase 1 Tables ─────────────
@@ -424,9 +424,9 @@ ALTER TABLE public.tenant_health_checks        ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS public_read_active_categories   ON public.institution_categories;
 DROP POLICY IF EXISTS admin_manage_categories         ON public.institution_categories;
 CREATE POLICY public_read_active_categories ON public.institution_categories
-  FOR SELECT USING (is_active = TRUE);
+  FOR SELECT TO anon, authenticated USING (is_active = TRUE);
 CREATE POLICY admin_manage_categories ON public.institution_categories
-  FOR ALL
+  FOR ALL TO authenticated
   USING (
     EXISTS (
       SELECT 1 FROM public.platform_admins p
@@ -443,9 +443,9 @@ CREATE POLICY admin_manage_categories ON public.institution_categories
 DROP POLICY IF EXISTS public_read_active_templates    ON public.academic_structure_templates;
 DROP POLICY IF EXISTS admin_manage_templates          ON public.academic_structure_templates;
 CREATE POLICY public_read_active_templates ON public.academic_structure_templates
-  FOR SELECT USING (is_active = TRUE);
+  FOR SELECT TO anon, authenticated USING (is_active = TRUE);
 CREATE POLICY admin_manage_templates ON public.academic_structure_templates
-  FOR ALL
+  FOR ALL TO authenticated
   USING (
     EXISTS (
       SELECT 1 FROM public.platform_admins p
@@ -852,7 +852,7 @@ BEGIN
       'from_status',    v_app.status,
       'to_status',      v_next_status,
       'notes',          NULLIF(trim(COALESCE(p_notes, '')), '')
-    )::text
+    )
   );
 
   RETURN jsonb_build_object(
@@ -943,6 +943,32 @@ GRANT EXECUTE ON FUNCTION public.read_vault_secret(UUID) TO service_role;
 GRANT USAGE ON SCHEMA public TO service_role;
 GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO service_role;
 GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO service_role;
+
+-- Enforce least-privilege table grants on all Phase 1 tables & helpers
+REVOKE ALL ON public.institution_categories, public.academic_structure_templates,
+              public.institution_applications, public.application_reviews,
+              public.provisioning_jobs, public.provisioning_logs,
+              public.tenant_health_checks
+  FROM PUBLIC, anon, authenticated;
+
+GRANT SELECT ON public.institution_categories, public.academic_structure_templates TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.institution_categories, public.academic_structure_templates TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.institution_applications, public.application_reviews TO authenticated;
+GRANT SELECT ON public.provisioning_jobs, public.provisioning_logs, public.tenant_health_checks TO authenticated;
+
+-- Non-secret metadata backfill for ESTAM project reference
+UPDATE public.organizations
+SET supabase_project_id = 'lwcwfofplegdgdsvwbus'
+WHERE supabase_project_id IS NULL
+  AND supabase_url LIKE '%lwcwfofplegdgdsvwbus%';
+
+DO $$
+BEGIN
+  IF to_regprocedure('public.rls_auto_enable()') IS NOT NULL THEN
+    EXECUTE 'REVOKE ALL ON FUNCTION public.rls_auto_enable() FROM PUBLIC, anon, authenticated';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.rls_auto_enable() TO service_role';
+  END IF;
+END $$;
 
 -- ── 10. Pre-Seed Global Academic Structure Templates ─────────
 INSERT INTO public.academic_structure_templates (

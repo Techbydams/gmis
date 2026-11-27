@@ -186,6 +186,7 @@ DECLARE
   v_app UUID;
   v_rev JSONB;
   v_job_cnt INT;
+  v_admin_uid TEXT;
 BEGIN
   SELECT public.submit_institution_application(jsonb_build_object(
     'name', 'Stage Review Academy',
@@ -205,7 +206,16 @@ BEGIN
 
   v_app := (v_res->>'application_id')::UUID;
 
-  PERFORM set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', true);
+  SELECT supabase_uid::text INTO v_admin_uid
+  FROM public.platform_admins
+  WHERE is_active = TRUE AND supabase_uid IS NOT NULL
+  ORDER BY created_at ASC
+  LIMIT 1;
+  IF v_admin_uid IS NULL THEN
+    v_admin_uid := '11111111-1111-4111-8111-111111111111';
+  END IF;
+
+  PERFORM set_config('request.jwt.claim.sub', v_admin_uid, true);
   PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
 
   SELECT public.review_institution_application(v_app, 'approve', 'Verified accreditation') INTO v_rev;

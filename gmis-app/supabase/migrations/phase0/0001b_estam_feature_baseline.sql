@@ -16,11 +16,15 @@
 
 BEGIN;
 
--- Snapshot prior state into backup table for verified rollback
+-- Snapshot prior state into service-role-only backup table for verified rollback
 CREATE TABLE IF NOT EXISTS public._phase0_estam_toggle_backup_20261125 AS
 SELECT org_id, feature_id, is_enabled, toggled_at
 FROM public.org_feature_toggles
 WHERE org_id = '51c85f22-5d16-4012-99ff-169736efa361';
+
+ALTER TABLE public._phase0_estam_toggle_backup_20261125 ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public._phase0_estam_toggle_backup_20261125 FROM PUBLIC, anon, authenticated;
+GRANT ALL ON public._phase0_estam_toggle_backup_20261125 TO service_role;
 
 -- Re-enable every ESTAM portal feature that was previously forced FALSE by
 -- the hardcoded `features: []` TenantContext bug. The list mirrors the full

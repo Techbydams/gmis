@@ -54,7 +54,11 @@ $$;
 -- check_slug_available and get_tenant_features existed before Phase 0 with
 -- the same hardened definitions; they are intentionally NOT dropped here.
 
--- 3. Restore pre-Phase-0 organizations access model.
+-- 3. Restore pre-Phase-0 organizations & platform_admins access model.
+DROP TRIGGER  IF EXISTS trg_guard_platform_admin_self_update ON public.platform_admins;
+DROP FUNCTION IF EXISTS public.guard_platform_admin_self_update();
+DROP POLICY   IF EXISTS admin_update_own_login               ON public.platform_admins;
+
 DROP POLICY IF EXISTS platform_admin_read_orgs ON public.organizations;
 DROP POLICY IF EXISTS allow_org_registration   ON public.organizations;
 DROP POLICY IF EXISTS allow_org_update         ON public.organizations;

@@ -26,11 +26,80 @@ CREATE TABLE IF NOT EXISTS public.platform_schema_migrations (
   applied_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- ── 2. Service Role Privilege Assurance ────────────────────
+-- ── 2. Service Role Privilege Assurance & Least-Privilege Revokes ──
 GRANT USAGE ON SCHEMA public TO service_role;
 GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO service_role;
 GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO service_role;
 GRANT ALL PRIVILEGES ON ALL FUNCTIONS IN SCHEMA public TO service_role;
+
+-- Close broad default anon/PUBLIC table grants across all platform tables
+REVOKE ALL ON public.organizations, public.platform_admins, public.organization_documents,
+              public.audit_logs, public.org_feature_toggles, public.org_payments,
+              public.features, public.subscription_plans, public.platform_schema_migrations
+  FROM PUBLIC, anon, authenticated;
+
+GRANT SELECT ON public.features, public.subscription_plans TO anon, authenticated;
+GRANT SELECT ON public.org_feature_toggles TO anon, authenticated;
+GRANT INSERT, UPDATE ON public.org_feature_toggles TO authenticated;
+GRANT SELECT, UPDATE ON public.platform_admins TO authenticated;
+GRANT SELECT, UPDATE ON public.organization_documents TO authenticated;
+GRANT INSERT ON public.organization_documents TO anon, authenticated;
+GRANT SELECT, INSERT ON public.audit_logs TO authenticated;
+GRANT SELECT, INSERT ON public.org_payments TO authenticated;
+
+-- Reconcile platform_admins role column & dynamic non-arbitrary Auth UID mapping
+ALTER TABLE public.platform_admins
+  ADD COLUMN IF NOT EXISTS role VARCHAR(32) NOT NULL DEFAULT 'super_admin',
+  ADD COLUMN IF NOT EXISTS last_login TIMESTAMPTZ;
+
+DO $$
+DECLARE
+  v_damstech_uid UUID;
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'platform_admins' AND column_name = 'password_hash'
+  ) THEN
+    EXECUTE 'ALTER TABLE public.platform_admins ALTER COLUMN password_hash DROP NOT NULL';
+  END IF;
+
+  -- 1. Link any existing unlinked platform_admins row matching a confirmed auth user by email
+  UPDATE public.platform_admins p
+  SET supabase_uid = u.id
+  FROM auth.users u
+  WHERE p.supabase_uid IS NULL
+    AND lower(trim(p.email)) = lower(trim(u.email))
+    AND u.email_confirmed_at IS NOT NULL
+    AND NOT EXISTS (
+      SELECT 1 FROM public.platform_admins p2 WHERE p2.supabase_uid = u.id
+    );
+
+  -- 2. Dynamically link confirmed GMIS Platform Super Administrator (damstech@gmis.app) if present in auth.users
+  SELECT u.id INTO v_damstech_uid
+  FROM auth.users u
+  WHERE lower(trim(u.email)) = 'damstech@gmis.app'
+    AND u.email_confirmed_at IS NOT NULL
+  ORDER BY u.created_at ASC
+  LIMIT 1;
+
+  IF v_damstech_uid IS NOT NULL THEN
+    INSERT INTO public.platform_admins (supabase_uid, email, full_name, role, is_active)
+    VALUES (v_damstech_uid, 'damstech@gmis.app', 'GMIS Super Admin', 'super_admin', TRUE)
+    ON CONFLICT (email) DO UPDATE SET
+      supabase_uid = COALESCE(public.platform_admins.supabase_uid, EXCLUDED.supabase_uid),
+      role         = 'super_admin',
+      is_active    = TRUE;
+  END IF;
+END $$;
+
+-- Harden Supabase helper trigger if installed on project
+DO $$
+BEGIN
+  IF to_regprocedure('public.rls_auto_enable()') IS NOT NULL THEN
+    EXECUTE 'REVOKE ALL ON FUNCTION public.rls_auto_enable() FROM PUBLIC, anon, authenticated';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.rls_auto_enable() TO service_role';
+  END IF;
+END $$;
 
 -- ── 3. Organizations: Vault Reference & Column Safety ──────
 ALTER TABLE public.organizations
@@ -66,6 +135,12 @@ BEGIN
           supabase_service_key = NULL
       WHERE id = r.id;
     END LOOP;
+
+    -- Scrub any leftover plaintext keys when vault_service_key_id is already populated (e.g., reapply after rollback)
+    UPDATE public.organizations
+    SET supabase_service_key = NULL
+    WHERE vault_service_key_id IS NOT NULL
+      AND supabase_service_key IS NOT NULL;
   END IF;
 END $$;
 
@@ -86,7 +161,7 @@ CREATE OR REPLACE VIEW public.org_public AS
   WHERE status = 'approved';
 
 ALTER VIEW public.org_public SET (security_invoker = false);
-REVOKE ALL ON public.org_public FROM PUBLIC;
+REVOKE ALL ON public.org_public FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON public.org_public TO anon, authenticated, service_role;
 
 -- Close live anon/authenticated SELECT leak on organizations table
@@ -339,11 +414,118 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.provision_org_features(UUID) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.provision_org_features(UUID) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.provision_org_features(UUID) TO authenticated, service_role;
 
+-- Hardened platform_admins self-read + safe last_login update guard (platform/login.tsx)
+ALTER TABLE public.platform_admins ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS admin_read_self         ON public.platform_admins;
+DROP POLICY IF EXISTS admin_update_own_login  ON public.platform_admins;
+
+CREATE POLICY admin_read_self ON public.platform_admins
+  FOR SELECT
+  USING (supabase_uid = auth.uid() AND is_active = TRUE);
+
+CREATE POLICY admin_update_own_login ON public.platform_admins
+  FOR UPDATE
+  USING (supabase_uid = auth.uid() AND is_active = TRUE)
+  WITH CHECK (supabase_uid = auth.uid() AND is_active = TRUE);
+
+CREATE OR REPLACE FUNCTION public.guard_platform_admin_self_update()
+  RETURNS TRIGGER
+  LANGUAGE plpgsql
+  SET search_path = public, pg_catalog
+AS $$
+BEGIN
+  IF COALESCE(auth.role(), '') = 'service_role'
+     OR (current_user = 'postgres' AND COALESCE(auth.role(), '') = '') THEN
+    RETURN NEW;
+  END IF;
+  IF NEW.id IS DISTINCT FROM OLD.id
+     OR NEW.email IS DISTINCT FROM OLD.email
+     OR NEW.supabase_uid IS DISTINCT FROM OLD.supabase_uid
+     OR NEW.role IS DISTINCT FROM OLD.role
+     OR NEW.is_active IS DISTINCT FROM OLD.is_active THEN
+    RAISE EXCEPTION 'Unauthorized: platform admins may only update profile metadata or last_login'
+      USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.guard_platform_admin_self_update() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.guard_platform_admin_self_update() TO authenticated, service_role;
+
+DROP TRIGGER IF EXISTS trg_guard_platform_admin_self_update ON public.platform_admins;
+CREATE TRIGGER trg_guard_platform_admin_self_update
+  BEFORE UPDATE ON public.platform_admins
+  FOR EACH ROW
+  EXECUTE FUNCTION public.guard_platform_admin_self_update();
+
+-- Platform Storage hardening (org-documents: append-only pre-auth INSERT, zero anon overwrite/delete; org-logos limits)
+DO $$
+BEGIN
+  IF to_regclass('storage.buckets') IS NOT NULL AND to_regclass('storage.objects') IS NOT NULL THEN
+    INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+    VALUES
+      ('org-documents', 'org-documents', TRUE, 5242880, ARRAY['application/pdf','image/jpeg','image/jpg','image/png']),
+      ('org-logos',     'org-logos',     TRUE, 5242880, ARRAY['image/png','image/jpeg','image/jpg','image/webp','image/svg+xml'])
+    ON CONFLICT (id) DO UPDATE SET
+      file_size_limit    = COALESCE(storage.buckets.file_size_limit, EXCLUDED.file_size_limit),
+      allowed_mime_types = COALESCE(storage.buckets.allowed_mime_types, EXCLUDED.allowed_mime_types);
+
+    DROP POLICY IF EXISTS "allow_public_uploads 1so7pxr_0" ON storage.objects;
+    DROP POLICY IF EXISTS "allow_uploads"                  ON storage.objects;
+    DROP POLICY IF EXISTS "allow_reads"                    ON storage.objects;
+    DROP POLICY IF EXISTS "anon_upload_org_docs"           ON storage.objects;
+    DROP POLICY IF EXISTS "public_read_org_docs"           ON storage.objects;
+    DROP POLICY IF EXISTS "service_all_org_docs"           ON storage.objects;
+    DROP POLICY IF EXISTS "platform_admin_manage_org_docs" ON storage.objects;
+    DROP POLICY IF EXISTS "platform_public_read_org_logos" ON storage.objects;
+    DROP POLICY IF EXISTS "platform_admin_manage_org_logos" ON storage.objects;
+
+    -- Pre-auth registration uploads allowed on INSERT only (no UPDATE/DELETE by anon/authenticated)
+    CREATE POLICY "anon_upload_org_docs" ON storage.objects
+      FOR INSERT TO anon, authenticated
+      WITH CHECK (bucket_id = 'org-documents');
+
+    CREATE POLICY "public_read_org_docs" ON storage.objects
+      FOR SELECT TO public
+      USING (bucket_id = 'org-documents');
+
+    CREATE POLICY "platform_admin_manage_org_docs" ON storage.objects
+      FOR ALL TO authenticated
+      USING (
+        bucket_id = 'org-documents'
+        AND EXISTS (SELECT 1 FROM public.platform_admins p WHERE p.supabase_uid = auth.uid() AND p.is_active = TRUE)
+      )
+      WITH CHECK (
+        bucket_id = 'org-documents'
+        AND EXISTS (SELECT 1 FROM public.platform_admins p WHERE p.supabase_uid = auth.uid() AND p.is_active = TRUE)
+      );
+
+    CREATE POLICY "platform_public_read_org_logos" ON storage.objects
+      FOR SELECT TO public
+      USING (bucket_id = 'org-logos');
+
+    CREATE POLICY "platform_admin_manage_org_logos" ON storage.objects
+      FOR ALL TO authenticated
+      USING (
+        bucket_id = 'org-logos'
+        AND EXISTS (SELECT 1 FROM public.platform_admins p WHERE p.supabase_uid = auth.uid() AND p.is_active = TRUE)
+      )
+      WITH CHECK (
+        bucket_id = 'org-logos'
+        AND EXISTS (SELECT 1 FROM public.platform_admins p WHERE p.supabase_uid = auth.uid() AND p.is_active = TRUE)
+      );
+  END IF;
+END $$;
+
 INSERT INTO public.platform_schema_migrations (version, description, checksum)
-VALUES ('0001_platform_phase0_security', 'Phase 0 Platform RLS, Vault, audit_logs & SECURITY DEFINER RPC hardening', 'phase0-v1')
-ON CONFLICT (version) DO NOTHING;
+VALUES ('0001_platform_phase0_security', 'Phase 0 Platform RLS, Vault, audit_logs & SECURITY DEFINER RPC hardening', 'phase0-v2')
+ON CONFLICT (version) DO UPDATE SET
+  description = EXCLUDED.description,
+  checksum    = EXCLUDED.checksum,
+  applied_at  = NOW();
 
 COMMIT;

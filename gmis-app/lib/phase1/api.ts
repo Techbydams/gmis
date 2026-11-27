@@ -184,7 +184,7 @@ export async function writePlatformAuditLog(params: {
     admin_id: params.adminId,
     org_id: params.orgId,
     action: params.action,
-    details: JSON.stringify(params.details),
+    details: params.details,
   });
 }
 

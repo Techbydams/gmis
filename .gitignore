@@ -1,0 +1,24 @@
+# GMIS monorepo root ignores (sub-projects keep their own .gitignore)
+
+# Supabase CLI local state
+supabase/.temp/
+supabase/.branches/
+
+# Secrets — never commit
+.env.local
+.env.*.local
+**/.env.local
+*.pem
+*.p8
+*.p12
+*.key
+google-play-service-account.json
+
+# Dependencies / build output
+node_modules/
+dist/
+*.tsbuildinfo
+
+# OS / editor
+.DS_Store
+Thumbs.db

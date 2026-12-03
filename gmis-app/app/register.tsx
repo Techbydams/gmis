@@ -24,7 +24,7 @@ import {
 import * as DocumentPicker from "expo-document-picker";
 import { useRouter } from "expo-router";
 import { supabase }        from "@/lib/supabase";
-import { isValidEmail }    from "@/lib/helpers";
+import { generateUuidV4, isValidEmail } from "@/lib/helpers";
 import { Text, Button, Card } from "@/components/ui";
 import { Icon }            from "@/components/ui/Icon";
 import { useTheme }        from "@/context/ThemeContext";
@@ -87,7 +87,7 @@ interface FormData {
   admin_phone:      string;
 }
 
-interface DocFile { name: string; size: number; webFile?: File }
+interface DocFile { name: string; size: number; mimeType?: string; uri?: string; webFile?: File }
 
 // ── Field ─────────────────────────────────────────────────
 function Field({
@@ -198,14 +198,16 @@ function DocUpload({
   const handlePress = async () => {
     const result = await DocumentPicker.getDocumentAsync({
       type: ["application/pdf", "image/jpeg", "image/png"],
-      copyToCacheDirectory: false,
+      copyToCacheDirectory: true,
     });
     if (result.canceled || !result.assets?.length) return;
     const asset = result.assets[0];
     onFile({
       name: asset.name,
       size: asset.size ?? 0,
-      webFile: asset.file as File,
+      mimeType: asset.mimeType || "application/pdf",
+      uri: asset.uri,
+      webFile: asset.file as File | undefined,
     });
   };
 
@@ -346,8 +348,17 @@ export default function RegisterPage() {
   const back = () => setStep((s) => Math.max(1, s - 1));
 
   const uploadDoc = async (doc: DocFile, path: string): Promise<string> => {
-    if (!doc.webFile) throw new Error("No file selected for " + path);
-    const { data, error } = await supabase.storage.from("org-documents").upload(path, doc.webFile, { upsert: true });
+    let body: File | ArrayBuffer;
+    if (doc.webFile) {
+      body = doc.webFile;
+    } else if (doc.uri) {
+      body = await fetch(doc.uri).then((r) => r.arrayBuffer());
+    } else {
+      throw new Error("No file selected for " + path);
+    }
+    const { data, error } = await supabase.storage
+      .from("org-documents")
+      .upload(path, body, { upsert: true, contentType: doc.mimeType || "application/pdf" });
     if (error) throw new Error(`Upload failed (${path}): ${error.message}`);
     const { data: urlData } = supabase.storage.from("org-documents").getPublicUrl(data.path);
     return urlData.publicUrl;
@@ -357,7 +368,7 @@ export default function RegisterPage() {
     if (!validate(3)) return;
     setLoading(true);
     try {
-      const orgId      = crypto.randomUUID();
+      const orgId      = generateUuidV4();
       const slugFolder = `${form.slug}-${orgId.slice(0, 8)}`;
 
       const ext = (f: DocFile) => f.name.split(".").pop() || "pdf";

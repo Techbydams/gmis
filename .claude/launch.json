@@ -1,0 +1,19 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "gmis-web",
+      "runtimeExecutable": "node",
+      "cwd": "gmis-app",
+      "runtimeArgs": [
+        "--max-old-space-size=3072",
+        "node_modules/expo/bin/cli",
+        "start",
+        "--web",
+        "--port",
+        "8081"
+      ],
+      "port": 8081
+    }
+  ]
+}

@@ -1,0 +1,150 @@
+// ============================================================
+// GMIS — Marketing motion engine (web only)
+// GSAP + ScrollTrigger, lazily imported so static rendering and
+// native bundles never touch `window`. Declarative hooks:
+//   data-reveal[="zoom|left|right|flip"]  fade/slide in on scroll
+//   data-stagger                          reveal children in sequence
+//   data-parallax="0.15"                  scroll-linked drift
+//   data-count="30" data-suffix="+"       count-up when visible
+//   .gm-screen inside .gm-stage           3D screen flattens on scroll
+//   [data-explode] > .gm-layer            isometric layers separate
+//   .gm-steps                             connector line draws
+//   .gm-tilt                              pointer 3D tilt + glare
+// ============================================================
+
+/* · · · · · · · · · · · · · · · · · · · · · · · · · · · · ·
+   GMIS · A product of DAMS Technologies · gmis.app
+   · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
+
+type GSAPMod = typeof import("gsap");
+
+let cached: Promise<{ gsap: GSAPMod["default"]; ScrollTrigger: any }> | null = null;
+
+export function loadGSAP() {
+  if (!cached) {
+    cached = Promise.all([import("gsap"), import("gsap/ScrollTrigger")]).then(([g, st]) => {
+      g.default.registerPlugin(st.ScrollTrigger);
+      return { gsap: g.default, ScrollTrigger: st.ScrollTrigger };
+    });
+  }
+  return cached;
+}
+
+export const prefersReducedMotion = () =>
+  typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** Wire every declarative animation inside `root`. Returns a cleanup fn. */
+export async function initMotion(root: HTMLElement, scroller: HTMLElement): Promise<() => void> {
+  const { gsap, ScrollTrigger } = await loadGSAP();
+  const reduced = prefersReducedMotion();
+  const ctx = gsap.context(() => {
+    ScrollTrigger.defaults({ scroller });
+
+    if (reduced) {
+      gsap.set(root.querySelectorAll("[data-reveal]"), { opacity: 1, x: 0, y: 0, scale: 1, rotateX: 0 });
+      return;
+    }
+
+    // Scroll progress bar
+    const bar = document.querySelector(".gm-progress");
+    if (bar) gsap.to(bar, { scaleX: 1, ease: "none", scrollTrigger: { trigger: root, start: "top top", end: "bottom bottom", scrub: 0.3 } });
+
+    // Reveals
+    root.querySelectorAll<HTMLElement>("[data-reveal]").forEach((el) => {
+      if (el.parentElement?.closest("[data-stagger]")) return; // handled by stagger group
+      gsap.to(el, {
+        opacity: 1, x: 0, y: 0, scale: 1, rotateX: 0, duration: 1.1, ease: "expo.out",
+        delay: Number(el.dataset.delay || 0),
+        scrollTrigger: { trigger: el, start: "top 88%", once: true },
+      });
+    });
+    root.querySelectorAll<HTMLElement>("[data-stagger]").forEach((group) => {
+      const kids = group.querySelectorAll<HTMLElement>(":scope > [data-reveal], :scope > * > [data-reveal]");
+      if (!kids.length) return;
+      gsap.to(kids, {
+        opacity: 1, x: 0, y: 0, scale: 1, rotateX: 0, duration: 1, ease: "expo.out", stagger: 0.08,
+        scrollTrigger: { trigger: group, start: "top 85%", once: true },
+      });
+    });
+
+    // Parallax
+    root.querySelectorAll<HTMLElement>("[data-parallax]").forEach((el) => {
+      const f = Number(el.dataset.parallax || 0.15);
+      gsap.fromTo(el, { yPercent: -f * 50 }, { yPercent: f * 50, ease: "none", scrollTrigger: { trigger: el, start: "top bottom", end: "bottom top", scrub: true } });
+    });
+
+    // Counters
+    root.querySelectorAll<HTMLElement>("[data-count]").forEach((el) => {
+      const target = Number(el.dataset.count || 0);
+      const suffix = el.dataset.suffix || "";
+      const o = { v: 0 };
+      el.textContent = `0${suffix}`;
+      gsap.to(o, {
+        v: target, duration: 2, ease: "power2.out",
+        onUpdate: () => { el.textContent = `${Math.round(o.v)}${suffix}`; },
+        scrollTrigger: { trigger: el, start: "top 90%", once: true },
+      });
+    });
+
+    // 3D product screen — tilted back, flattens as it scrolls in
+    root.querySelectorAll<HTMLElement>(".gm-stage").forEach((stage) => {
+      const screen = stage.querySelector(".gm-screen");
+      if (!screen) return;
+      gsap.fromTo(screen, { rotateX: 24, scale: 0.92, y: 40 }, {
+        rotateX: 0, scale: 1, y: 0, ease: "none",
+        scrollTrigger: { trigger: stage, start: "top 95%", end: "top 25%", scrub: 0.6 },
+      });
+    });
+
+    // Exploded isometric layers
+    root.querySelectorAll<HTMLElement>("[data-explode]").forEach((wrap) => {
+      wrap.querySelectorAll<HTMLElement>(".gm-iso").forEach((iso) => {
+        iso.querySelectorAll<HTMLElement>(".gm-layer").forEach((layer, i) => {
+          gsap.fromTo(layer, { "--z": i * 8 }, {
+            "--z": i * 46, ease: "none",
+            scrollTrigger: { trigger: wrap, start: "top 85%", end: "center 45%", scrub: 0.8 },
+          });
+        });
+      });
+    });
+
+    // Steps connector
+    root.querySelectorAll<HTMLElement>(".gm-steps").forEach((el) => {
+      gsap.fromTo(el, { "--p": 0 }, { "--p": 1, ease: "none", scrollTrigger: { trigger: el, start: "top 80%", end: "bottom 60%", scrub: 0.5 } });
+    });
+  }, root);
+
+  // Pointer tilt (delegated)
+  const onMove = (e: PointerEvent) => {
+    const card = (e.target as HTMLElement)?.closest?.(".gm-tilt") as HTMLElement | null;
+    if (!card || e.pointerType !== "mouse") return;
+    const r = card.getBoundingClientRect();
+    const px = (e.clientX - r.left) / r.width;
+    const py = (e.clientY - r.top) / r.height;
+    const max = Number(card.dataset.tiltMax || 8);
+    card.classList.add("live");
+    card.style.setProperty("--ry", `${(px - 0.5) * max * 2}deg`);
+    card.style.setProperty("--rx", `${(0.5 - py) * max * 2}deg`);
+    card.style.setProperty("--gx", `${px * 100}%`);
+    card.style.setProperty("--gy", `${py * 100}%`);
+  };
+  const onOut = (e: PointerEvent) => {
+    const card = (e.target as HTMLElement)?.closest?.(".gm-tilt") as HTMLElement | null;
+    if (!card || card.contains(e.relatedTarget as Node)) return;
+    card.classList.remove("live");
+    card.style.setProperty("--rx", "0deg");
+    card.style.setProperty("--ry", "0deg");
+  };
+  if (!reduced) {
+    root.addEventListener("pointermove", onMove);
+    root.addEventListener("pointerout", onOut);
+  }
+
+  requestAnimationFrame(() => ScrollTrigger.refresh());
+
+  return () => {
+    root.removeEventListener("pointermove", onMove);
+    root.removeEventListener("pointerout", onOut);
+    ctx.revert();
+  };
+}

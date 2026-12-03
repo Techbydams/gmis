@@ -263,6 +263,50 @@ export const easing = {
   linear:   "linear",
 } as const;
 
+// ── Marketing site (light, public website at gmis.app) ─────
+// Palette for the web-only marketing pages. White-first, with
+// blue as the lead colour, indigo as support, gold + emerald as
+// sparing accents. Consumed as CSS variables by components/marketing.
+export const marketing = {
+  white:        "#ffffff",
+  canvas:       "#f6f8fc",   // alternate section background
+  canvasDeep:   "#eef2fb",
+  ink:          "#0b1220",   // headings
+  body:         "#3b4558",   // paragraph text
+  muted:        "#64748b",
+  line:         "rgba(15,23,42,0.08)",
+  lineStrong:   "rgba(15,23,42,0.14)",
+  blue:         brand.blue,
+  blueDeep:     brand.blueDark,
+  blueSoft:     "#e8efff",
+  indigo:       brand.indigo,
+  indigoSoft:   "#eeebff",
+  gold:         brand.gold,
+  goldSoft:     "#fff6e0",
+  emerald:      brand.emerald,
+  emeraldSoft:  "#e6f8f1",
+  coral:        "#f2643d",
+  coralSoft:    "#ffece6",
+  glass:        "rgba(255,255,255,0.62)",
+  glassStrong:  "rgba(255,255,255,0.82)",
+  glassBorder:  "rgba(255,255,255,0.9)",
+  shadowInk:    "rgba(15,23,42,0.08)",
+  shadowBlue:   "rgba(45,108,255,0.22)",
+  blueAlpha8:   "rgba(45,108,255,0.08)",
+  blueAlpha16:  "rgba(45,108,255,0.16)",
+  indigoAlpha12:"rgba(79,62,248,0.12)",
+  goldAlpha20:  "rgba(240,180,41,0.20)",
+  emeraldAlpha14:"rgba(16,185,129,0.14)",
+  inkAlpha4:    "rgba(11,18,32,0.04)",
+  footer:       "#0b1220",
+  footerText:   "#a9b4cc",
+  goldInk:      "#8a5a00",
+  emeraldInk:   "#047857",
+  coralInk:     "#b23a17",
+  inkDeep:      "#18234a",
+  phoneEdge:    "#e9eef8",
+} as const;
+
 // ── Gradients ──────────────────────────────────────────────
 export const gradients = {
   brand:     [brand.blue,  brand.indigo] as const,

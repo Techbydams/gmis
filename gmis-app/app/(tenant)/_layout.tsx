@@ -75,7 +75,7 @@ function AuthGate() {
     if (!user || registeredRef.current) return;
     registeredRef.current = true;
     registerForPushNotifications().then((token) => {
-      if (token) console.log("[GMIS] Push token:", token);
+      if (__DEV__ && token) console.log("[GMIS] Push token registered");
       // TODO: Store token in tenant DB (students/lecturers.push_token)
       // when that column is added to the schema.
     });

@@ -22,7 +22,7 @@ import {
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useTenant }       from "@/context/TenantContext";
 import { getTenantClient } from "@/lib/supabase";
-import { isValidEmail, isValidPassword } from "@/lib/helpers";
+import { isValidEmail, isValidPassword, PASSWORD_RULE_MESSAGE } from "@/lib/helpers";
 import {
   Text, Input, Button, Card, Spinner,
 } from "@/components/ui";
@@ -98,7 +98,7 @@ export default function SetupAccount() {
     if (!fullName.trim())                 e.fullName = "Full name is required";
     if (!email.trim() || !isValidEmail(email)) e.email = "Valid email address is required";
     if (!password)                        e.password = "Password is required";
-    else if (!isValidPassword(password))  e.password = "Password must be at least 8 characters";
+    else if (!isValidPassword(password))  e.password = PASSWORD_RULE_MESSAGE;
     if (password !== confirm)             e.confirm  = "Passwords do not match";
     setErrors(e);
     return Object.keys(e).length === 0;
@@ -367,7 +367,7 @@ export default function SetupAccount() {
                   label="Create password *"
                   value={password}
                   onChangeText={setPassword}
-                  placeholder="Min. 8 characters"
+                  placeholder="8+ chars, letters & numbers"
                   secureTextEntry={!showPass}
                   autoComplete="new-password"
                   iconLeft="auth-password"

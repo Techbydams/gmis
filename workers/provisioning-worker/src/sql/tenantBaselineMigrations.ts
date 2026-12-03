@@ -14,6 +14,8 @@
  *        -> `gmis-app/supabase/migrations/phase0/0001_tenant_phase0_security_and_parity.sql`
  *     3. `0003_tenant_phase2_global_academic_structure`
  *        -> `gmis-app/supabase/migrations/phase2/0003_tenant_phase2_global_academic_structure.sql`
+ *     4. `0004_tenant_security_hardening`
+ *        -> `gmis-app/supabase/migrations/security/0004_tenant_security_hardening.sql`
  *
  *   For containerized builds, `npm run build` / Docker COPY mirrors those exact
  *   files under `canonical-sql/` without any hand-maintained SQL duplication.
@@ -25,7 +27,7 @@ import { fileURLToPath } from "node:url";
 import type { ApplicationDetail, TemplateSeedData } from "../types.js";
 import type { MigrationScript, ParameterizedQuery } from "../adapters/postgresRunner.js";
 
-export const TENANT_SCHEMA_VERSION = "0003_tenant_phase2_global_academic_structure";
+export const TENANT_SCHEMA_VERSION = "0004_tenant_security_hardening";
 
 const STAGE_DEFAULT_MAP: Record<string, { label: string; ageTier: "early_childhood" | "child" | "teen" | "adult" }> = {
   nursery: { label: "Nursery / Early Years", ageTier: "early_childhood" },
@@ -133,6 +135,10 @@ export function loadCanonicalTenantMigrations(overrideSupabaseDir?: string): Mig
     "migrations/phase2/0003_tenant_phase2_global_academic_structure.sql",
     overrideSupabaseDir,
   );
+  const securitySqlPath = resolveCanonicalFile(
+    "migrations/security/0004_tenant_security_hardening.sql",
+    overrideSupabaseDir,
+  );
 
   return [
     {
@@ -149,6 +155,11 @@ export function loadCanonicalTenantMigrations(overrideSupabaseDir?: string): Mig
       version: "0003_tenant_phase2_global_academic_structure",
       description: "GMIS Phase 2 global 5-layer academic structure, multi-stage calendars & adaptive i18n/terminology",
       sql: readFileSync(phase2SqlPath, "utf8"),
+    },
+    {
+      version: "0004_tenant_security_hardening",
+      description: "GMIS tenant security hardening: RPC rate limits, active-student writes, RPC-only voting, QR code isolation, storage ownership",
+      sql: readFileSync(securitySqlPath, "utf8"),
     },
   ];
 }

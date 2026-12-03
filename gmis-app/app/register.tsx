@@ -481,7 +481,7 @@ export default function RegisterPage() {
 
     const { data, error } = await supabase.storage
       .from("org-documents")
-      .upload(storagePath, body, { upsert: true, contentType: doc.mimeType || "application/pdf" });
+      .upload(storagePath, body, { upsert: false, contentType: doc.mimeType || "application/pdf" });
     if (error) throw new Error(`Upload failed (${doc.name}): ${error.message}`);
 
     const { data: pub } = supabase.storage.from("org-documents").getPublicUrl(data.path);

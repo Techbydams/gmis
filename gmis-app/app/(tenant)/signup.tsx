@@ -30,6 +30,7 @@ import {
   isValidEmail,
   isValidMatric,
   isValidPassword,
+  PASSWORD_RULE_MESSAGE,
 } from "@/lib/helpers";
 import {
   Text, Input, Button, Card, Spinner, Badge, SelectModal,
@@ -163,7 +164,7 @@ export default function StudentSignup() {
       if (!form.email.trim())             e.email            = "Email is required";
       else if (!isValidEmail(form.email)) e.email            = "Enter a valid email";
       if (!form.password)                 e.password         = "Password is required";
-      else if (!isValidPassword(form.password)) e.password   = "Password must be at least 8 characters";
+      else if (!isValidPassword(form.password)) e.password   = PASSWORD_RULE_MESSAGE;
       if (form.password !== form.confirm_password) e.confirm_password = "Passwords do not match";
     }
     if (s === 2) {

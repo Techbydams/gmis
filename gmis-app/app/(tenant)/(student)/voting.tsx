@@ -325,17 +325,16 @@ export default function Voting() {
     }
     setVoting(electionId);
     try {
-      const { error } = await db.from("election_votes").insert({
-        election_id:  electionId,
-        voter_id:     profile.id,
-        candidate_id: candidateId,
-      } as any);
-      if (error) {
-        // Handle unique constraint (double-vote attempt)
-        const msg = error.code === "23505"
-          ? "You have already voted."
-          : `Vote failed: ${error.message}`;
-        showToast(msg);
+      // Votes go through a SECURITY DEFINER RPC that checks the election window,
+      // ballot membership, departmental eligibility and one-vote-per-student.
+      const { data, error } = await db.rpc("cast_election_vote", {
+        p_election_id:  electionId,
+        p_candidate_id: candidateId,
+      });
+      const res = data as { success?: boolean; error?: string; message?: string } | null;
+      if (error || !res?.success) {
+        showToast(res?.message || "Vote failed. Please try again.");
+        if (res?.error === "already_voted") setMyVotes((p) => ({ ...p, [electionId]: candidateId }));
         return;
       }
       setMyVotes((p) => ({ ...p, [electionId]: candidateId }));

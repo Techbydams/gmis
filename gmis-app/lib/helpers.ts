@@ -18,8 +18,11 @@ export function isValidMatric(value: string): boolean {
   return value.trim().length >= 4;
 }
 
+// 8–72 chars (bcrypt truncates beyond 72 bytes), with at least one letter and one digit.
+export const PASSWORD_RULE_MESSAGE =
+  "Password must be 8–72 characters and include at least one letter and one number";
 export function isValidPassword(value: string): boolean {
-  return value.length >= 8;
+  return value.length >= 8 && value.length <= 72 && /[A-Za-z]/.test(value) && /\d/.test(value);
 }
 
 // ── Tenant slug detection ──────────────────────────────────

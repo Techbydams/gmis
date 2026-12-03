@@ -316,28 +316,24 @@ export default function QRAttendance() {
       // If it looks like a 6-char short code (alphanum, ≤8 chars), look it up
       if (/^[A-Za-z0-9]{4,8}$/.test(trimmed)) {
         if (!db) throw new Error("Not connected to school database.");
-        const upper = trimmed.toUpperCase();
-        // Find an active QR whose ID starts with this prefix (case-insensitive hex)
-        const { data: qrs } = await db
-          .from("qr_codes")
-          .select("id, course_id, class_date, expires_at, is_active")
-          .eq("is_active", true)
-          .order("created_at", { ascending: false })
-          .limit(20);
+        // Students cannot list qr_codes; the RPC resolves a short code only for
+        // registered students on that course (rate limited server-side).
+        const { data: rows, error: codeErr } = await db.rpc("resolve_attendance_code", { p_code: trimmed });
+        const match = (rows as { qr_id: string; course_id: string; class_date: string }[] | null)?.[0];
 
-        const today = new Date().toISOString().split("T")[0];
-        const match = (qrs || []).find((q: any) =>
-          q.id.replace(/-/g, "").slice(0, 6).toUpperCase() === upper &&
-          q.class_date === today
-        );
-
-        if (!match) {
-          setWebResult({ ok: false, msg: "Code not found or expired. Check the code with your lecturer." });
+        if (codeErr || !match) {
+          const limited = codeErr?.message?.startsWith("rate_limited");
+          setWebResult({
+            ok: false,
+            msg: limited
+              ? "Too many attempts. Please wait a few minutes and try again."
+              : "Code not found or expired. Check the code with your lecturer.",
+          });
           setWebLoading(false); return;
         }
         // Build the full payload for handleQRScanned
         payload = JSON.stringify({
-          qr_id:      match.id,
+          qr_id:      match.qr_id,
           course_id:  match.course_id,
           class_date: match.class_date,
         });

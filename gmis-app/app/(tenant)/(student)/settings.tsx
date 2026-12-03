@@ -15,7 +15,7 @@ import { useAuth }   from "@/context/AuthContext";
 import { useTenant } from "@/context/TenantContext";
 import { useTheme }  from "@/context/ThemeContext";
 import { getTenantClient } from "@/lib/supabase";
-import { isValidPassword } from "@/lib/helpers";
+import { isValidPassword, PASSWORD_RULE_MESSAGE } from "@/lib/helpers";
 import { Text, Card, Input, Button, Avatar, Badge, Spinner } from "@/components/ui";
 import { Icon } from "@/components/ui/Icon";
 import { AppShell } from "@/components/layout";
@@ -89,7 +89,7 @@ export default function Settings() {
 
   const changePassword = async () => {
     setPassErr("");
-    if (!isValidPassword(newPass)) { setPassErr("Password must be at least 8 characters"); return; }
+    if (!isValidPassword(newPass)) { setPassErr(PASSWORD_RULE_MESSAGE); return; }
     if (newPass !== confPass) { setPassErr("Passwords do not match"); return; }
     if (!db) return;
     setSaving(true);
@@ -159,7 +159,7 @@ export default function Settings() {
             {tab === "security" && (
               <Card>
                 <Text variant="label" weight="bold" color="primary" style={{ marginBottom: spacing[4] }}>Change password</Text>
-                <Input label="New password" value={newPass} onChangeText={setNewPass} placeholder="Min. 8 characters" secureTextEntry iconLeft="auth-password" />
+                <Input label="New password" value={newPass} onChangeText={setNewPass} placeholder="8+ chars, letters & numbers" secureTextEntry iconLeft="auth-password" />
                 <Input label="Confirm new password" value={confPass} onChangeText={setConfPass} placeholder="Repeat password" secureTextEntry iconLeft="auth-password" error={passErr} />
                 <Button label={saving ? "Updating..." : "Update password"} variant="primary" size="md" full loading={saving} onPress={changePassword} />
               </Card>

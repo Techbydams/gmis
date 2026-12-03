@@ -17,6 +17,15 @@ import type {
   VaultAdapter,
 } from "../types.js";
 
+function escapeHtml(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 export class SupabasePlatformAdapter implements PlatformDataPlane, VaultAdapter {
   private readonly baseUrl: string;
   private readonly serviceKey: string;
@@ -361,10 +370,11 @@ export class ResendEmailAdapter implements EmailSenderAdapter {
       body: JSON.stringify({
         from: this.fromEmail,
         to: [input.toEmail],
-        subject: `Your GMIS Portal is Ready — ${input.institutionName}`,
-        html: `<p>Hello ${input.adminName},</p>
-               <p>Your institutional portal for <strong>${input.institutionName}</strong> is live at <a href="${input.portalUrl}">${input.portalUrl}</a>.</p>
-               <p>Complete your administrator password setup using your single-use link: <a href="${setupUrl}">Set Administrator Password</a></p>`,
+        subject: `Your GMIS Portal is Ready — ${input.institutionName.replace(/[\r\n]+/g, " ")}`,
+        // Applicant-supplied values are escaped before entering the HTML body.
+        html: `<p>Hello ${escapeHtml(input.adminName)},</p>
+               <p>Your institutional portal for <strong>${escapeHtml(input.institutionName)}</strong> is live at <a href="${escapeHtml(input.portalUrl)}">${escapeHtml(input.portalUrl)}</a>.</p>
+               <p>Complete your administrator password setup using your single-use link: <a href="${escapeHtml(setupUrl)}">Set Administrator Password</a></p>`,
       }),
     });
 

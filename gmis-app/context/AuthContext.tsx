@@ -251,20 +251,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   try {
     const normalizedMatric = matric.trim().toUpperCase();
-    console.log(`[GMIS] signInWithMatric: looking up "${normalizedMatric}" in tenant "${slug}"`);
-    
-    // ✅ USE THE RPC FUNCTION INSTEAD (bypasses RLS safely)
+    // SECURITY DEFINER RPC returns only the email for this matric (no raw table access).
+    // Never log the lookup result — it contains student PII.
     const { data: results, error: lookupError } = await client
       .rpc('lookup_student_by_matric', { p_matric: normalizedMatric });
 
-    console.log(`[GMIS] signInWithMatric lookup result:`, { 
-      found: !!results && results.length > 0, 
-      error: lookupError?.message,
-      results 
-    });
+    if (__DEV__ && lookupError) console.warn("[GMIS] signInWithMatric lookup failed:", lookupError.message);
 
     if (lookupError)
-      return { error: "Could not verify matric number. Please try again." };
+      return {
+        error: lookupError.message?.startsWith("rate_limited")
+          ? "Too many sign-in attempts from this network. Please wait a few minutes."
+          : "Could not verify matric number. Please try again.",
+      };
 
     if (!results || results.length === 0 || !results[0]?.email)
       return { error: "Matric number not found. Contact your registrar." };

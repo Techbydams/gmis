@@ -552,12 +552,16 @@ test("AC-1.4 BYO & Secret Isolation: Executes identical schema_migrations on byo
   }
 });
 
-test("Phase 0 & Phase 2 Parity: Worker loads canonical tenant-setup.sql, 0001_tenant_phase0_security_and_parity.sql and 0003_tenant_phase2_global_academic_structure.sql", async () => {
+test("Phase 0, Phase 2 & 0004 Parity: Worker loads canonical tenant-setup.sql, 0001, 0003 and 0004 security hardening", async () => {
   const migrations = loadCanonicalTenantMigrations();
-  assert.equal(migrations.length, 3);
+  assert.equal(migrations.length, 4);
   assert.equal(migrations[0].version, "0000_tenant_canonical_baseline");
   assert.equal(migrations[1].version, "0001_tenant_phase0_security_and_parity");
   assert.equal(migrations[2].version, "0003_tenant_phase2_global_academic_structure");
+  assert.equal(migrations[3].version, "0004_tenant_security_hardening");
+  for (const hardening of ["enforce_rate_limit", "cast_election_vote", "resolve_attendance_code", "is_own_active_student", "can_write_avatar_object"]) {
+    assert.ok(migrations[3].sql.includes(hardening), `0004 must define ${hardening}`);
+  }
 
   const combined = migrations.map((m) => m.sql).join("\n");
   for (const requiredObject of [

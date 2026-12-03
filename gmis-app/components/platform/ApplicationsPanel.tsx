@@ -26,6 +26,20 @@ interface Props {
   onToast: (msg: string, ok?: boolean) => void;
 }
 
+// Registration documents must live in the platform project's org-documents bucket.
+const PLATFORM_STORAGE_HOST = (() => {
+  try { return new URL(process.env.EXPO_PUBLIC_SUPABASE_URL ?? "").host; } catch { return ""; }
+})();
+function isTrustedDocumentUrl(url: string | null | undefined): boolean {
+  if (!url || !PLATFORM_STORAGE_HOST) return false;
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && u.host === PLATFORM_STORAGE_HOST && u.pathname.includes("/org-documents/");
+  } catch {
+    return false;
+  }
+}
+
 const STATUS_BADGE: Record<ApplicationStatus, { label: string; variant: BadgeVariant }> = {
   draft: { label: "Draft", variant: "gray" },
   submitted: { label: "Submitted", variant: "amber" },
@@ -231,7 +245,8 @@ export function ApplicationsPanel({ applications, onRefresh, onToast }: Props) {
                     <TouchableOpacity
                       key={doc.id}
                       onPress={() => {
-                        if (doc.file_url) void Linking.openURL(doc.file_url);
+                        // Applicant-supplied URL: only open https links on our own storage host.
+                        if (isTrustedDocumentUrl(doc.file_url)) void Linking.openURL(doc.file_url as string);
                       }}
                       style={[
                         styles.docLink,

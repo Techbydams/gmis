@@ -20,7 +20,7 @@ import type { AddressInfo } from "node:net";
 import { Client } from "pg";
 import { signWorkerRequest } from "../src/security/hmac.js";
 import { createWorkerHttpHandler } from "../src/server.js";
-import { TENANT_SCHEMA_VERSION } from "../src/sql/tenantBaselineMigrations.js";
+import { TENANT_SCHEMA_VERSION, loadCanonicalTenantMigrations } from "../src/sql/tenantBaselineMigrations.js";
 import type {
   ApplicationDetail,
   ManagedProjectInfo,
@@ -352,8 +352,9 @@ test(
         const migs = await verifier.query("SELECT version FROM public.schema_migrations ORDER BY version");
         assert.deepEqual(
           migs.rows.map((r) => r.version),
-          ["0000_tenant_canonical_baseline", TENANT_SCHEMA_VERSION],
+          loadCanonicalTenantMigrations().map((m) => m.version),
         );
+        assert.equal(migs.rows[migs.rows.length - 1].version, TENANT_SCHEMA_VERSION);
 
         const settings = await verifier.query("SELECT school_name, school_email, current_semester FROM public.org_settings");
         assert.equal(settings.rows[0].school_name, "Horizon Global Combined School");

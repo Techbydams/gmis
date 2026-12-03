@@ -60,6 +60,7 @@ export interface ApplicationDetail {
   name: string;
   proposed_slug: string;
   category_id: string;
+  category_key?: string;
   selected_stages: string[];
   template_id: string | null;
   hosting_mode: HostingMode;
@@ -95,6 +96,18 @@ export interface TemplateSeedData {
   default_timezone: string;
   default_language: string;
   date_format: string;
+  stages_seed?: Array<{
+    key: string;
+    label: string;
+    age_tier?: "early_childhood" | "child" | "teen" | "adult";
+  }>;
+  levels_seed?: string[];
+  divisions_seed?: Array<{
+    level?: string;
+    name: string;
+    code?: string;
+  }>;
+  terminology_seed?: Record<string, string>;
   grading_seed: Array<{
     grade: string;
     min: number;

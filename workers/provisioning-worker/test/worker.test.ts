@@ -552,13 +552,14 @@ test("AC-1.4 BYO & Secret Isolation: Executes identical schema_migrations on byo
   }
 });
 
-test("Phase 0 Parity: Worker loads canonical tenant-setup.sql and 0001_tenant_phase0_security_and_parity.sql", async () => {
+test("Phase 0 & Phase 2 Parity: Worker loads canonical tenant-setup.sql, 0001_tenant_phase0_security_and_parity.sql and 0003_tenant_phase2_global_academic_structure.sql", async () => {
   const migrations = loadCanonicalTenantMigrations();
-  assert.equal(migrations.length, 2);
+  assert.equal(migrations.length, 3);
   assert.equal(migrations[0].version, "0000_tenant_canonical_baseline");
   assert.equal(migrations[1].version, "0001_tenant_phase0_security_and_parity");
+  assert.equal(migrations[2].version, "0003_tenant_phase2_global_academic_structure");
 
-  const combined = `${migrations[0].sql}\n${migrations[1].sql}`;
+  const combined = migrations.map((m) => m.sql).join("\n");
   for (const requiredObject of [
     "payment_gateway_secrets",
     "payment_verification_logs",
@@ -573,8 +574,19 @@ test("Phase 0 Parity: Worker loads canonical tenant-setup.sql and 0001_tenant_ph
     "is_ward_student",
     "lecturer_teaches_student",
     "schema_migrations",
+    "education_stages",
+    "academic_levels",
+    "academic_divisions",
+    "academic_programmes",
+    "programme_curricula",
+    "class_sections",
+    "uq_class_sections_cohort",
+    "student_enrollments",
+    "teaching_allocations",
+    "instantiate_academic_template",
+    "bulk_assign_cohort_units",
   ]) {
-    assert.ok(combined.includes(requiredObject), `Missing canonical Phase 0 object: ${requiredObject}`);
+    assert.ok(combined.includes(requiredObject), `Missing canonical object: ${requiredObject}`);
   }
 });
 

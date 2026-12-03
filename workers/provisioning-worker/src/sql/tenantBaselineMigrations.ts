@@ -6,12 +6,14 @@
  * Canonical Versioned Tenant Migration Loader & Parameterized Seeder.
  *
  * Single Source of Truth Policy:
- *   Newly provisioned institutions execute the EXACT canonical Phase 0
- *   tenant baseline & security scripts maintained in the repository:
+ *   Newly provisioned institutions execute the EXACT canonical Phase 0 & Phase 2
+ *   tenant baseline, security & global academic structure scripts in the repository:
  *     1. `0000_tenant_canonical_baseline`
  *        -> `gmis-app/supabase/tenant-setup.sql`
  *     2. `0001_tenant_phase0_security_and_parity`
  *        -> `gmis-app/supabase/migrations/phase0/0001_tenant_phase0_security_and_parity.sql`
+ *     3. `0003_tenant_phase2_global_academic_structure`
+ *        -> `gmis-app/supabase/migrations/phase2/0003_tenant_phase2_global_academic_structure.sql`
  *
  *   For containerized builds, `npm run build` / Docker COPY mirrors those exact
  *   files under `canonical-sql/` without any hand-maintained SQL duplication.
@@ -23,7 +25,76 @@ import { fileURLToPath } from "node:url";
 import type { ApplicationDetail, TemplateSeedData } from "../types.js";
 import type { MigrationScript, ParameterizedQuery } from "../adapters/postgresRunner.js";
 
-export const TENANT_SCHEMA_VERSION = "0001_tenant_phase0_security_and_parity";
+export const TENANT_SCHEMA_VERSION = "0003_tenant_phase2_global_academic_structure";
+
+const STAGE_DEFAULT_MAP: Record<string, { label: string; ageTier: "early_childhood" | "child" | "teen" | "adult" }> = {
+  nursery: { label: "Nursery / Early Years", ageTier: "early_childhood" },
+  primary: { label: "Primary / Elementary", ageTier: "child" },
+  junior_secondary: { label: "Junior Secondary (JSS)", ageTier: "teen" },
+  senior_secondary: { label: "Senior Secondary (SSS)", ageTier: "teen" },
+  secondary: { label: "Secondary", ageTier: "teen" },
+  maternelle: { label: "Maternelle", ageTier: "early_childhood" },
+  primaire: { label: "Primaire (CI–CM2)", ageTier: "child" },
+  college: { label: "Collège (6e–3e)", ageTier: "teen" },
+  lycee: { label: "Lycée (2nde–Tle)", ageTier: "teen" },
+  eyfs: { label: "Early Years (EYFS)", ageTier: "early_childhood" },
+  sixth_form: { label: "Sixth Form (KS5)", ageTier: "teen" },
+  prek: { label: "Pre-Kindergarten", ageTier: "early_childhood" },
+  elementary: { label: "Elementary (Grades K–5)", ageTier: "child" },
+  middle: { label: "Middle School (Grades 6–8)", ageTier: "teen" },
+  high: { label: "High School (Grades 9–12)", ageTier: "teen" },
+  undergraduate: { label: "Undergraduate", ageTier: "adult" },
+  postgraduate: { label: "Postgraduate", ageTier: "adult" },
+  nd: { label: "National Diploma (ND)", ageTier: "adult" },
+  hnd: { label: "Higher National Diploma (HND)", ageTier: "adult" },
+  nce: { label: "Nigeria Certificate in Education", ageTier: "adult" },
+  vocational: { label: "Vocational & Trade Certification", ageTier: "adult" },
+  professional: { label: "Professional / Executive", ageTier: "adult" },
+  custom: { label: "Custom Educational Stage", ageTier: "adult" },
+};
+
+function inferStageKeyForLevel(
+  levelName: string,
+  stageKeys: string[],
+): string {
+  const lower = levelName.toLowerCase();
+  const findAny = (candidates: string[]) => candidates.find((c) => stageKeys.includes(c));
+
+  if (/^(kg|nursery|creche|playgroup|reception|eyfs|pre-?k|maternelle)/i.test(lower)) {
+    return findAny(["nursery", "eyfs", "prek", "maternelle"]) ?? stageKeys[0];
+  }
+  if (/^(primary|kindergarten|grade [1-5]\b|year [1-6]\b|ci\b|cp\b|ce[12]|cm[12])/i.test(lower)) {
+    return findAny(["primary", "elementary", "primaire"]) ?? stageKeys[0];
+  }
+  if (/^(jss|middle|grade [6-8]\b|year [7-9]\b|6ème|6eme|5ème|5eme|4ème|4eme|3ème|3eme)/i.test(lower)) {
+    return findAny(["junior_secondary", "middle", "secondary", "college"]) ?? stageKeys[0];
+  }
+  if (/^(ss[s ]?[1-3]|grade (9|10|11|12)\b|year (10|11)\b|2nde|1ère|1ere|terminale)/i.test(lower)) {
+    return findAny(["senior_secondary", "high", "secondary", "lycee"]) ?? stageKeys[0];
+  }
+  if (/^year (12|13)\b/i.test(lower)) {
+    return findAny(["sixth_form", "senior_secondary"]) ?? stageKeys[0];
+  }
+  if (/^hnd/i.test(lower)) return findAny(["hnd"]) ?? stageKeys[0];
+  if (/^nd/i.test(lower)) return findAny(["nd"]) ?? stageKeys[0];
+  if (/^(masters|doctorate|pg)/i.test(lower)) return findAny(["postgraduate"]) ?? stageKeys[0];
+  return stageKeys[0];
+}
+
+function inferCategoryKey(app: ApplicationDetail, template: TemplateSeedData | null): string {
+  if (app.category_key && app.category_key.trim()) return app.category_key.trim();
+  const k = template?.key || "";
+  if (k.includes("polytechnic")) return "polytechnic";
+  if (k.includes("coe")) return "college_of_education";
+  if (k.includes("vocational")) return "vocational";
+  if (k.includes("k12") || k.includes("uk-national") || k.includes("us-k12")) {
+    return app.selected_stages.length === 1 ? app.selected_stages[0] : "combined_k12";
+  }
+  if (app.selected_stages.some((s) => ["nursery", "primary", "junior_secondary", "senior_secondary", "primaire", "college", "lycee", "elementary", "middle", "high"].includes(s))) {
+    return app.selected_stages.length === 1 ? app.selected_stages[0] : "combined_k12";
+  }
+  return "university";
+}
 
 function resolveCanonicalFile(relativeFromSupabaseDir: string, overrideDir?: string): string {
   const candidates: string[] = [];
@@ -36,10 +107,8 @@ function resolveCanonicalFile(relativeFromSupabaseDir: string, overrideDir?: str
   }
 
   const here = dirname(fileURLToPath(import.meta.url));
-  // 1. Container-local mirror (`workers/provisioning-worker/canonical-sql/...`)
   candidates.push(resolve(here, "..", "..", "canonical-sql", relativeFromSupabaseDir));
   candidates.push(resolve(here, "..", "..", "..", "canonical-sql", relativeFromSupabaseDir));
-  // 2. Monorepo canonical location (`gmis-app/supabase/...`) from src/sql or dist/src/sql
   candidates.push(resolve(here, "..", "..", "..", "..", "gmis-app", "supabase", relativeFromSupabaseDir));
   candidates.push(resolve(here, "..", "..", "..", "..", "..", "gmis-app", "supabase", relativeFromSupabaseDir));
 
@@ -60,6 +129,10 @@ export function loadCanonicalTenantMigrations(overrideSupabaseDir?: string): Mig
     "migrations/phase0/0001_tenant_phase0_security_and_parity.sql",
     overrideSupabaseDir,
   );
+  const phase2SqlPath = resolveCanonicalFile(
+    "migrations/phase2/0003_tenant_phase2_global_academic_structure.sql",
+    overrideSupabaseDir,
+  );
 
   return [
     {
@@ -72,6 +145,11 @@ export function loadCanonicalTenantMigrations(overrideSupabaseDir?: string): Mig
       description: "GMIS Phase 0 tenant RLS isolation, secret isolation, payment RPCs & schema parity",
       sql: readFileSync(phase0SqlPath, "utf8"),
     },
+    {
+      version: "0003_tenant_phase2_global_academic_structure",
+      description: "GMIS Phase 2 global 5-layer academic structure, multi-stage calendars & adaptive i18n/terminology",
+      sql: readFileSync(phase2SqlPath, "utf8"),
+    },
   ];
 }
 
@@ -82,24 +160,45 @@ export function buildTenantSeedQueries(
   const nowYear = new Date().getUTCFullYear();
   const nextYear = nowYear + 1;
   const sessionName = `${nowYear}/${nextYear}`;
+  const categoryKey = inferCategoryKey(app, template);
+  const terminology = JSON.stringify(template?.terminology_seed ?? {});
+
+  const stagesSeed =
+    template && Array.isArray(template.stages_seed) && template.stages_seed.length > 0
+      ? template.stages_seed
+      : (app.selected_stages?.length ? app.selected_stages : ["undergraduate"]).map((k) => ({
+          key: k,
+          label: STAGE_DEFAULT_MAP[k]?.label ?? k,
+          age_tier: STAGE_DEFAULT_MAP[k]?.ageTier ?? "adult",
+        }));
+
+  // Respect institution's selected stages while keeping template labels/age_tiers
+  const selectedSet = new Set(app.selected_stages?.length ? app.selected_stages : stagesSeed.map((s) => s.key));
+  const activeStages = stagesSeed.filter((s) => selectedSet.has(s.key));
+  const resolvedStages = activeStages.length > 0 ? activeStages : stagesSeed;
+  const stageKeys = resolvedStages.map((s) => s.key);
+
   const periods =
     template && Array.isArray(template.periods_seed) && template.periods_seed.length > 0
       ? template.periods_seed
       : [
-          { name: "First Semester", order: 1 },
-          { name: "Second Semester", order: 2 },
+          { name: "First Semester", type: "semester", order: 1 },
+          { name: "Second Semester", type: "semester", order: 2 },
         ];
   const firstPeriodName = periods[0]?.name || "First Semester";
 
   const queries: ParameterizedQuery[] = [
-    // Ensure org_settings exists and reflects the institution's real onboarding identity
+    // Preserve exact param indices $1..$4 for test compatibility; populate Phase 2 config columns
     {
       text: `
         INSERT INTO public.org_settings (
           school_name, school_address, school_phone, school_email,
-          current_session, current_semester, allow_self_registration, registration_open
+          current_session, current_semester, allow_self_registration, registration_open,
+          institution_category, enabled_stages, country_code, currency_code, currency_minor_units,
+          locale, timezone, default_language, date_format, terminology_overrides
         )
-        SELECT $1, NULLIF($2, ''), NULLIF($3, ''), $4, $5, $6, TRUE, FALSE
+        SELECT $1, NULLIF($2, ''), NULLIF($3, ''), $4, $5, $6, TRUE, FALSE,
+               $7, $8::text[], $9, $10, $11, $12, $13, $14, $15, $16::jsonb
         WHERE NOT EXISTS (SELECT 1 FROM public.org_settings);
       `,
       values: [
@@ -109,19 +208,39 @@ export function buildTenantSeedQueries(
         app.admin_email,
         sessionName,
         firstPeriodName,
+        categoryKey,
+        stageKeys,
+        app.country_code,
+        app.currency_code,
+        app.currency_minor_units,
+        app.locale,
+        app.timezone,
+        app.default_language,
+        app.date_format,
+        terminology,
       ],
     },
     {
       text: `
         UPDATE public.org_settings
         SET
-          school_name      = $1,
-          school_address   = COALESCE(NULLIF($2, ''), school_address),
-          school_phone     = COALESCE(NULLIF($3, ''), school_phone),
-          school_email     = $4,
-          current_session  = $5,
-          current_semester = $6,
-          updated_at       = NOW();
+          school_name           = $1,
+          school_address        = COALESCE(NULLIF($2, ''), school_address),
+          school_phone          = COALESCE(NULLIF($3, ''), school_phone),
+          school_email          = $4,
+          current_session       = $5,
+          current_semester      = $6,
+          institution_category  = $7,
+          enabled_stages        = $8::text[],
+          country_code          = $9,
+          currency_code         = $10,
+          currency_minor_units  = $11,
+          locale                = $12,
+          timezone              = $13,
+          default_language      = $14,
+          date_format           = $15,
+          terminology_overrides = COALESCE(terminology_overrides, '{}'::jsonb) || $16::jsonb,
+          updated_at            = NOW();
       `,
       values: [
         app.name,
@@ -130,44 +249,120 @@ export function buildTenantSeedQueries(
         app.admin_email,
         sessionName,
         firstPeriodName,
+        categoryKey,
+        stageKeys,
+        app.country_code,
+        app.currency_code,
+        app.currency_minor_units,
+        app.locale,
+        app.timezone,
+        app.default_language,
+        app.date_format,
+        terminology,
       ],
     },
-    // Set active session cleanly alongside any canonical baseline session
     {
       text: `UPDATE public.academic_sessions SET is_current = FALSE WHERE start_year <> $1;`,
       values: [nowYear],
     },
     {
       text: `
-        INSERT INTO public.academic_sessions (name, start_year, end_year, is_current)
-        VALUES ($1, $2, $3, TRUE)
+        INSERT INTO public.academic_sessions (name, start_year, end_year, cycle_type, is_current)
+        VALUES ($1, $2, $3, 'academic_year', TRUE)
         ON CONFLICT (start_year, end_year) DO UPDATE SET name = EXCLUDED.name, is_current = TRUE;
       `,
       values: [sessionName, nowYear, nextYear],
     },
   ];
 
-  for (let i = 0; i < periods.length; i++) {
-    const pName = periods[i]?.name?.trim();
-    if (!pName) continue;
+  // Seed Layer 2a: Education Stages
+  for (let i = 0; i < resolvedStages.length; i++) {
+    const st = resolvedStages[i];
+    const meta = STAGE_DEFAULT_MAP[st.key];
     queries.push({
       text: `
-        INSERT INTO public.semesters (session_id, name, is_current, is_open)
-        SELECT id, $1, $2, FALSE FROM public.academic_sessions WHERE start_year = $3 LIMIT 1
-        ON CONFLICT (session_id, name) DO UPDATE SET is_current = EXCLUDED.is_current;
+        INSERT INTO public.education_stages (stage_key, name, age_tier, sort_order, is_active)
+        VALUES ($1, $2, $3, $4, TRUE)
+        ON CONFLICT (stage_key) DO UPDATE SET
+          name       = EXCLUDED.name,
+          age_tier   = EXCLUDED.age_tier,
+          sort_order = EXCLUDED.sort_order,
+          is_active  = TRUE;
       `,
-      values: [pName, i === 0, nowYear],
+      values: [
+        st.key,
+        st.label || meta?.label || st.key,
+        st.age_tier || meta?.ageTier || "adult",
+        i + 1,
+      ],
     });
   }
 
-  // Seed initial grading system from selected template (safely clamped within 0..5)
+  // Seed Layer 2b: Academic Levels
+  const levelsSeed = template?.levels_seed ?? [];
+  for (let i = 0; i < levelsSeed.length; i++) {
+    const rawName = String(levelsSeed[i] ?? "").trim();
+    if (!rawName) continue;
+    const targetStageKey = inferStageKeyForLevel(rawName, stageKeys);
+    const code = rawName.replace(/\s+/g, " ").slice(0, 32);
+    queries.push({
+      text: `
+        INSERT INTO public.academic_levels (stage_id, level_code, name, sequence_order, is_active)
+        SELECT s.id, $2, $3, $4, TRUE
+        FROM public.education_stages s
+        WHERE s.stage_key = $1
+        ON CONFLICT (stage_id, level_code) DO UPDATE SET
+          name           = EXCLUDED.name,
+          sequence_order = EXCLUDED.sequence_order,
+          is_active      = TRUE;
+      `,
+      values: [targetStageKey, code, rawName, i + 1],
+    });
+  }
+
+  // Seed Layer 3: Academic Divisions
+  const divisionsSeed = template?.divisions_seed ?? [];
+  for (let i = 0; i < divisionsSeed.length; i++) {
+    const div = divisionsSeed[i];
+    const name = div?.name?.trim();
+    if (!name) continue;
+    queries.push({
+      text: `
+        INSERT INTO public.academic_divisions (division_type, code, name, sort_order, is_active)
+        VALUES ($1, NULLIF($2, ''), $3, $4, TRUE)
+        ON CONFLICT DO NOTHING;
+      `,
+      values: [div.level?.trim() || "section", div.code?.trim() || "", name, i + 1],
+    });
+  }
+
+  // Seed Periods (Semesters / Terms / Trimesters) using scoped uniqueness
+  for (let i = 0; i < periods.length; i++) {
+    const pName = periods[i]?.name?.trim();
+    if (!pName) continue;
+    const pType = periods[i]?.type?.trim() || "term";
+    const pOrder = periods[i]?.order ?? i + 1;
+    queries.push({
+      text: `
+        INSERT INTO public.semesters (session_id, name, period_type, sequence_order, is_current, is_open, is_published)
+        SELECT id, $1, $2, $3, $4, FALSE, TRUE
+        FROM public.academic_sessions
+        WHERE start_year = $5
+        LIMIT 1
+        ON CONFLICT DO NOTHING;
+      `,
+      values: [pName, pType, pOrder, i === 0, nowYear],
+    });
+  }
+
+  // Seed Grading System from template (supports 0..100 scales)
   const gradingRows =
     template && Array.isArray(template.grading_seed) && template.grading_seed.length > 0
       ? template.grading_seed
       : [];
 
   for (const band of gradingRows) {
-    const clampedGp = Math.max(0, Math.min(5, Number(band.gp ?? 0)));
+    const clampedGp = Math.max(0, Math.min(100, Number(band.gp ?? 0)));
     queries.push({
       text: `
         INSERT INTO public.grading_system (grade, min_score, max_score, grade_point, remark)

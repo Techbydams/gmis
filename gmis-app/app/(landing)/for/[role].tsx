@@ -7,7 +7,6 @@
    GMIS · A product of DAMS Technologies · gmis.app
    · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
-import Head from "expo-router/head";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { marketing as m } from "@/theme/tokens";
 import { A, Arrow, CTA, Head as SectionHead, Ico, PageHero, toneColor } from "@/components/marketing/Site";
@@ -27,10 +26,10 @@ export default function RolePage() {
 
   return (
     <>
-      <Head>
+      <>
         <title>{`GMIS for ${r.name}`}</title>
         <meta name="description" content={r.intro} />
-      </Head>
+      </>
       <PageHero crumbs={[{ href: `/for/${r.slug}`, label: `For ${r.name}` }]} eyebrow={`For ${r.name}`} title={r.headline} lead={r.intro} />
 
       <section className="gm-section tight" style={{ paddingTop: 0, overflow: "hidden" }}>

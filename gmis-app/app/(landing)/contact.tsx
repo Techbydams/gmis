@@ -10,7 +10,6 @@
    · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
 import { useState } from "react";
-import Head from "expo-router/head";
 import { Icon } from "@/components/ui/Icon";
 import { marketing as m } from "@/theme/tokens";
 import { A, Arrow, Checks, Ico, PageHero } from "@/components/marketing/Site";
@@ -31,10 +30,10 @@ export default function Contact() {
 
   return (
     <>
-      <Head>
+      <>
         <title>Contact & book a demo — GMIS</title>
         <meta name="description" content="Book a GMIS walkthrough for your institution, or reach the team by email or WhatsApp." />
-      </Head>
+      </>
       <PageHero eyebrow="Contact" title="Let's look at GMIS for your institution."
         lead="Book a walkthrough and we'll show you GMIS set up for your type of institution, answer your questions, and plan your onboarding and data migration." />
 

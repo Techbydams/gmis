@@ -7,7 +7,6 @@
    GMIS · A product of DAMS Technologies · gmis.app
    · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
-import Head from "expo-router/head";
 import { marketing as m } from "@/theme/tokens";
 import { CTA, Faq, Head as SectionHead, Ico, PageHero } from "@/components/marketing/Site";
 import { FAQ_GENERAL, FAQ_PRICING, GUIDES } from "@/components/marketing/content";
@@ -24,10 +23,10 @@ const GLOSSARY: [string, string][] = [
 export default function Resources() {
   return (
     <>
-      <Head>
+      <>
         <title>Resources — GMIS guides and FAQ</title>
         <meta name="description" content="Step-by-step GMIS guides for onboarding, CSV imports, releasing results and connecting payments, plus FAQs and a glossary." />
-      </Head>
+      </>
       <PageHero eyebrow="Resources" title="Guides to get the most from GMIS."
         lead="Practical, step-by-step guides for administrators, plus answers to the questions institutions ask most." />
 

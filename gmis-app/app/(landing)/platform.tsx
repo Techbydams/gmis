@@ -7,7 +7,6 @@
    GMIS · A product of DAMS Technologies · gmis.app
    · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
-import Head from "expo-router/head";
 import { Icon } from "@/components/ui/Icon";
 import { marketing as m } from "@/theme/tokens";
 import { A, Arrow, CTA, Checks, Head as SectionHead, Ico, PageHero } from "@/components/marketing/Site";
@@ -24,10 +23,10 @@ const LAYERS = [
 export default function PlatformPage() {
   return (
     <>
-      <Head>
+      <>
         <title>The GMIS platform — how it works</title>
         <meta name="description" content="How GMIS works: one platform, an isolated environment per institution, configurable academic structures and four role-based portals across web, Android and iOS." />
-      </Head>
+      </>
       <PageHero eyebrow="Platform" title="How GMIS works, end to end."
         lead="GMIS is a multi-institution platform. Every institution gets its own isolated environment and portal, configured to its structure, with separate experiences for each role. Here is the whole system, layer by layer." />
 

@@ -11,7 +11,6 @@
    · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
 import { useMemo, useState } from "react";
-import Head from "expo-router/head";
 import { Icon } from "@/components/ui/Icon";
 import { marketing as m } from "@/theme/tokens";
 import { A, Arrow, CTA, Checks, Eyebrow, Faq, Head as SectionHead, PageHero } from "@/components/marketing/Site";
@@ -63,10 +62,10 @@ export default function Pricing() {
 
   return (
     <>
-      <Head>
+      <>
         <title>Pricing — GMIS</title>
         <meta name="description" content="Simple GMIS plans priced by institution size, billed monthly, quarterly, every six months or yearly. GMIS takes no cut of student fees." />
-      </Head>
+      </>
       <PageHero eyebrow="Pricing" title="Simple plans, priced by the size of your institution."
         lead="Choose a plan for your student and staff numbers. Pay monthly, or save with longer billing. Student fee payments go straight to your institution, and GMIS never takes a cut.">
         <div style={{ marginTop: 32 }} data-reveal>

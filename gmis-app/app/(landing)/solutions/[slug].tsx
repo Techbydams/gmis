@@ -7,7 +7,6 @@
    GMIS · A product of DAMS Technologies · gmis.app
    · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
-import Head from "expo-router/head";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { Icon } from "@/components/ui/Icon";
 import { marketing as m } from "@/theme/tokens";
@@ -28,10 +27,10 @@ export default function SolutionDetail() {
 
   return (
     <>
-      <Head>
+      <>
         <title>{`GMIS for ${sol.name}`}</title>
         <meta name="description" content={sol.intro} />
-      </Head>
+      </>
       <PageHero crumbs={[{ href: "/solutions", label: "Solutions" }, { href: `/solutions/${sol.slug}`, label: sol.name }]}
         eyebrow={`For ${sol.name}`} title={sol.headline} lead={sol.intro}>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 32 }} data-reveal>

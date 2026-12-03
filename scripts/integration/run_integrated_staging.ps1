@@ -124,6 +124,13 @@ Invoke-Sql 'gmis_tenant_stage' "$p3/tests/verify_0007_grading_engine.sql" '0007 
 Invoke-Sql 'gmis_tenant_stage' "$p3/rollback/0007_tenant_grading_engine_rollback.sql" '0007 rollback'
 Invoke-Sql 'gmis_tenant_stage' "$p3/0007_tenant_grading_engine.sql" '0007 reapply'
 
+Write-Host '=== 8d. 0008 REPORT CARDS & PROGRESSION (TENANT) ==='
+Invoke-Sql 'gmis_tenant_stage' "$p3/0008_tenant_report_cards_progression.sql" '0008 report cards & progression'
+Invoke-Sql 'gmis_tenant_stage' "$p3/0008_tenant_report_cards_progression.sql" '0008 idempotency'
+Invoke-Sql 'gmis_tenant_stage' "$p3/tests/verify_0008_report_cards_progression.sql" '0008 verification (AC-3.3/3.4)'
+Invoke-Sql 'gmis_tenant_stage' "$p3/rollback/0008_tenant_report_cards_progression_rollback.sql" '0008 rollback'
+Invoke-Sql 'gmis_tenant_stage' "$p3/0008_tenant_report_cards_progression.sql" '0008 reapply'
+
 Write-Host '=== 9. 0005 PLATFORM SECURITY HARDENING ==='
 Invoke-Sql 'gmis_platform_stage' "$sec/0005_platform_security_hardening.sql" '0005 platform hardening'
 Invoke-Sql 'gmis_platform_stage' "$sec/0005_platform_security_hardening.sql" '0005 platform hardening idempotency'

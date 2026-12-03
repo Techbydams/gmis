@@ -27,7 +27,7 @@ import { fileURLToPath } from "node:url";
 import type { ApplicationDetail, TemplateSeedData } from "../types.js";
 import type { MigrationScript, ParameterizedQuery } from "../adapters/postgresRunner.js";
 
-export const TENANT_SCHEMA_VERSION = "0007_tenant_grading_engine";
+export const TENANT_SCHEMA_VERSION = "0008_tenant_report_cards_progression";
 
 const STAGE_DEFAULT_MAP: Record<string, { label: string; ageTier: "early_childhood" | "child" | "teen" | "adult" }> = {
   nursery: { label: "Nursery / Early Years", ageTier: "early_childhood" },
@@ -143,6 +143,8 @@ export const TENANT_MIGRATION_FILES: ReadonlyArray<{ version: string; path: stri
     description: "GMIS Phase 2 completion: caller helpers, progression links, assign_student_enrollment" },
   { version: "0007_tenant_grading_engine", path: "migrations/phase3/0007_tenant_grading_engine.sql",
     description: "GMIS Phase 3a grading engine: scales, bands, distinctions, blueprints, scores, server-side rollup" },
+  { version: "0008_tenant_report_cards_progression", path: "migrations/phase3/0008_tenant_report_cards_progression.sql",
+    description: "GMIS Phase 3b report cards (snapshot, comments, opt-in ranks) and rule-based progression with audit log" },
 ];
 
 export function loadCanonicalTenantMigrations(overrideSupabaseDir?: string): MigrationScript[] {

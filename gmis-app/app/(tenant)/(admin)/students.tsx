@@ -179,6 +179,10 @@ export default function AdminStudents() {
   const [search,      setSearch]      = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [levelFilter, setLevelFilter] = useState<string>("all");
+  // Phase 2 schools: filter by real levels/classes and show the student's class.
+  const phase2 = Boolean(tenant?.config);
+  const [structLevels, setStructLevels] = useState<{ id: string; name: string }[]>([]);
+  const [sectionNames, setSectionNames] = useState<Record<string, string>>({});
   const [loading,     setLoading]     = useState(true);
   const [refreshing,  setRefreshing]  = useState(false);
   const [addSheet,    setAddSheet]    = useState(false);
@@ -195,9 +199,21 @@ export default function AdminStudents() {
     if (!isRefresh) setLoading(true);
     try {
       const [studentsRes, deptsRes] = await Promise.allSettled([
-        db.from("students").select("id, first_name, last_name, matric_number, email, level, status, gpa, department_id, profile_picture_url").order("first_name"),
+        db.from("students").select(phase2
+          ? "id, first_name, last_name, matric_number, admission_number, email, level, level_id, class_section_id, status, gpa, department_id, profile_picture_url"
+          : "id, first_name, last_name, matric_number, email, level, status, gpa, department_id, profile_picture_url").order("first_name"),
         db.from("departments").select("id, name").order("name"),
       ]);
+      if (phase2) {
+        const [lv, cs] = await Promise.all([
+          db.from("academic_levels").select("id, name, sequence_order").eq("is_active", true).order("sequence_order"),
+          db.from("class_sections").select("id, name"),
+        ]);
+        setStructLevels((lv.data ?? []) as { id: string; name: string }[]);
+        const m: Record<string, string> = {};
+        for (const r of (cs.data ?? []) as { id: string; name: string }[]) m[r.id] = r.name;
+        setSectionNames(m);
+      }
 
       if (deptsRes.status === "fulfilled") setDepts((deptsRes.value.data || []) as any[]);
 
@@ -211,7 +227,7 @@ export default function AdminStudents() {
         })));
       }
     } finally { setLoading(false); setRefreshing(false); }
-  }, [db]);
+  }, [db, phase2]);
 
   const handleAddStudent = async (data: any) => {
     if (!db) throw new Error("No DB");
@@ -227,7 +243,10 @@ export default function AdminStudents() {
       if (!`${s.first_name} ${s.last_name} ${s.matric_number} ${s.email}`.toLowerCase().includes(q)) return false;
     }
     if (statusFilter !== "all" && s.status !== statusFilter) return false;
-    if (levelFilter !== "all" && s.level !== levelFilter) return false;
+    if (levelFilter !== "all") {
+      const sid = (s as any).level_id as string | undefined;
+      if (structLevels.length > 0 ? sid !== levelFilter : s.level !== levelFilter) return false;
+    }
     return true;
   });
 
@@ -238,6 +257,9 @@ export default function AdminStudents() {
     { key: "pending", label: "Pending" }, { key: "suspended", label: "Suspended" },
   ];
   const LEVEL_FILTERS = ["all", "100", "200", "300", "400", "500", "600"];
+  const levelChips: { key: string; label: string }[] = structLevels.length > 0
+    ? [{ key: "all", label: "All" }, ...structLevels.map((l) => ({ key: l.id, label: l.name }))]
+    : LEVEL_FILTERS.map((l) => ({ key: l, label: l === "all" ? "All Levels" : `${l}L` }));
 
   return (
     <AppShell role="admin" user={adminUser} schoolName={tenant?.name || ""} pageTitle="Students"
@@ -287,10 +309,10 @@ export default function AdminStudents() {
             </TouchableOpacity>
           ))}
           <View style={[styles.divider, { backgroundColor: colors.border.DEFAULT }]} />
-          {LEVEL_FILTERS.map((l) => (
-            <TouchableOpacity key={l} onPress={() => setLevelFilter(l)} activeOpacity={0.75}
-              style={[styles.filterChip, { backgroundColor: levelFilter === l ? brand.indigo : colors.bg.hover, borderColor: levelFilter === l ? brand.indigo : colors.border.DEFAULT }]}>
-              <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: levelFilter === l ? "#fff" : colors.text.secondary }}>{l === "all" ? "All Levels" : `${l}L`}</Text>
+          {levelChips.map((l) => (
+            <TouchableOpacity key={l.key} onPress={() => setLevelFilter(l.key)} activeOpacity={0.75}
+              style={[styles.filterChip, { backgroundColor: levelFilter === l.key ? brand.indigo : colors.bg.hover, borderColor: levelFilter === l.key ? brand.indigo : colors.border.DEFAULT }]}>
+              <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: levelFilter === l.key ? "#fff" : colors.text.secondary }}>{l.label}</Text>
             </TouchableOpacity>
           ))}
         </ScrollView>
@@ -328,7 +350,9 @@ export default function AdminStudents() {
                   )}
                   <View style={layout.fill}>
                     <Text variant="label" weight="semibold" color="primary">{s.first_name} {s.last_name}</Text>
-                    <Text variant="micro" color="muted">{s.matric_number} Â· {s.dept_name || "No dept"} Â· {s.level}L</Text>
+                    <Text variant="micro" color="muted">{(s as any).class_section_id && sectionNames[(s as any).class_section_id]
+                      ? `${s.matric_number || (s as any).admission_number || ""}Â· ${sectionNames[(s as any).class_section_id]}`
+                      : <>{s.matric_number} Â· {s.dept_name || "No dept"} Â· {s.level}L</>}</Text>
                   </View>
                   <View style={[layout.row, { gap: spacing[2] }]}>
                     <Badge

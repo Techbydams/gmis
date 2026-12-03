@@ -282,6 +282,7 @@ export function sectorFor(categoryOrStage: string | null | undefined): Sector {
 }
 
 const TERM_KEYS = new Set<string>(Object.keys(EN.university));
+const TERM_ALIASES: Record<string, TermKey> = { subdivision: "section", subject: "unit", course: "unit" };
 
 /**
  * Resolve the full terminology for an institution.
@@ -303,7 +304,8 @@ export function resolveTerms(
   if (overrides && typeof overrides === "object") {
     const scoped = (overrides as Record<string, unknown>)[language];
     const source = scoped && typeof scoped === "object" ? (scoped as Record<string, unknown>) : overrides;
-    for (const [k, v] of Object.entries(source)) {
+    for (const [rawKey, v] of Object.entries(source)) {
+      const k = TERM_ALIASES[rawKey] ?? rawKey; // template seeds use "subdivision" for arms
       if (TERM_KEYS.has(k) && typeof v === "string" && v.trim()) {
         (base as Record<string, string>)[k] = v.trim();
       }

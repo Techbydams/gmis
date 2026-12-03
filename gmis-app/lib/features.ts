@@ -65,6 +65,7 @@ export const ROUTE_FEATURE_MAP: Record<string, string> = {
   "/(tenant)/(admin)/students":      FEATURE_KEYS.STUDENT_PROFILES,
   "/(tenant)/(admin)/bulk-import":   FEATURE_KEYS.BULK_UPLOAD,
   "/(tenant)/(admin)/academic":      FEATURE_KEYS.COURSE_MANAGEMENT,
+  "/(tenant)/(admin)/structure":     FEATURE_KEYS.COURSE_MANAGEMENT,
   "/(tenant)/(admin)/results":       FEATURE_KEYS.RESULT_RELEASE,
   "/(tenant)/(admin)/grading":       FEATURE_KEYS.RESULT_RELEASE,
   "/(tenant)/(admin)/timetable":     FEATURE_KEYS.TIMETABLE,

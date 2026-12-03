@@ -31,6 +31,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter }  from "expo-router";
 import { useAuth }    from "@/context/AuthContext";
 import { useTenant }  from "@/context/TenantContext";
+import { useTerminology } from "@/hooks/useTerminology";
 import { isValidEmail } from "@/lib/helpers";
 import { Text, Input, Button, Card, useToast } from "@/components/ui";
 import { Icon } from "@/components/ui/Icon";
@@ -50,6 +51,7 @@ const ROLES: { id: LoginRole; label: string }[] = [
 export default function SchoolLogin() {
   const router                       = useRouter();
   const { signIn, signInWithMatric } = useAuth();
+  const { terms } = useTerminology();
   const { tenant, slug }             = useTenant();
   const { colors, isDark }           = useTheme();
   const GMIS_LOGO                    = isDark ? GMIS_LOGO_DARK : GMIS_LOGO_LIGHT;
@@ -103,7 +105,7 @@ export default function SchoolLogin() {
 
   const validate = (): boolean => {
     let ok = true;
-    if (!id_.trim()) { setErrId(role === "student" ? "Enter matric number or email" : "Enter email"); ok = false; }
+    if (!id_.trim()) { setErrId(role === "student" ? `Enter ${terms.identifier.toLowerCase()} or email` : "Enter email"); ok = false; }
     if (!password)   { setErrPass("Password is required"); ok = false; }
     else if (password.length < 6) { setErrPass("Password too short"); ok = false; }
     return ok;
@@ -262,7 +264,7 @@ export default function SchoolLogin() {
 
               {/* Identifier */}
               <Input
-                label={role === "student" ? "Matric number or email" : "Email address"}
+                label={role === "student" ? `${terms.identifier} or email` : "Email address"}
                 value={id_}
                 onChangeText={(v) => { setId(v); setErrId(""); }}
                 onSubmitEditing={handleLogin}

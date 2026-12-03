@@ -46,6 +46,10 @@ import { formatDate }      from "@/lib/helpers";
 import { useAutoLoad }     from "@/lib/useAutoLoad";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
 import { layout }          from "@/styles/shared";
+import { Input }           from "@/components/ui/Input";
+import { SelectModal }     from "@/components/ui/SelectModal";
+import { useTerminology }  from "@/hooks/useTerminology";
+import { useT }            from "@/lib/i18n";
 
 // â”€â”€ Types â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 interface AcademicSession {
@@ -67,9 +71,39 @@ interface Semester {
   is_open: boolean;
   is_current: boolean;
   created_at: string;
+  period_type?: string | null;
+  sequence_order?: number | null;
+  stage_id?: string | null;
+  is_published?: boolean | null;
 }
 
 const SEMESTER_NAMES = ["First Semester", "Second Semester", "Third Semester"];
+
+/** Suggested period names in the institution's vocabulary ("First Term", "1er Trimestre"…). */
+function periodNameSuggestions(periodWord: string, language: string): string[] {
+  if (language === "fr") {
+    return ["1er", "2ème", "3ème"].map((o) => `${o} ${periodWord}`);
+  }
+  if (periodWord.toLowerCase() === "semester") return SEMESTER_NAMES;
+  return ["First", "Second", "Third"].map((o) => `${o} ${periodWord}`);
+}
+
+const PERIOD_TYPES = [
+  { value: "term",          label: "Term" },
+  { value: "semester",      label: "Semester" },
+  { value: "trimester",     label: "Trimester" },
+  { value: "quarter",       label: "Quarter" },
+  { value: "module_cycle",  label: "Module cycle" },
+  { value: "session_block", label: "Session block" },
+  { value: "custom",        label: "Custom" },
+];
+
+interface PeriodExtras {
+  period_type?: string;
+  sequence_order?: number;
+  stage_id?: string | null;
+  is_published?: boolean;
+}
 
 const LEVEL_MAP: Record<string, string> = {
   "100": "200", "200": "300", "300": "400",
@@ -78,6 +112,7 @@ const LEVEL_MAP: Record<string, string> = {
 
 // â”€â”€ Add/Edit Session Sheet â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 interface SessionSheetProps {
+  allowSingleYear?: boolean;
   visible:    boolean;
   onClose:    () => void;
   onSave:     (d: { name: string; start_year: number; end_year: number; is_current: boolean }) => Promise<void>;
@@ -85,7 +120,7 @@ interface SessionSheetProps {
   colors:     any;
 }
 
-function SessionSheet({ visible, onClose, onSave, editing, colors }: SessionSheetProps) {
+function SessionSheet({ visible, onClose, onSave, editing, colors, allowSingleYear }: SessionSheetProps) {
   const [startYear,  setStartYear]  = useState(editing?.start_year?.toString() || new Date().getFullYear().toString());
   const [endYear,    setEndYear]    = useState(editing?.end_year?.toString()   || (new Date().getFullYear() + 1).toString());
   const [isCurrent,  setIsCurrent]  = useState(editing?.is_current ?? true);
@@ -99,13 +134,13 @@ function SessionSheet({ visible, onClose, onSave, editing, colors }: SessionShee
     }
   }, [visible, editing]);
 
-  const derivedName = `${startYear}/${endYear}`;
+  const derivedName = startYear === endYear ? startYear : `${startYear}/${endYear}`;
 
   const handleSave = async () => {
     const sy = parseInt(startYear, 10);
     const ey = parseInt(endYear, 10);
-    if (isNaN(sy) || isNaN(ey) || ey <= sy) {
-      Alert.alert("Invalid years", "End year must be greater than start year.");
+    if (isNaN(sy) || isNaN(ey) || ey < sy || (!allowSingleYear && ey === sy)) {
+      Alert.alert("Invalid years", allowSingleYear ? "End year can't be before the start year." : "End year must be greater than start year.");
       return;
     }
     setSaving(true);
@@ -184,13 +219,23 @@ interface SemesterSheetProps {
   visible:    boolean;
   onClose:    () => void;
   sessionId:  string;
-  onSave:     (d: { session_id: string; name: string; start_date: string; end_date: string; is_open: boolean; is_current: boolean }) => Promise<void>;
+  onSave:     (d: { session_id: string; name: string; start_date: string; end_date: string; is_open: boolean; is_current: boolean } & PeriodExtras) => Promise<void>;
   editing?:   Semester | null;
   colors:     any;
+  periodWord: string;
+  language:   string;
+  phase2:     boolean;
+  stages:     { id: string; name: string }[];
+  nextOrder:  number;
 }
 
-function SemesterSheet({ visible, onClose, sessionId, onSave, editing, colors }: SemesterSheetProps) {
-  const [name,      setName]      = useState(editing?.name || SEMESTER_NAMES[0]);
+function SemesterSheet({ visible, onClose, sessionId, onSave, editing, colors, periodWord, language, phase2, stages, nextOrder }: SemesterSheetProps) {
+  const suggestions = periodNameSuggestions(periodWord, language);
+  const [name,      setName]      = useState(editing?.name || suggestions[0]);
+  const [periodType, setPeriodType] = useState(editing?.period_type || (periodWord.toLowerCase().includes("trim") ? "trimester" : periodWord.toLowerCase() === "semester" || periodWord.toLowerCase() === "semestre" ? "semester" : "term"));
+  const [order,     setOrder]     = useState(String(editing?.sequence_order ?? nextOrder));
+  const [stageId,   setStageId]   = useState(editing?.stage_id ?? "");
+  const [published, setPublished] = useState(editing?.is_published ?? true);
   const [startDate, setStartDate] = useState(editing?.start_date?.substring(0, 10) || "");
   const [endDate,   setEndDate]   = useState(editing?.end_date?.substring(0, 10)   || "");
   const [isOpen,    setIsOpen]    = useState(editing?.is_open ?? false);
@@ -199,7 +244,11 @@ function SemesterSheet({ visible, onClose, sessionId, onSave, editing, colors }:
 
   useEffect(() => {
     if (visible) {
-      setName(editing?.name || SEMESTER_NAMES[0]);
+      setName(editing?.name || suggestions[0]);
+      setOrder(String(editing?.sequence_order ?? nextOrder));
+      setStageId(editing?.stage_id ?? "");
+      setPublished(editing?.is_published ?? true);
+      if (editing?.period_type) setPeriodType(editing.period_type);
       setStartDate(editing?.start_date?.substring(0, 10) || "");
       setEndDate(editing?.end_date?.substring(0, 10) || "");
       setIsOpen(editing?.is_open ?? false);
@@ -208,31 +257,42 @@ function SemesterSheet({ visible, onClose, sessionId, onSave, editing, colors }:
   }, [visible, editing]);
 
   const handleSave = async () => {
+    if (!name.trim()) {
+      Alert.alert("Name required", `Give the ${periodWord.toLowerCase()} a name.`);
+      return;
+    }
     if (!startDate || !endDate) {
       Alert.alert("Dates required", "Please set both start and end dates.");
       return;
     }
+    if (endDate < startDate) {
+      Alert.alert("Invalid dates", "The end date can't be before the start date.");
+      return;
+    }
     setSaving(true);
     try {
-      await onSave({ session_id: sessionId, name, start_date: startDate, end_date: endDate, is_open: isOpen, is_current: isCurrent });
+      const extras: PeriodExtras = phase2
+        ? { period_type: periodType, sequence_order: Number(order) || nextOrder, stage_id: stageId || null, is_published: published }
+        : {};
+      await onSave({ session_id: sessionId, name: name.trim(), start_date: startDate, end_date: endDate, is_open: isOpen, is_current: isCurrent, ...extras });
       onClose();
-    } catch { Alert.alert("Error", "Could not save semester. Please try again."); }
+    } catch (e) { Alert.alert("Error", (e as Error)?.message || `Could not save the ${periodWord.toLowerCase()}. Please try again.`); }
     finally { setSaving(false); }
   };
 
   return (
     <BottomSheet visible={visible} onClose={onClose} snapHeight={560}>
       <View style={[layout.rowBetween, { marginBottom: spacing[5] }]}>
-        <Text variant="subtitle" weight="bold" color="primary">{editing ? "Edit Semester" : "Add Semester"}</Text>
+        <Text variant="subtitle" weight="bold" color="primary">{editing ? `Edit ${periodWord}` : `Add ${periodWord}`}</Text>
         <TouchableOpacity onPress={onClose} activeOpacity={0.7} style={{ padding: spacing[2] }}>
           <Icon name="ui-close" size="md" color={colors.text.muted} />
         </TouchableOpacity>
       </View>
 
-      <Text variant="caption" weight="semibold" color="muted" style={{ marginBottom: spacing[2] }}>SEMESTER</Text>
+      <Text variant="caption" weight="semibold" color="muted" style={{ marginBottom: spacing[2] }}>{periodWord.toUpperCase()}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: spacing[4] }}>
         <View style={[layout.row, { gap: spacing[2] }]}>
-          {SEMESTER_NAMES.map((n) => (
+          {suggestions.map((n) => (
             <TouchableOpacity
               key={n}
               onPress={() => setName(n)}
@@ -244,6 +304,28 @@ function SemesterSheet({ visible, onClose, sessionId, onSave, editing, colors }:
           ))}
         </View>
       </ScrollView>
+
+      <Input label="Name" value={name} onChangeText={setName} placeholder={suggestions[0]} />
+      {phase2 && (
+        <View style={{ gap: spacing[3], marginBottom: spacing[3] }}>
+          <View style={[layout.row, { gap: spacing[3] }]}>
+            <View style={layout.fill}>
+              <SelectModal label="Type" value={periodType} options={PERIOD_TYPES} onChange={setPeriodType} />
+            </View>
+            <View style={layout.fill}>
+              <Input label="Order" value={order} onChangeText={setOrder} keyboardType="number-pad" />
+            </View>
+          </View>
+          {stages.length > 1 && (
+            <SelectModal
+              label="Applies to"
+              value={stageId}
+              options={[{ value: "", label: "Whole school" }, ...stages.map((st) => ({ value: st.id, label: st.name }))]}
+              onChange={setStageId}
+            />
+          )}
+        </View>
+      )}
 
       <View style={[layout.row, { gap: spacing[3] }]}>
         <View style={{ flex: 1 }}>
@@ -274,11 +356,21 @@ function SemesterSheet({ visible, onClose, sessionId, onSave, editing, colors }:
 
       <View style={[layout.rowBetween, styles.toggleRow, { borderColor: colors.border.DEFAULT, marginTop: spacing[3] }]}>
         <View style={layout.fill}>
-          <Text variant="label" weight="semibold" color="primary">Set as current semester</Text>
+          <Text variant="label" weight="semibold" color="primary">{`Set as current ${periodWord.toLowerCase()}`}</Text>
           <Text variant="micro" color="muted">Active semester shown to all users</Text>
         </View>
         <Switch value={isCurrent} onValueChange={setIsCurrent} trackColor={{ false: colors.border.DEFAULT, true: brand.blue }} thumbColor="#fff" />
       </View>
+
+      {phase2 && (
+        <View style={[layout.rowBetween, styles.toggleRow, { borderColor: colors.border.DEFAULT, marginTop: spacing[3] }]}>
+          <View style={layout.fill}>
+            <Text variant="label" weight="semibold" color="primary">Visible on calendars</Text>
+            <Text variant="micro" color="muted">Hidden periods are only seen by administrators</Text>
+          </View>
+          <Switch value={published} onValueChange={setPublished} trackColor={{ false: colors.border.DEFAULT, true: brand.blue }} thumbColor="#fff" />
+        </View>
+      )}
 
       <TouchableOpacity
         onPress={handleSave} disabled={saving} activeOpacity={0.75}
@@ -286,7 +378,7 @@ function SemesterSheet({ visible, onClose, sessionId, onSave, editing, colors }:
       >
         {saving
           ? <ActivityIndicator color="#fff" size="small" />
-          : <Text style={{ color: "#fff", fontWeight: fontWeight.bold, fontSize: fontSize.md }}>{editing ? "Update Semester" : "Add Semester"}</Text>
+          : <Text style={{ color: "#fff", fontWeight: fontWeight.bold, fontSize: fontSize.md }}>{editing ? `Update ${periodWord}` : `Add ${periodWord}`}</Text>
         }
       </TouchableOpacity>
     </BottomSheet>
@@ -301,6 +393,10 @@ export default function AdminSessions() {
   const { colors }        = useTheme();
   const { pagePadding }   = useResponsive();
   const { showToast }     = useToast();
+  const { terms, k12 }    = useTerminology();
+  const { language }      = useT();
+  const phase2            = Boolean(tenant?.config);
+  const [stages,        setStages]        = useState<{ id: string; name: string }[]>([]);
 
   const [sessions,      setSessions]      = useState<AcademicSession[]>([]);
   const [loading,       setLoading]       = useState(true);
@@ -333,8 +429,15 @@ export default function AdminSessions() {
       // Load semesters for each session
       const { data: semData } = await db
         .from("semesters")
-        .select("id, session_id, name, start_date, end_date, is_open, is_current, created_at")
-        .order("created_at");
+        .select(phase2
+          ? "id, session_id, name, start_date, end_date, is_open, is_current, created_at, period_type, sequence_order, stage_id, is_published"
+          : "id, session_id, name, start_date, end_date, is_open, is_current, created_at")
+        .order(phase2 ? "sequence_order" : "created_at");
+
+      if (phase2) {
+        const { data: st } = await db.from("education_stages").select("id, name").eq("is_active", true).order("sort_order");
+        setStages((st ?? []) as { id: string; name: string }[]);
+      }
 
       const semMap: Record<string, Semester[]> = {};
       (semData || []).forEach((s: any) => {
@@ -354,7 +457,7 @@ export default function AdminSessions() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [db]);
+  }, [db, phase2]);
 
   // â”€â”€ Save session â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const saveSession = async (d: { name: string; start_year: number; end_year: number; is_current: boolean }) => {
@@ -386,7 +489,7 @@ export default function AdminSessions() {
   };
 
   // â”€â”€ Save semester â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  const saveSemester = async (d: { session_id: string; name: string; start_date: string; end_date: string; is_open: boolean; is_current: boolean }) => {
+  const saveSemester = async (d: { session_id: string; name: string; start_date: string; end_date: string; is_open: boolean; is_current: boolean } & PeriodExtras) => {
     if (!db) throw new Error("No DB");
     if (d.is_current) {
       const unsetId = editingSemester?.id || "00000000-0000-0000-0000-000000000000";
@@ -686,11 +789,11 @@ export default function AdminSessions() {
                         style={[styles.addSemBtn, { borderColor: colors.border.DEFAULT }]}
                       >
                         <Icon name="ui-add" size="sm" color={brand.blue} />
-                        <Text style={{ fontSize: fontSize.sm, color: brand.blue, fontWeight: fontWeight.semibold }}>Add Semester</Text>
+                        <Text style={{ fontSize: fontSize.sm, color: brand.blue, fontWeight: fontWeight.semibold }}>{`Add ${terms.period}`}</Text>
                       </TouchableOpacity>
 
-                      {/* Advance students */}
-                      <TouchableOpacity
+                      {/* Advance students (tertiary levels; K-12 uses Promotions) */}
+                      {!k12 && <TouchableOpacity
                         onPress={() => advanceStudents(session)}
                         activeOpacity={0.75}
                         style={[styles.advanceBtn, { backgroundColor: brand.goldAlpha15, borderColor: brand.goldAlpha20 }]}
@@ -700,7 +803,7 @@ export default function AdminSessions() {
                           <Text style={{ fontSize: fontSize.sm, color: brand.goldDark, fontWeight: fontWeight.bold }}>Advance Students</Text>
                           <Text style={{ fontSize: fontSize.xs, color: brand.gold }}>Promote all active students to next level</Text>
                         </View>
-                      </TouchableOpacity>
+                      </TouchableOpacity>}
 
                       {/* Delete session */}
                       <TouchableOpacity
@@ -727,6 +830,7 @@ export default function AdminSessions() {
         onSave={saveSession}
         editing={editingSession}
         colors={colors}
+        allowSingleYear={phase2}
       />
 
       {/* Semester sheet */}
@@ -738,6 +842,11 @@ export default function AdminSessions() {
           onSave={saveSemester}
           editing={editingSemester}
           colors={colors}
+          periodWord={terms.period}
+          language={language}
+          phase2={phase2}
+          stages={stages}
+          nextOrder={(sessions.find((x) => x.id === activeSessId)?.semesters?.length ?? 0) + 1}
         />
       )}
     </AppShell>

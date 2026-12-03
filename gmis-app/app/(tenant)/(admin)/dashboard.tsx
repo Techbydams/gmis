@@ -34,6 +34,7 @@ const ADMIN_ACTIONS = [
   { label: "Student Approvals",  icon: "nav-approvals"   as const, path: "/(tenant)/(admin)/approvals",       color: "#f0b429" },
   { label: "Manage Students",    icon: "nav-students"    as const, path: "/(tenant)/(admin)/students",        color: "#2d6cff" },
   { label: "Academic Setup",     icon: "academic-grade"  as const, path: "/(tenant)/(admin)/academic",        color: "#4f3ef8" },
+  { label: "School Structure",   icon: "academic-faculty" as const, path: "/(tenant)/(admin)/structure",      color: brand.indigo },
   { label: "Sessions & Semesters", icon: "academic-calendar" as const, path: "/(tenant)/(admin)/sessions",   color: "#10b981" },
   { label: "Results",            icon: "nav-results"     as const, path: "/(tenant)/(admin)/results",         color: "#2d6cff" },
   { label: "Grading System",     icon: "academic-gpa"    as const, path: "/(tenant)/(admin)/grading",         color: "#a855f7" },

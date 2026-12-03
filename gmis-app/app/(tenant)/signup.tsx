@@ -25,6 +25,7 @@ const GMIS_LOGO_LIGHT = require("@/assets/gmis_logo_light.png");
 const GMIS_LOGO_DARK  = require("@/assets/gmis_logo_dark.png");
 import { useRouter } from "expo-router";
 import { useTenant }        from "@/context/TenantContext";
+import { useTerminology }    from "@/hooks/useTerminology";
 import { getTenantClient }  from "@/lib/supabase";
 import {
   isValidEmail,
@@ -105,6 +106,11 @@ export default function StudentSignup() {
   const [loadingDepts, setLoadingDepts] = useState(false);
   const [deptsError,   setDeptsError]   = useState<string | null>(null);
   const [toast,        setToast]        = useState<{ msg: string; type: "error" | "success" } | null>(null);
+  const { terms, k12 }                  = useTerminology();
+  // Phase 2 schools: real levels (Primary 4, JSS 2 …) instead of 100–600.
+  const [structuredLevels, setStructuredLevels] = useState<{ id: string; stage_id: string; name: string }[]>([]);
+  const [levelId,      setLevelId]      = useState("");
+  const [currentSession, setCurrentSession] = useState<string | null>(null);
 
   const showToast = (msg: string, type: "error" | "success" = "error") => {
     setToast({ msg, type });
@@ -145,6 +151,15 @@ export default function StudentSignup() {
           return;
         }
         setDepartments((data || []) as Department[]);
+        // Optional Phase 2 data (absent on older schools — ignore errors).
+        const [lv, cfg] = await Promise.all([
+          db.from("academic_levels").select("id, stage_id, name, sequence_order").eq("is_active", true).order("sequence_order"),
+          db.from("org_settings_public").select("current_session").maybeSingle(),
+        ]);
+        if (!lv.error && Array.isArray(lv.data)) setStructuredLevels(lv.data as { id: string; stage_id: string; name: string }[]);
+        if (!cfg.error && (cfg.data as { current_session?: string } | null)?.current_session) {
+          setCurrentSession((cfg.data as { current_session: string }).current_session);
+        }
       } catch {
         setDeptsError("Network error loading departments.");
       } finally {
@@ -159,7 +174,7 @@ export default function StudentSignup() {
   const validate = (s: number): boolean => {
     const e: FormErrors = {};
     if (s === 1) {
-      if (!form.matric_number.trim())     e.matric_number    = "Matric number is required";
+      if (!form.matric_number.trim())     e.matric_number    = `${terms.identifier} is required`;
       else if (!isValidMatric(form.matric_number)) e.matric_number = "Enter a valid student number";
       if (!form.email.trim())             e.email            = "Email is required";
       else if (!isValidEmail(form.email)) e.email            = "Enter a valid email";
@@ -170,8 +185,9 @@ export default function StudentSignup() {
     if (s === 2) {
       if (!form.first_name.trim())  e.first_name    = "First name is required";
       if (!form.last_name.trim())   e.last_name     = "Last name is required";
-      if (!form.department_id)      e.department_id = "Please select your department";
-      if (!form.level)              e.level         = "Please select your year/level";
+      const structured = structuredLevels.length > 0;
+      if (!form.department_id && !(k12 && structured)) e.department_id = "Please select your department";
+      if (structured ? !levelId : !form.level) e.level = `Please select your ${terms.cohort.toLowerCase()}`;
       if (form.parent_email && !isValidEmail(form.parent_email))
         e.parent_email = "Enter a valid parent/guardian email";
     }
@@ -221,12 +237,16 @@ export default function StudentSignup() {
         p_first_name:      form.first_name.trim(),
         p_last_name:       form.last_name.trim(),
         p_gender:          form.gender,
-        p_level:           form.level,
+        p_level:           levelId ? null : form.level,
         p_department_id:   form.department_id || null,
-        p_current_session: "2024/2025",
+        p_current_session: currentSession || "2024/2025",
         p_date_of_birth:   form.date_of_birth || null,
         p_phone:           form.phone.trim() || null,
         p_parent_email:    form.parent_email.trim() || null,
+        ...(levelId ? {
+          p_level_id: levelId,
+          p_stage_id: structuredLevels.find((l) => l.id === levelId)?.stage_id ?? null,
+        } : {}),
       });
 
       if (rpcError) { showToast("Registration failed. Please try again."); return; }
@@ -277,10 +297,10 @@ export default function StudentSignup() {
           </Text>
           <Card style={{ width: "100%", marginBottom: spacing[4] }}>
             {[
-              ["Student no.", form.matric_number.toUpperCase()],
+              [terms.identifier, form.matric_number.toUpperCase()],
               ["Name",       `${form.first_name} ${form.last_name}`],
               ["Department", selectedDept?.name || "—"],
-              ["Level",      `Year ${form.level?.charAt(0)}`],
+              [terms.cohort, levelId ? (structuredLevels.find((l) => l.id === levelId)?.name ?? "—") : `Year ${form.level?.charAt(0)}`],
               ["Email",      form.email],
             ].map(([label, value], i, arr) => (
               <View key={label} style={[styles.summaryRow, i < arr.length - 1 && { borderBottomWidth: 1, borderBottomColor: colors.border.subtle }]}>
@@ -338,7 +358,7 @@ export default function StudentSignup() {
           </View>
 
           <View style={[layout.centredH, { marginBottom: spacing[5] }]}>
-            <Text variant="title" color="primary" align="center">Create student account</Text>
+            <Text variant="title" color="primary" align="center">{`Create ${terms.learner.toLowerCase()} account`}</Text>
             <Text variant="caption" color="muted" align="center" style={{ marginTop: spacing[1] }}>Admin approval required before portal access</Text>
           </View>
 
@@ -349,7 +369,7 @@ export default function StudentSignup() {
             {step === 1 && (
               <View>
                 <Text variant="label" weight="bold" color="primary" style={{ marginBottom: spacing[4] }}>Account information</Text>
-                <Input label="Student / Matric number *" value={form.matric_number} onChangeText={(v) => set("matric_number", v.toUpperCase())} placeholder="e.g. STU/2024/001" autoCapitalize="characters" iconLeft="user-student" error={errors.matric_number} hint="From your admission letter." />
+                <Input label={`${terms.identifier} *`} value={form.matric_number} onChangeText={(v) => set("matric_number", v.toUpperCase())} placeholder="e.g. STU/2024/001" autoCapitalize="characters" iconLeft="user-student" error={errors.matric_number} hint="From your admission letter." />
                 <Input label="Email address *" value={form.email} onChangeText={(v) => set("email", v)} placeholder="you@email.com" keyboardType="email-address" autoCapitalize="none" iconLeft="nav-chat" error={errors.email} />
                 <View style={[layout.row, { gap: spacing[3], alignItems: "flex-start" }]}>
                   <View style={layout.fill}><Input label="Password *" value={form.password} onChangeText={(v) => set("password", v)} placeholder="Min. 8 chars" secureTextEntry autoComplete="new-password" iconLeft="auth-password" error={errors.password} /></View>
@@ -377,10 +397,16 @@ export default function StudentSignup() {
                 <Input label="Date of birth" value={form.date_of_birth} onChangeText={(v) => set("date_of_birth", v)} placeholder="YYYY-MM-DD" hint="e.g. 2000-01-15" keyboardType="numbers-and-punctuation" iconLeft="nav-calendar" />
                 <View style={[layout.row, { gap: spacing[3], alignItems: "flex-start" }]}>
                   <View style={layout.fill}><SelectModal label="Gender" placeholder="Select gender" value={form.gender} options={GENDER_OPTIONS} onChange={(v) => set("gender", v)} /></View>
-                  <View style={layout.fill}><SelectModal label="Year / Level *" placeholder="Select level" value={form.level} options={LEVEL_OPTIONS} onChange={(v) => set("level", v)} error={errors.level} /></View>
+                  <View style={layout.fill}>
+                    {structuredLevels.length > 0 ? (
+                      <SelectModal label={`${terms.cohort} *`} placeholder="Select" value={levelId} options={structuredLevels.map((l) => ({ label: l.name, value: l.id }))} onChange={(v) => { setLevelId(v); setErrors((p) => ({ ...p, level: undefined })); }} error={errors.level} />
+                    ) : (
+                      <SelectModal label="Year / Level *" placeholder="Select level" value={form.level} options={LEVEL_OPTIONS} onChange={(v) => set("level", v)} error={errors.level} />
+                    )}
+                  </View>
                 </View>
                 {deptsError && <Card variant="error" style={{ marginBottom: spacing[3] }}><View style={[layout.row, { gap: spacing[2] }]}><Icon name="status-warning" size="sm" color={colors.status.error} /><Text style={{ flex: 1, fontSize: fontSize.xs, color: colors.status.error }}>{deptsError}</Text></View></Card>}
-                <SelectModal label="Department / Programme *" placeholder={loadingDepts ? "Loading departments..." : deptsError ? "Cannot load — see error above" : "Select your department"} value={form.department_id} options={deptOptions} onChange={(v) => set("department_id", v)} error={errors.department_id} loading={loadingDepts} disabled={!!deptsError} />
+                <SelectModal label={k12 && structuredLevels.length > 0 ? "Department / Programme (optional)" : "Department / Programme *"} placeholder={loadingDepts ? "Loading departments..." : deptsError ? "Cannot load — see error above" : "Select your department"} value={form.department_id} options={deptOptions} onChange={(v) => set("department_id", v)} error={errors.department_id} loading={loadingDepts} disabled={!!deptsError} />
                 <Input label="Phone number" value={form.phone} onChangeText={(v) => set("phone", v)} placeholder="+234 800 000 0000" keyboardType="phone-pad" iconLeft="nav-chat" />
                 <Input label="Parent / Guardian email" value={form.parent_email} onChangeText={(v) => set("parent_email", v)} placeholder="guardian@email.com (optional)" keyboardType="email-address" autoCapitalize="none" iconLeft="user-parent" error={errors.parent_email} hint="Optional. Your guardian will receive an invite." />
                 <View style={[layout.row, { gap: spacing[3], marginTop: spacing[2] }]}>

@@ -30,6 +30,9 @@ export function getTenantSlug(): string | null {
   if (Platform.OS !== "web") return null;
   try {
     const hostname = window.location.hostname;
+    // Vercel preview/production hosts (thegmis-git-develop-….vercel.app) are not
+    // school subdomains: treat them like the bare domain so the public site shows.
+    if (hostname.endsWith(".vercel.app")) return null;
     const parts    = hostname.split(".");
     if (parts.length >= 3 && parts[0] !== "www" && parts[0] !== "localhost" && parts[0] !== "") {
       return parts[0].toLowerCase();

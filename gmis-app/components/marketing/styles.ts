@@ -77,6 +77,7 @@ export const SITE_CSS = `
 
 /* Split word reveal */
 .gm-words .w{display:inline-block;overflow:hidden;vertical-align:top;padding-bottom:.08em}
+.gm-grad .w>span{background:linear-gradient(100deg,var(--c-blue) 0%,var(--c-indigo) 55%,var(--c-blue) 100%);background-size:200% auto;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
 .gm-words .w>span{display:inline-block;transform:translateY(105%) rotateX(-40deg);transform-origin:bottom;opacity:0;animation:gm-word .9s var(--ease-out) forwards;animation-delay:calc(var(--i) * 60ms + 120ms)}
 
 /* ── Buttons ────────────────────────────────────────── */

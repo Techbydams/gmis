@@ -8,7 +8,7 @@
    GMIS · A product of DAMS Technologies · gmis.app
    · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
-import { useEffect, useRef, useState, type ReactNode, type MouseEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode, type MouseEvent } from "react";
 import { Image } from "react-native";
 import { useRouter, usePathname } from "expo-router";
 import { Icon, type IconName } from "@/components/ui/Icon";
@@ -58,10 +58,11 @@ export const Arrow = () => <span className="arr"><Icon name="ui-forward" size={1
 export function SplitWords({ text, className }: { text: string; className?: string }) {
   return (
     <span className={`gm-words ${className || ""}`} aria-label={text}>
-      {text.split(" ").map((w, i) => (
-        <span className="w" key={i} aria-hidden>
-          <span style={{ ["--i" as any]: i }}>{w}</span>{" "}
-        </span>
+      {text.split(" ").map((w, i, all) => (
+        <Fragment key={i}>
+          <span className="w" aria-hidden><span style={{ ["--i" as any]: i }}>{w}</span></span>
+          {i < all.length - 1 ? " " : null}
+        </Fragment>
       ))}
     </span>
   );

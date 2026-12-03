@@ -226,7 +226,7 @@ function CourseResultsSheet({ visible, onClose, course, db, grading, onRefresh, 
     try {
       const { data: resData } = await db
         .from("results")
-        .select("id, student_id, ca_score, exam_score, score, grade, credit_units, is_locked, published")
+        .select("id, student_id, ca_score, exam_score, score, grade, is_locked, published")
         .eq("course_id", course.id)
         .order("score", { ascending: false });
 
@@ -252,7 +252,7 @@ function CourseResultsSheet({ visible, onClose, course, db, grading, onRefresh, 
         exam_score:    r.exam_score ?? null,
         score:         r.score,
         grade:         r.grade,
-        credit_units:  r.credit_units,
+        credit_units:  (course as any)?.credit_units ?? 0,   // results has no credit_units column
         is_locked:     r.is_locked,
         published:     r.published,
       })));
@@ -264,7 +264,20 @@ function CourseResultsSheet({ visible, onClose, course, db, grading, onRefresh, 
     patch: { ca_score: number | null; exam_score: number | null; score: number; grade: string },
   ) => {
     if (!db) throw new Error("No DB");
-    await db.from("results").update(patch as any).eq("id", id);
+    // Keep grade_point / remark consistent with the grade (they used to go stale).
+    // Grading-engine schools: ask the server evaluator for the course's scale.
+    let full: Record<string, unknown> = { ...patch };
+    const { data: scaleId, error: scaleErr } = await db.rpc("resolve_grading_scale", { p_course_id: course!.id });
+    if (!scaleErr && scaleId) {
+      const { data: g } = await db.rpc("grade_for_score", { p_scale_id: scaleId, p_score: patch.score });
+      const row = Array.isArray(g) ? g[0] : g;
+      if (row) full = { ...full, grade: row.label, grade_point: row.grade_point, grade_remark: row.remark ?? null, remark: row.is_pass ? "pass" : "fail" };
+    } else {
+      const rule = grading.find((g) => g.grade === patch.grade);
+      if (rule) full = { ...full, grade_point: rule.grade_point, remark: rule.grade_point > 0 ? "pass" : "fail" };
+    }
+    const { error } = await db.from("results").update(full as any).eq("id", id);
+    if (error) throw error;
     await loadEntries();
     onRefresh();
     showToast({ message: "Result updated.", variant: "success" });

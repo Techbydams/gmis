@@ -88,9 +88,9 @@ export function formatDate(dateStr: string): string {
   } catch { return dateStr; }
 }
 
-export function formatGPA(gpa: number): string {
+export function formatGPA(gpa: number, max = 5): string {
   if (!gpa || gpa < 0) return "0.00";
-  return Math.min(gpa, 5).toFixed(2);
+  return Math.min(gpa, max).toFixed(2);
 }
 
 // ── Time ago ───────────────────────────────────────────────

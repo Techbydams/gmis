@@ -62,9 +62,9 @@ export function calcCGPA(allRows: GradeRow[]): number {
 }
 
 // ── Format to 2dp ─────────────────────────────────────────
-export function formatGPA(gpa: number): string {
+export function formatGPA(gpa: number, max = 5): string {
   if (!gpa || gpa < 0) return "0.00";
-  return Math.min(gpa, 5).toFixed(2);
+  return Math.min(gpa, max).toFixed(2);
 }
 
 // ── Honour class ──────────────────────────────────────────

@@ -93,10 +93,13 @@ export default function Transcript() {
     });
     return Array.from(map.entries()).map(([key, rows]) => {
       const [session, semester] = key.split("||");
-      const gradeRows = rows.map((r) => ({ credit_units: r.courses?.credit_units || 0, grade: r.grade }));
+      // Stored grade_point is authoritative (server-computed on grading-engine
+      // schools); fall back to the legacy letter ladder for old rows without it.
+      const legacy = (g: string) => (g === "A" ? 5 : g === "B" ? 4 : g === "C" ? 3 : g === "D" ? 2 : g === "E" ? 1 : 0);
+      const gradeRows = rows.map((r) => ({ credit_units: r.courses?.credit_units || 0, grade: r.grade, gp: r.grade_point ?? legacy(r.grade) }));
       const units  = gradeRows.reduce((s, r) => s + r.credit_units, 0);
-      const gpa    = calcGPA(gradeRows);
-      const points = gradeRows.reduce((s, r) => s + (r.credit_units * (r.grade === "A" ? 5 : r.grade === "B" ? 4 : r.grade === "C" ? 3 : r.grade === "D" ? 2 : r.grade === "E" ? 1 : 0)), 0);
+      const points = gradeRows.reduce((s, r) => s + r.credit_units * Number(r.gp), 0);
+      const gpa    = units > 0 ? points / units : calcGPA(gradeRows);
       return { key, session, semester, rows, gpa, units, points };
     });
   }, [results]);

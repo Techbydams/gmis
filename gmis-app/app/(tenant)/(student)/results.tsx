@@ -15,6 +15,8 @@ import { useAuth }   from "@/context/AuthContext";
 import { useTenant } from "@/context/TenantContext";
 import { getTenantClient } from "@/lib/supabase";
 import { calcGPA, formatGPA, getHonourClass, gradeColor } from "@/lib/grading";
+import { useGradingEngine, getStudentStanding, loadScales, type Standing } from "@/lib/grading/api";
+import { gpa as engineGpa } from "@/lib/grading/engine";
 import { Text, Card, Badge, SkeletonDashboard, EmptyState } from "@/components/ui";
 import { Icon } from "@/components/ui/Icon";
 import { AppShell } from "@/components/layout";
@@ -45,10 +47,14 @@ export default function StudentResults() {
   const [refreshing, setRefreshing] = useState(false);
   const [error,      setError]      = useState<string | null>(null);
   const [activeTab,  setActiveTab]  = useState("");
+  // Grading engine schools (0007): standing + grade key come from the server.
+  const { available: engine } = useGradingEngine();
+  const [standing,   setStanding]   = useState<Standing | null>(null);
+  const [gradeKey,   setGradeKey]   = useState<Record<string, string> | null>(null);
 
   const db = useMemo(() => tenant ? getTenantClient(tenant.supabase_url, tenant.supabase_anon_key, slug!) : null, [tenant, slug]);
 
-  useAutoLoad(() => { if (db && user) load(); }, [db, user], { hasData: results.length > 0 });
+  useAutoLoad(() => { if (db && user && engine !== null) load(); }, [db, user, engine], { hasData: results.length > 0 });
 
   const load = async (isRefresh = false) => {
     if (!db || !user) return;
@@ -66,6 +72,12 @@ export default function StudentResults() {
         .order("session", { ascending: false });
 
       if (rErr) { setError("Could not load results."); return; }
+      if (engine) {
+        const [st, scales] = await Promise.all([getStudentStanding(db, (s as any).id), loadScales(db).catch(() => [])]);
+        setStanding(st);
+        const def = scales.find((x) => x.is_default);
+        if (def) setGradeKey(Object.fromEntries(def.bands.map((b) => [b.label, `${b.min_score}–${b.max_score}`])));
+      }
       const r = (data || []) as unknown as Result[];
       setResults(r);
       // Default to first tab
@@ -91,19 +103,26 @@ export default function StudentResults() {
 
   // CGPA across all published results
   const allRows = results.map((r) => ({ credit_units: r.courses?.credit_units || 0, grade: r.grade }));
-  const cgpa    = calcGPA(allRows);
+  const cgpa    = engine && standing ? (standing.cgpa ?? 0) : calcGPA(allRows);
+  const pointMax = engine && standing ? standing.point_max : 5;
+  const honour   = engine && standing ? standing.award_cumulative : getHonourClass(cgpa);
+  const periodGpa = (rows: Result[]) => engine
+    ? (engineGpa(rows.map((r) => ({ score: null, grade_point: r.grade_point ?? null, credit_units: r.courses?.credit_units ?? 0 }))) ?? 0)
+    : calcGPA(rows.map((r) => ({ credit_units: r.courses?.credit_units || 0, grade: r.grade })));
 
   const shellUser = { name: user?.email?.split("@")[0] || "Student", role: "student" as const };
 
   // Grade distribution for active semester
   const gradeDistribution = useMemo(() => {
-    const counts: Record<string, number> = { A: 0, B: 0, C: 0, D: 0, E: 0, F: 0 };
+    const counts: Record<string, number> = gradeKey
+      ? Object.fromEntries(Object.keys(gradeKey).map((k) => [k, 0]))
+      : { A: 0, B: 0, C: 0, D: 0, E: 0, F: 0 };
     activeRows.forEach((r) => { if (r.grade in counts) counts[r.grade]++; });
     const total = activeRows.length;
     return Object.entries(counts)
       .filter(([, count]) => count > 0)
       .map(([grade, count]) => ({ grade, count, pct: total > 0 ? count / total : 0 }));
-  }, [activeRows]);
+  }, [activeRows, gradeKey]);
 
   if (loading) return (
     <AppShell role="student" user={shellUser} schoolName={tenant?.name || ""} pageTitle="Results">
@@ -122,23 +141,23 @@ export default function StudentResults() {
         {/* Header */}
         <View>
           <Text variant="heading" color="primary">Academic Results</Text>
-          <Text variant="caption" color="muted">CA (40) + Exam (60) = Total (100)</Text>
+          <Text variant="caption" color="muted">{engine ? "Totals follow your school's assessment structure" : "CA (40) + Exam (60) = Total (100)"}</Text>
         </View>
 
         {/* CGPA banner */}
-        {cgpa > 0 && (
+        {cgpa > 0 && pointMax !== null && (
           <Card variant="brand">
             <View style={[layout.rowBetween, { flexWrap: "wrap", gap: spacing[3] }]}>
               <View>
                 <Text variant="caption" color="secondary">Cumulative GPA</Text>
                 <Text style={{ fontSize: fontSize["4xl"], fontWeight: fontWeight.black, color: brand.blue }}>
-                  {formatGPA(cgpa)}
+                  {formatGPA(cgpa, pointMax ?? 5)}
                 </Text>
-                <Text variant="caption" color="brand">{getHonourClass(cgpa)}</Text>
+                {honour ? <Text variant="caption" color="brand">{honour}</Text> : null}
               </View>
               <View>
                 <Text variant="caption" color="muted" align="right">Scale</Text>
-                <Text variant="title" weight="bold" color="primary" align="right">5.0</Text>
+                <Text variant="title" weight="bold" color="primary" align="right">{Number(pointMax).toFixed(1)}</Text>
               </View>
             </View>
           </Card>
@@ -186,7 +205,7 @@ export default function StudentResults() {
             ))}
             {/* Grade key */}
             <View style={[layout.row, { flexWrap: "wrap", gap: spacing[3], marginTop: spacing[3], paddingTop: spacing[3], borderTopWidth: 1, borderTopColor: colors.border.subtle }]}>
-              {Object.entries(GRADE_RANGES).map(([g, range]) => (
+              {Object.entries(gradeKey ?? GRADE_RANGES).map(([g, range]) => (
                 <View key={g} style={[layout.row, { gap: spacing[1] }]}>
                   <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.bold, color: gradeColor(g, isDark) }}>{g}</Text>
                   <Text variant="micro" color="muted">({range})</Text>
@@ -241,7 +260,7 @@ export default function StudentResults() {
               <View style={[layout.row, { gap: spacing[2] }]}>
                 <Text variant="caption" color="muted">Semester GPA:</Text>
                 <Text variant="label" weight="bold" color="brand">
-                  {formatGPA(calcGPA(activeRows.map(r => ({ credit_units: r.courses?.credit_units || 0, grade: r.grade }))))}
+                  {formatGPA(periodGpa(activeRows), pointMax ?? 5)}
                 </Text>
               </View>
             </View>

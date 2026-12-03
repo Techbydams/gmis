@@ -12,7 +12,7 @@ import { Text, Card, Badge, Button, Input, useToast, Spinner } from "@/component
 import { spacing } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 import { PanelHeader, EmptyNote, describeDbError } from "./shared";
-import { buildTemplatePayload, fetchStarterTemplates } from "@/lib/academicTemplates";
+import { buildTemplatePayload, buildTemplateGradingPayload, fetchStarterTemplates } from "@/lib/academicTemplates";
 import type { AcademicStructureTemplate } from "@/lib/phase1/types";
 
 export function TemplatesPanel({ db, onApplied, category }: {
@@ -49,6 +49,14 @@ export function TemplatesPanel({ db, onApplied, category }: {
             const { error } = await db.rpc("instantiate_academic_template", { p_payload: payload });
             setApplying(null);
             if (error) { showToast({ message: describeDbError(error), variant: "error" }); return; }
+            // Grading engine schools: also install the template's scale + assessment structure.
+            const grading = buildTemplateGradingPayload(t);
+            if (grading) {
+              const { error: gErr } = await db.rpc("seed_grading_preset", { p_payload: grading });
+              if (gErr && gErr.code !== "PGRST202" && gErr.code !== "42883") {
+                showToast({ message: `Structure applied, but grading setup failed: ${describeDbError(gErr)}`, variant: "warning" });
+              }
+            }
             showToast({ message: `${t.name} applied`, variant: "success" });
             onApplied();
           },

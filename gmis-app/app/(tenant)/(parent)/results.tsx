@@ -14,6 +14,7 @@ import { useAuth }         from "@/context/AuthContext";
 import { useTenant }       from "@/context/TenantContext";
 import { getTenantClient } from "@/lib/supabase";
 import { formatGPA, getHonourClass } from "@/lib/helpers";
+import { useGradingEngine, getStudentStanding, type Standing } from "@/lib/grading/api";
 import { Text, Card, Badge, Spinner, EmptyState } from "@/components/ui";
 import { Icon } from "@/components/ui/Icon";
 import { AppShell } from "@/components/layout";
@@ -44,12 +45,14 @@ export default function ParentResults() {
   const [results,    setResults]   = useState<Result[]>([]);
   const [loading,    setLoading]   = useState(true);
   const [activeTerm, setActiveTerm]= useState<string>("");
+  const { available: engine } = useGradingEngine();
+  const [standing,   setStanding]  = useState<Standing | null>(null);
 
   const db = useMemo(() =>
     tenant ? getTenantClient(tenant.supabase_url, tenant.supabase_anon_key, slug!) : null,
   [tenant, slug]);
 
-  useEffect(() => { if (db && ward) load(); }, [db, ward]);
+  useEffect(() => { if (db && ward && engine !== null) load(); }, [db, ward, engine]);
 
   const load = async () => {
     if (!db || !ward) return;
@@ -70,6 +73,7 @@ export default function ParentResults() {
 
     const list = (data || []) as unknown as Result[];
     setResults(list);
+    if (engine) setStanding(await getStudentStanding(db, ward));
 
     const terms = [...new Set(list.map((r) => `${r.session} · ${r.semester}`))];
     if (terms[0]) setActiveTerm(terms[0]);
@@ -82,6 +86,13 @@ export default function ParentResults() {
   const totalUnits = filtered.reduce((a, r) => a + (r.courses?.credit_units || 0), 0);
   const earnedPts  = filtered.reduce((a, r) => a + ((r.grade_point ?? 0) * (r.courses?.credit_units || 0)), 0);
   const semGPA     = totalUnits > 0 ? earnedPts / totalUnits : 0;
+  // students.gpa/cgpa are never written; derive CGPA from published results
+  // (server standing on grading-engine schools).
+  const allUnits   = results.reduce((a, r) => a + (r.courses?.credit_units || 0), 0);
+  const allPts     = results.reduce((a, r) => a + ((r.grade_point ?? 0) * (r.courses?.credit_units || 0)), 0);
+  const cgpa       = standing?.cgpa ?? (allUnits > 0 ? allPts / allUnits : 0);
+  const pointMax   = standing ? (standing.point_max ?? 5) : 5;
+  const honour     = standing ? (standing.award_cumulative ?? "—") : getHonourClass(cgpa);
 
   const shellUser = { name: user?.email || "Parent", role: "parent" as const };
 
@@ -105,19 +116,19 @@ export default function ParentResults() {
                 <View style={[layout.row, { gap: spacing[4], marginTop: spacing[3] }]}>
                   <View style={{ alignItems: "center" }}>
                     <Text style={{ fontSize: fontSize["2xl"], fontWeight: fontWeight.black, color: brand.blue }}>
-                      {formatGPA(student.gpa)}
+                      {formatGPA(semGPA, pointMax)}
                     </Text>
                     <Text variant="micro" color="muted">GPA</Text>
                   </View>
                   <View style={{ alignItems: "center" }}>
                     <Text style={{ fontSize: fontSize["2xl"], fontWeight: fontWeight.black, color: brand.blue }}>
-                      {formatGPA(student.cgpa)}
+                      {formatGPA(cgpa, pointMax)}
                     </Text>
                     <Text variant="micro" color="muted">CGPA</Text>
                   </View>
                   <View style={{ alignItems: "center" }}>
                     <Text style={{ fontSize: fontSize.sm, fontWeight: fontWeight.bold, color: colors.text.primary }}>
-                      {getHonourClass(student.cgpa)}
+                      {honour}
                     </Text>
                     <Text variant="micro" color="muted">Class</Text>
                   </View>

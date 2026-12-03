@@ -99,3 +99,43 @@ export async function fetchStarterTemplates(): Promise<AcademicStructureTemplate
   if (error) throw error;
   return (data ?? []) as unknown as AcademicStructureTemplate[];
 }
+
+/**
+ * Grading engine (0007) payload for seed_grading_preset from a template's
+ * grading_seed / blueprints_seed. Blueprint components in templates only carry
+ * weights, so each component is marked out of its weight (e.g. Exam 60 → /60).
+ */
+export function buildTemplateGradingPayload(t: AcademicStructureTemplate): Record<string, unknown> | null {
+  const grading = t.grading_seed ?? [];
+  if (grading.length === 0) return null;
+  const hasPoints = grading.some((g) => Number(g.gp) > 0);
+  const maxGp = Math.max(...grading.map((g) => Number(g.gp) || 0));
+  const passMins = grading.filter((g) => Number(g.gp) > 0).map((g) => Number(g.min));
+  const passMark = hasPoints && passMins.length ? Math.min(...passMins) : 40;
+  const bp = (t.blueprints_seed ?? [])[0] as { name?: string; components?: { key: string; weight: number }[] } | undefined;
+  const title = (k: string) => k.replace(/[_-]+/g, " ").replace(/w/g, (c) => c.toUpperCase());
+  return {
+    scale: {
+      code: `tpl_${t.key}`.slice(0, 48), name: `${t.name} — scale`.slice(0, 120),
+      scale_type: hasPoints ? "gpa" : "letter", score_max: 100, point_max: hasPoints ? maxGp : null,
+      pass_mark: passMark, decimals: 0, language: t.default_language || "en",
+      bands: grading.map((g) => ({
+        label: g.grade, min_score: Number(g.min), max_score: Number(g.max),
+        grade_point: hasPoints ? Number(g.gp) : null, remark: g.remark ?? null,
+        is_pass: hasPoints ? Number(g.gp) > 0 : Number(g.min) >= passMark,
+      })),
+    },
+    ...(bp?.components?.length ? {
+      blueprint: {
+        code: `tpl_${t.key}`.slice(0, 48), name: (bp.name || `${t.name} assessment`).slice(0, 120),
+        components: bp.components.map((c) => ({
+          code: c.key, name: title(c.key),
+          component_type: /exam|composition/i.test(c.key) ? "exam" : /homework|devoir|assignment/i.test(c.key) ? "assignment" : "test",
+          weight: Number(c.weight), max_score: Number(c.weight),
+        })),
+      },
+    } : {}),
+    make_default: true,
+    stage_keys: (t.stages_seed ?? []).map((st) => st.key),
+  };
+}

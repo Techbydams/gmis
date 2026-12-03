@@ -10,8 +10,9 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
-    "splash": {
+    "expo-splash-screen": {
       "image": "./assets/splash.png",
+      "imageWidth": 200,
       "resizeMode": "contain",
       "backgroundColor": "#03071a"
     },
@@ -26,7 +27,9 @@
         "NSCameraUsageDescription": "GMIS needs camera access to scan QR codes for attendance.",
         "NSPhotoLibraryUsageDescription": "GMIS needs photo access to update your profile picture.",
         "NSPhotoLibraryAddUsageDescription": "GMIS needs photo access to save images.",
-        "UIBackgroundModes": ["remote-notification"]
+        "UIBackgroundModes": [
+          "remote-notification"
+        ]
       }
     },
     "android": {
@@ -74,16 +77,16 @@
         "expo-build-properties",
         {
           "ios": {
-            "deploymentTarget": "15.1"
+            "deploymentTarget": "16.4"
           },
           "android": {
-            "compileSdkVersion": 35,
-            "targetSdkVersion": 35,
-            "minSdkVersion": 24,
-            "buildToolsVersion": "35.0.0"
+            "compileSdkVersion": 37,
+            "targetSdkVersion": 36,
+            "minSdkVersion": 24
           }
         }
-      ]
+      ],
+      "expo-splash-screen"
     ],
     "experiments": {
       "typedRoutes": true

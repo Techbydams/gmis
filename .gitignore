@@ -1,6 +1,25 @@
-# Worker & build artifacts
-node_modules/
-dist/
+# GMIS monorepo root ignores (sub-projects keep their own .gitignore)
+
+# Supabase CLI local state
+supabase/.temp/
+supabase/.branches/
+
+# Secrets — never commit (gmis-app/.env holds public anon keys only and stays tracked)
 .env
 .env*.local
+**/.env.local
+*.pem
+*.p8
+*.p12
+*.key
+google-play-service-account.json
+
+# Dependencies / build output
+node_modules/
+dist/
+*.tsbuildinfo
 *.log
+
+# OS / editor
+.DS_Store
+Thumbs.db

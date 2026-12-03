@@ -1,72 +1,103 @@
 # AGENTS.md
 
-This file provides guidance to Codex (Codex.ai/code) when working with code in this repository.
+This file provides guidance to Codex and other coding agents when working with code in this repository.
+It mirrors `CLAUDE.md` — keep the two identical apart from this header.
 
 ---
 
 ## What is GMIS
 
-**GMIS (GRASP Management Information System)** is a multi-tenant academic SaaS platform built for Nigerian universities and polytechnics. Each institution gets its own isolated portal (e.g. `estam.gmis.app`) powered by a dedicated Supabase project. The app is cross-platform — React Native (iOS/Android) and web — built with Expo.
+**GMIS (GRASP Management Information System)** is a multi-tenant education SaaS by DAMS Technologies. It began as a Nigerian university/polytechnic portal and is now being extended into a **global, multi-level platform**: one institution can run any mix of Nursery, Primary, Junior/Senior Secondary, Undergraduate and Postgraduate stages, in any country, currency, timezone and language (English + French first).
 
-**Four role-based portals:**
+Each institution gets an isolated portal (e.g. `estamuniversity.gmis.app`) backed by its **own Supabase project** (tenant DB). The app is cross-platform — iOS, Android and web — built with Expo.
+
+**Production constraint:** ESTAM University (`estamuniversity.gmis.app`, tenant ref `lwcwfofplegdgdsvwbus`) is live. Every schema change must be additive/non-destructive for it, ship with a rollback script, and be verified on staging first (see `gmis-app/supabase/migrations/phase0/RUNBOOK.md`).
+
+**Role-based portals** (one codebase, one `AppShell`):
 
 | Role | Primary screens |
 |------|----------------|
-| **Student** | Dashboard, Results, Timetable, Payments, Courses, GPA Calculator, Clearance, Chat, Social, Voting, Calendar |
-| **Lecturer** | Dashboard, My Courses, Grade Entry, Attendance (QR), Timetable, Handouts |
-| **Admin** | Dashboard, Student Approvals, Academic Setup, Results Release, Fees, ID Cards, Elections, News |
-| **Parent** | Dashboard, Child's Results, Fee Status, Attendance, Calendar |
+| **Student / Learner** | Dashboard, Results, Timetable, Payments, Courses, GPA, Clearance, Chat, Social, Voting, Calendar, QR attendance, Transcript |
+| **Lecturer / Teacher** | Dashboard, My Courses, Grade Entry, Attendance (QR + manual), Timetable, Handouts |
+| **Admin** | Dashboard, Approvals, Academic Setup, Sessions, Results, Grading, Fees, Payment Gateways, ID Cards, Elections, News, Bulk Import |
+| **Parent / Guardian** | Dashboard, Child's Results, Fees, Attendance, Calendar |
+| **Platform admin** | `(platform)/dashboard` — applications, categories, templates, provisioning, tenant health |
 
-Each portal shares the same codebase and navigation shell (`AppShell`); role is resolved at login by querying four tenant DB tables in parallel and selecting the matching record.
+Terminology adapts per institution (Student ↔ Pupil, Course ↔ Subject, Semester ↔ Term…) via the Phase 2 i18n/terminology layer — don't hard-code tertiary wording in new screens.
 
 ---
 
 ## Repository Structure
 
-This monorepo has two sub-projects:
+| Path | Stack | Status |
+|------|-------|--------|
+| `gmis-app/` | Expo **SDK 58**, React Native 0.88, React 19.3, Expo Router 58, TypeScript 6, NativeWind 4 | **Active** — all new work |
+| `gmis/` | React + Vite + React Router v7 + Tailwind | **Frozen** (`vite-stable`) — reference only, never modify |
+| `supabase/functions/` | Deno Edge Functions | `verify-payment`, `provision-institution`, `keep-alive` |
+| `workers/provisioning-worker/` | Node 22 + `pg` | HMAC-authenticated worker that creates/migrates tenant Supabase projects |
+| `scripts/phase0/`, `scripts/integration/` | SQL + PowerShell | Staging harnesses, RLS attack tests, live-upgrade verification |
+| `GMIS_*.md` (root) | Docs | Architecture, DB evolution, roadmap, gap analysis, security review, acceptance criteria |
+| `PHASE1_PHASE0_DEPENDENCIES.md`, `PHASE2_*.md` | Docs | Phase contracts and current Phase 2 plan |
 
-| Directory | Stack | Status |
-|-----------|-------|--------|
-| `gmis/` | React + Vite + React Router v7 + Tailwind | **Frozen** on `vite-stable` branch — do not touch |
-| `gmis-app/` | Expo SDK 54 + React Native Web + Expo Router v6 | **Active** on `expo-migration` branch |
+### Branches
 
-All new work happens in `gmis-app/`. The `gmis/` directory exists only as the reference source for porting logic.
+- **`develop`** — the single working branch. It contains `main` + `expo-migration` + Phase 0 + Phase 1 + Phase 2 (WIP) + the SDK 58 upgrade. Branch feature work off `develop` and merge back into it.
+- `main` — production (Vercel). Merge `develop` → `main` only after the acceptance gates below pass.
+- `vite-stable` — frozen legacy app.
+- Older branches (`expo-migration`, `fix/phase-0-security-stabilization`, `feat/phase-1-global-onboarding`, `integration/phase-0-phase-1`, `feat/phase-2-global-academic-structure`, `upgrade/expo-sdk-58`) are fully merged into `develop` and kept only for history.
 
 ---
 
 ## Commands
 
-All commands must be run from `gmis-app/`:
+App (run from `gmis-app/`):
 
 ```bash
-cd gmis-app
-
-# Start dev server (picks platform from flag or prompts)
-npx expo start
-
-# Start web only
-npx expo start --web
-
-# Start Android
-npx expo start --android
-
-# Start iOS
-npx expo start --ios
-
-# TypeScript type-check (no build tool, use tsc directly)
-npx tsc --noEmit
-
-# Install a new package (use npx expo install, not npm install — handles SDK version compat)
-npx expo install <package>
+npx expo start            # dev server (add --web / --android / --ios)
+npx tsc --noEmit          # type-check — must exit 0
+npx expo export -p web    # production web build (what Vercel runs) — must succeed
+npx expo install <pkg>    # add packages (keeps SDK-compatible versions; not plain npm install)
 ```
 
-For the legacy `gmis/` web app:
+Provisioning worker (run from `workers/provisioning-worker/`):
+
 ```bash
-cd gmis
-npm run dev       # Vite dev server
-npm run build     # tsc -b && vite build
-npm run lint      # eslint
+npm ci && npm run build && npm test   # node --test on compiled dist/test
 ```
+
+Legacy app (`gmis/`, read-only reference): `npm run dev | build | lint`.
+
+---
+
+## Roadmap & Phase Status
+
+Full detail: `GMIS_IMPLEMENTATION_ROADMAP.md`, acceptance criteria: `GMIS_ACCEPTANCE_CRITERIA.md`.
+
+| Phase | Scope | Status |
+|-------|-------|--------|
+| 0 | Security remediation, RLS isolation, schema parity, server-verified payments | Done (migrations in `gmis-app/supabase/migrations/phase0/`) |
+| 1 | Global onboarding, 11-state applications, provisioning dispatcher + worker, platform console | Done (`migrations/phase1/`, `components/platform/*`, `lib/phase1/*`) |
+| 2 | i18n/formatters + 5-layer academic structure (stages, levels, divisions, programmes, class sections) | **In progress** — migration `0003`, `lib/i18n`, `lib/formatters.ts` landed; UI steps 2–4 of `PHASE2_IMPLEMENTATION_PLAN.md` pending |
+| 3 | Configurable grading scales, assessment blueprints, progression, report cards (PDF) | Next |
+| 4 | Primary & secondary operations: classes/arms, teaching allocations, assignments, rooms + timetable conflicts | Next |
+| 5 | Multi-guardian portal, safety profiles, age-safe UI | Planned |
+| 6 | Daily/biometric attendance, multi-gateway billing | Planned |
+
+Migrations are numbered, each with a paired `rollback/` script and a `tests/verify_*.sql`:
+
+| # | DB | File |
+|---|----|------|
+| 0001 | tenant + platform | `migrations/phase0/` |
+| 0002 | platform | `migrations/phase1/` |
+| 0003 | tenant | `migrations/phase2/` |
+| 0004 | tenant | `migrations/security/0004_tenant_security_hardening.sql` (rate limits, active-student writes, RPC-only voting, QR isolation, storage ownership) |
+| 0005 | platform | `migrations/security/0005_platform_security_hardening.sql` (org-documents not listable) |
+
+The provisioning worker applies tenant migrations in order (`workers/provisioning-worker/src/sql/tenantBaselineMigrations.ts` + its `Dockerfile` COPY lines). When adding a tenant migration, register it in both places and add it to `scripts/integration/run_integrated_staging.ps1`.
+
+**Staging:** a local Postgres 18 cluster lives at `%LOCALAPPDATA%\gmis-pg18-stage`. Start it with `pg_ctl -D "%LOCALAPPDATA%\gmis-pg18-stage" -o "-p 55432" start`, then run `scripts/integration/run_integrated_staging.ps1` (the full suite must pass). For the worker's real-Postgres lifecycle test, recreate `gmis_e2e_lifecycle_stage`, load `scripts/phase0/staging_harness.sql` into it, and run `GMIS_STAGING_PG=1 npm test`.
+
+**Production rollout** (ESTAM `lwcwfofplegdgdsvwbus`, platform `arbgvtpjcvfcckepdhef`): follow `migrations/phase0/RUNBOOK.md`, which covers backup, dry run, apply in numeric order, verify, and keeping the rollback ready. Never apply untested SQL to production.
 
 ---
 
@@ -74,89 +105,84 @@ npm run lint      # eslint
 
 ### Platform Routing (`gmis-app/app/index.tsx`)
 
-The entry point routes to different sections based on runtime context:
-
-- **Native (iOS/Android):** `/(onboarding)` on first launch, `/(tenant)/login` on return
-- **Web — `gmis.app` (no subdomain):** `/(landing)` marketing page
-- **Web — `estam.gmis.app` (subdomain):** `/(tenant)/login` (school portal)
-- **Web — `localhost`:** `/find-school` (dev school picker)
+- **Native:** `/(onboarding)` on first launch, `/(tenant)/login` afterwards
+- **Web `gmis.app`:** `/(landing)` marketing site
+- **Web `<slug>.gmis.app`:** `/(tenant)/login`
+- **Web `localhost`:** `/find-school` dev picker
 
 ### Route Groups
 
 ```
 app/
-├── (landing)/     — Public marketing page (web only, no auth)
-├── (onboarding)/  — Native first-launch flow
-├── (platform)/    — Platform admin (master DB auth)
-└── (tenant)/      — All school portals (auth-gated)
-    ├── (student)/
-    ├── (admin)/
-    ├── (lecturer)/
-    └── (parent)/
+├── (landing)/     — public marketing site (web)
+├── (onboarding)/  — native first-launch flow
+├── (platform)/    — platform admin (master DB auth; guarded in _layout.tsx)
+├── register.tsx   — institution application (Phase 1, global)
+└── (tenant)/      — school portals (auth-gated in _layout.tsx)
+    ├── (student)/ (admin)/ (lecturer)/ (parent)/
 ```
 
-`(tenant)/_layout.tsx` is the auth gate. It wraps `<AuthProvider>` and redirects unauthenticated users to `/(tenant)/login`.
+### Multi-Tenant Model
 
-### Multi-Tenant Architecture
+`TenantContext` resolves the school from the subdomain (web) or AsyncStorage `gmis:org_slug` (native), reads public org data from the master DB's **`org_public` view** (never `organizations` directly — it is not readable by anon/authenticated), then builds a cached tenant client via `getTenantClient(url, key, slug)` (`lib/supabase.ts`). Use `tenantDb` from `useTenant()` for all school data; the master `supabase` client is only for platform data. Feature entitlements come from the master DB (`get_tenant_features`) and gate routes/nav through `lib/features.ts`.
 
-Each school is an isolated Supabase project. The `TenantContext` resolves the school from:
-1. Subdomain (`estam.gmis.app` → slug `estam`) on web
-2. AsyncStorage key `gmis:org_slug` on native
+### Auth & Roles (`context/AuthContext.tsx`)
 
-After resolution, `getTenantClient(url, key, slug)` in `lib/supabase.ts` returns a cached tenant-specific Supabase client. Always use `tenantDb` (from `useTenant()`) for school data queries — never use the master `supabase` client for tenant data.
-
-### Auth Role Resolution (`context/AuthContext.tsx`)
-
-After sign-in, role is resolved by parallel queries to four tenant tables:
-- `admin_users` (column: `supabase_uid`) — role `'super_admin'` maps to `'admin'`
-- `lecturers` (column: `supabase_uid`)
-- `students` (column: `supabase_uid`)
-- `students` (column: `parent_supabase_uid`) — parent detection, no separate parents table
-
-Students log in with matric number via `signInWithMatric()` which looks up their email first.
+After sign-in, role is resolved by parallel queries on `admin_users`, `lecturers`, `students` (all keyed by `supabase_uid`) and `students.parent_supabase_uid` (parent). `'super_admin'` maps to `'admin'`. Students sign in by matric/admission number through the `lookup_student_by_matric` RPC. Pre-created accounts (admins, lecturers, parents, bulk-imported students) activate through `claim_institution_account(p_role)` in `setup.tsx`.
 
 ### Context Hierarchy
 
 ```
-SafeAreaProvider
-└── ThemeProvider         (useTheme, useThemeColors)
-    └── TenantProvider    (useTenant → tenant, tenantDb, slug)
-        └── AuthProvider  (useAuth → user, signIn, signOut)   ← only inside (tenant)/_layout
+SafeAreaProvider → ThemeProvider → TenantProvider → ToastProvider → (tenant) AuthProvider
 ```
 
 ---
 
-## Critical Database Schema Facts
+## Database Facts (verify before writing queries)
 
-Always verify before writing queries:
+- **RLS is ENABLED on every tenant and platform table.** Never assume open access; new tables must ship with RLS + least-privilege grants.
+- Table names: `organizations` (not organisations). Auth UID column: `supabase_uid`. Parent link: `students.parent_supabase_uid` (Phase 5 moves to `guardians`/`student_guardians`).
+- Privileged operations go through hardened `SECURITY DEFINER` RPCs (`SET search_path = public, pg_catalog`, explicit caller check, `REVOKE ALL FROM PUBLIC`, minimal `GRANT EXECUTE`): `register_student`, `lookup_student_by_matric`, `claim_institution_account`, `record_qr_attendance`, `initiate_student_payment`, `check_slug_available`, `submit_institution_application`, Phase 2 `instantiate_academic_template` / `assign_student_enrollment` / `bulk_assign_cohort_units`.
+- **Payments:** clients may only `SELECT` `student_payments`. Create via `initiate_student_payment` (server derives amount/currency/reference); mark success only via the `verify-payment` Edge Function. Gateway secrets live in server-only tables/Vault — clients read `org_settings_public` / `payment_gateways_public` views.
+- Money is stored in minor units with `currency_minor_units` (XOF = 0, NGN/USD = 2). Use `lib/formatters.ts`, not `amount * 100`.
+- Projects: **platform** `arbgvtpjcvfcckepdhef`; **dev/ESTAM tenant** `lwcwfofplegdgdsvwbus`.
 
-- Table: `organizations` (not `organisations`)
-- Auth UID column: `supabase_uid` (not `user_id`) — on `admin_users`, `lecturers`, `students`
-- Parent: stored as `students.parent_supabase_uid` — no separate `parents` table
-- Admin role value: `'super_admin'` exists and must be mapped to `'admin'`
-- Features: `org_feature_toggles` join table → `features.key`
-- **Platform** Supabase project ref: `arbgvtpjcvfcckepdhef` — `organizations`, platform auth, billing
-- **Tenant** (dev/test school) project ref: `lwcwfofplegdgdsvwbus` — `students`, `lecturers`, `admin_users`, school data
-- RLS is disabled on all tenant tables (replaced by application-level auth gate)
+---
+
+## Security Rules — Non-Negotiable
+
+1. Only `EXPO_PUBLIC_*` variables reach the client bundle — never give a service-role key, gateway secret or worker secret an `EXPO_PUBLIC_` prefix. Secrets live in `gmis-app/.env.local` (gitignored), Supabase function secrets, or the worker's environment.
+2. `gmis-app/.env` is tracked on purpose and may contain **only** the platform URL and anon key.
+3. Any HTML built as a string (print/transcript/receipt/ID card/report card) must pass every DB value through `escapeHtml()` from `lib/helpers.ts`. No `dangerouslySetInnerHTML`.
+4. Never log PII, tokens or lookup results; wrap diagnostic logs in `if (__DEV__)`.
+5. Passwords: Supabase Auth (bcrypt) only — never store or copy passwords into tables. Validate with `isValidPassword` / `PASSWORD_RULE_MESSAGE`.
+6. Web security headers and CSP live in `gmis-app/vercel.json`. The CSP pins the one inline script (`globalThis.__EXPO_ROUTER_HYDRATE__=true;`) by sha256 — if an Expo upgrade changes that script, re-hash it or the web app won't hydrate. New third-party origins (scripts, frames, APIs) must be added there explicitly.
+7. Every new table/RPC needs negative tests in `scripts/phase0/rls_attack_tests.sql`-style harnesses before it ships.
+8. Anonymous or abuse-prone RPCs call `public.enforce_rate_limit(bucket, subject, max, window_seconds)` (subject = `public.request_client_ip()` for anon, `auth.uid()` otherwise). Clients surface errors that start with `rate_limited` as "too many attempts".
+9. Student *write* privileges (registration, voting, posting, chat) use `is_own_active_student()`. Pending or suspended students keep read-only access through `is_own_student()`.
+10. Storage writes must be ownership-scoped by path (`can_write_avatar_object`, `can_write_course_material_object`). Never use bucket-wide `FOR ALL` policies for non-admins.
 
 ---
 
 ## Design System Rules — Non-Negotiable
 
-**Never violate these when writing any screen or component:**
+1. **Colors** only from `theme/tokens.ts` — no raw hex.
+2. **Spacing** only `spacing[n]`; **radius** only `radius.xs…full`.
+3. **Opacity colors** via alpha tokens (`brand.blueAlpha10`), never string concatenation.
+4. **Text** always `<Text variant color weight>` — never raw RN `<Text>`.
+5. **Icons** always `<Icon name>` — never emoji.
+6. **Layout** via `layout.row / fill / centred` from `styles/shared.ts`.
+7. **Theming** via `useTheme()` / `useThemeColors()`.
+8. **Copy & formatting** via `useT()` (`lib/i18n`) and `lib/formatters.ts` for currency/dates in new or touched screens.
 
-1. **Colors** — only from `theme/tokens.ts`. No raw hex strings.
-2. **Spacing** — only `spacing[n]` from tokens. No raw numbers.
-3. **Border radius** — only `radius.xs/sm/md/lg/xl/2xl/3xl/full` from tokens.
-4. **Opacity colors** — use `brand.blueAlpha10` etc. Never `brand.blue + "22"`.
-5. **Text** — always `<Text variant="..." color="..." weight="...">`. Never raw `<RNText>`.
-6. **Icons** — always `<Icon name="...">` (Ionicons wrapper). Never emoji as icons.
-7. **Layout utilities** — use `layout.row`, `layout.fill`, `layout.centred` etc. from `styles/shared.ts`.
-8. **Theming** — `useTheme()` for `isDark`, `useThemeColors()` for the color palette.
+### Animation & 3D
+
+- `gsap` is used for marketing/landing motion (web only, lazy-loaded).
+- **Three.js** is the 3D/animation engine (`three`, `@react-three/fiber` 9, `expo-gl`). Always render through `components/three/ThreeCanvas` (Metro picks `.native.tsx` on devices). It honours reduced motion via `lib/three/useReducedMotion`. Read `lib/three/README.md` first. Metro's static web export does **not** code-split `import()`, so any 3D reachable from a route ships in the shared bundle unless async routes are enabled. Check with `npx expo export -p web`.
 
 ### File Watermark
 
-Every file in `gmis-app/` must include this comment block:
+Every file in `gmis-app/` starts with:
 
 ```ts
 /* · · · · · · · · · · · · · · · · · · · · · · · · · · · · ·
@@ -166,51 +192,25 @@ Every file in `gmis-app/` must include this comment block:
 
 ---
 
-## Path Aliases (`gmis-app/tsconfig.json`)
+## Path Aliases
 
-`@/` maps to `gmis-app/`:
+`@/` → `gmis-app/` (`@/components/ui`, `@/components/layout`, `@/context/*`, `@/lib/*`, `@/theme/*`, `@/types/*`, `@/styles/*`).
 
-```ts
-@/components/ui     → gmis-app/components/ui
-@/components/layout → gmis-app/components/layout
-@/context/*         → gmis-app/context/*
-@/lib/*             → gmis-app/lib/*
-@/theme/*           → gmis-app/theme/*
-@/types/*           → gmis-app/types/*
-@/styles/*          → gmis-app/styles/*
-```
+## Files Managed by the Design System — Do Not Refactor
 
----
-
-## Files Managed by Design System — Do Not Refactor
-
-These files are considered finalized. Only modify for bug fixes or additions — never structural refactoring:
-
-- `theme/tokens.ts` — all design tokens
-- `styles/shared.ts` — layout utilities
-- `components/ui/**` — the entire UI component library
-- `components/layout/**` — AppShell, Sidebar, BottomNav, PageHeader, DrawerOverlay
-- `context/AuthContext.tsx`
-- `context/TenantContext.tsx`
+`theme/tokens.ts`, `styles/shared.ts`, `components/ui/**`, `components/layout/**`, `context/AuthContext.tsx`, `context/TenantContext.tsx` — bug fixes and additive changes only.
 
 ---
 
 ## Environment Variables
 
-**`gmis-app/.env`** — public, committed to git (anon keys only):
-```
-EXPO_PUBLIC_SUPABASE_URL=        # Platform Supabase URL  (arbgvtpjcvfcckepdhef)
-EXPO_PUBLIC_SUPABASE_ANON_KEY=   # Platform anon key
-```
+**`gmis-app/.env`** (tracked, public): `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY` (platform project).
 
-**`gmis-app/.env.local`** — gitignored, secrets only:
-```
-SUPABASE_PLATFORM_SERVICE_ROLE_KEY=   # Platform service role key
-SUPABASE_TENANT_URL=                  # Dev/test tenant URL  (lwcwfofplegdgdsvwbus)
-SUPABASE_TENANT_SERVICE_ROLE_KEY=     # Dev/test tenant service role key
-```
+**`gmis-app/.env.local`** (gitignored, secrets, local tooling only): `SUPABASE_PLATFORM_SERVICE_ROLE_KEY`, `SUPABASE_TENANT_URL`, `SUPABASE_TENANT_SERVICE_ROLE_KEY`.
 
-Tenant credentials for all schools are loaded at runtime from the `organizations` table — not from env vars. `.env.local` tenant vars are only for local dev/testing.
+**Provisioning worker / Edge Functions** (set as deployment secrets, never in the repo): `SUPABASE_MANAGEMENT_TOKEN`, `SUPABASE_ORG_ID`, `SUPABASE_DEFAULT_REGION`, `PLATFORM_SUPABASE_URL`, `PLATFORM_SERVICE_ROLE_KEY`, `PROVISIONING_WORKER_URL`, `PROVISIONING_WORKER_SIGNING_SECRET`, `PROVISIONING_EMAIL_API_KEY` (see `workers/provisioning-worker/.env.example`).
+
+Tenant credentials for each school are resolved at runtime from the master DB, never from env vars.
 
 ---
 
@@ -218,32 +218,28 @@ Tenant credentials for all schools are loaded at runtime from the `organizations
 
 | File | Purpose |
 |------|---------|
-| `lib/supabase.ts` | `supabase` (master client), `getTenantClient(url,key,slug)`, `clearTenantClientCache()` |
-| `lib/helpers.ts` | `isValidEmail`, `isValidMatric`, `isValidPassword`, `getTenantSlug()`, `redirectToTenant()` |
-| `lib/responsive.ts` | `useResponsive()` → `showSidebar`, `showBottomNav`, `gridCols`, `pagePadding` |
-| `lib/grading.ts` | GPA / CGPA calculation helpers |
+| `lib/supabase.ts` | `supabase` (master), `getTenantClient()`, `clearTenantClientCache()` |
+| `lib/helpers.ts` | validators (`isValidEmail/Matric/Password`), `escapeHtml`, `generateUuidV4`, tenant slug helpers |
+| `lib/formatters.ts` | currency (minor units), tz-aware date/number formatting |
+| `lib/i18n/` | `LocalizationProvider`, `useT()`, `en`/`fr` dictionaries |
+| `lib/features.ts` | feature entitlement gating for routes/nav |
+| `lib/phase1/*` | platform onboarding/provisioning API + catalog types |
+| `lib/grading.ts` | legacy GPA/CGPA helpers (replaced by the Phase 3 grading engine) |
+| `lib/responsive.ts` | `useResponsive()` layout breakpoints |
 
 ---
 
-## Current Build Progress
+## Acceptance Gates (every phase, before merging to `main`)
 
-Last completed: **Step 15 — Platform Admin Dashboard**
+1. `npx tsc --noEmit` exits 0 in `gmis-app/`; `npx expo export -p web` succeeds.
+2. Worker tests pass (`workers/provisioning-worker`).
+3. `git diff --name-only main -- gmis/` is empty.
+4. New migrations have rollback + verify SQL and pass on staging before touching production.
+5. ESTAM regression across Student, Lecturer, Admin and Parent flows.
+6. Design-system and security rules above are respected.
 
-All portals are fully implemented with real Supabase data queries, design system tokens, and role-based routing.
+## Pending (outside the phase plan)
 
-**Screens implemented:**
-- Auth flow: `find-school`, `(tenant)/login`, `(tenant)/admin-login`, `(tenant)/signup`, `(tenant)/setup`
-- Student portal (19 screens): dashboard, results, payments, courses, timetable, gpa, clearance, ai, social, chat, voting, settings, calendar, profile, qr-attendance, notifications, course-form, transcript, more
-- Admin portal (17 screens): dashboard, approvals, students, academic, sessions, results, grading, fees, payment-gateway, elections, idcards, news, notifications, timetable, bulk-import, settings, more
-- Lecturer portal (8 screens): dashboard, courses, course-detail, attendance, results, students, timetable, more
-- Parent portal (6 screens): dashboard, results, payments, attendance, calendar, more
-- Platform admin: `(platform)/dashboard` (741 lines — full org management, approvals, feature toggles, billing)
-- Landing page: `(landing)/index.tsx` (luxury redesign — bento grid, liquid glass, persona switcher)
-
-**Pending:**
-- Step 16 — EAS Build (production iOS/Android build configuration)
-- Mockup images: generate when Gemini quota resets, place in `assets/mockups/`, uncomment require() lines in `(landing)/index.tsx`
-- Automation: `provision-institution` Edge Function + "Provision Portal" button (see `supabase/AUTOMATION-PROPOSAL.md`)
-- Google Sign-In (deferred — integrate after EAS build is set up)
-
-When picking up a pending step, port the equivalent screen from `gmis/src/` as the reference implementation.
+- EAS production build: run `eas init`, fill Apple/Google submit credentials in `eas.json`.
+- Google Sign-In (after EAS).
+- Landing mockup images in `assets/mockups/`.

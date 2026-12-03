@@ -5,6 +5,21 @@
 
 ---
 
+## Status — 2026-12-03
+
+All work is consolidated on the **`develop`** branch: main, expo-migration, Phase 0, Phase 1, Phase 2 (WIP) and the Expo SDK 58 upgrade.
+
+| Phase | Status |
+| :--- | :--- |
+| 0 | Done. Staging and live-parity suites pass. |
+| 1 | Done. Provisioning worker passes 7/7, including the real Postgres lifecycle test. |
+| 2 | In progress. Migration `0003`, i18n and formatters have landed; UI steps 2–4 of `PHASE2_IMPLEMENTATION_PLAN.md` remain. |
+| Security hardening | `0004` (tenant) and `0005` (platform) added from the 2026-12-03 audit, and verified on staging with rollback. **Not yet applied to production.** |
+| 3–4 | Next: grading engine, report cards, primary and secondary operations. |
+| 5–6 | Planned. |
+
+---
+
 ## Dependency Graph Overview
 
 ```

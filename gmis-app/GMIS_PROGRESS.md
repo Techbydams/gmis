@@ -1,3 +1,5 @@
+> **SUPERSEDED (2026-12-03):** this tracker stops at the April 2026 Vite→Expo migration. Current status, phases and rules live in the repo-root `CLAUDE.md` and `GMIS_IMPLEMENTATION_ROADMAP.md`.
+
 # GMIS Build Progress
 
 > Auto-maintained tracker. Open this first in every new chat session.

@@ -8,6 +8,7 @@
    · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
 import { Platform } from "react-native";
+import { formatCurrency, getActiveLocaleConfig } from "@/lib/formatters";
 
 // ── Validation ─────────────────────────────────────────────
 export function isValidEmail(value: string): boolean {
@@ -60,7 +61,13 @@ export function formatNumber(n: number): string {
   return String(n);
 }
 
+// Legacy name kept for existing call sites: formats in the active institution's
+// currency (registered by TenantContext). NGN schools keep the exact old output.
 export function formatNaira(amount: number): string {
+  const cfg = getActiveLocaleConfig();
+  if (cfg?.currencyCode && cfg.currencyCode.toUpperCase() !== "NGN") {
+    return formatCurrency(amount, cfg);
+  }
   return new Intl.NumberFormat("en-NG", {
     style:                 "currency",
     currency:              "NGN",
@@ -70,8 +77,10 @@ export function formatNaira(amount: number): string {
 
 export function formatDate(dateStr: string): string {
   if (!dateStr) return "—";
+  const cfg = getActiveLocaleConfig();
   try {
-    return new Intl.DateTimeFormat("en-NG", {
+    return new Intl.DateTimeFormat(cfg?.locale || "en-NG", {
+      ...(cfg?.timezone ? { timeZone: cfg.timezone } : {}),
       day:   "numeric",
       month: "short",
       year:  "numeric",

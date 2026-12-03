@@ -11,7 +11,7 @@ import {
   buildSupavisorConfig,
   runTransactionalTenantMigrations,
 } from "../src/adapters/postgresRunner.js";
-import { loadCanonicalTenantMigrations } from "../src/sql/tenantBaselineMigrations.js";
+import { loadCanonicalTenantMigrations, TENANT_MIGRATION_FILES, TENANT_SCHEMA_VERSION } from "../src/sql/tenantBaselineMigrations.js";
 import { runProvisioningPipeline } from "../src/services/provisionPipeline.js";
 import { createWorkerHttpHandler } from "../src/server.js";
 import type {
@@ -552,15 +552,24 @@ test("AC-1.4 BYO & Secret Isolation: Executes identical schema_migrations on byo
   }
 });
 
-test("Phase 0, Phase 2 & 0004 Parity: Worker loads canonical tenant-setup.sql, 0001, 0003 and 0004 security hardening", async () => {
+test("Tenant migration parity: worker loads every registered migration in strictly increasing order", async () => {
   const migrations = loadCanonicalTenantMigrations();
-  assert.equal(migrations.length, 4);
+  assert.deepEqual(migrations.map((m) => m.version), TENANT_MIGRATION_FILES.map((m) => m.version));
   assert.equal(migrations[0].version, "0000_tenant_canonical_baseline");
-  assert.equal(migrations[1].version, "0001_tenant_phase0_security_and_parity");
-  assert.equal(migrations[2].version, "0003_tenant_phase2_global_academic_structure");
-  assert.equal(migrations[3].version, "0004_tenant_security_hardening");
+  assert.equal(migrations[migrations.length - 1].version, TENANT_SCHEMA_VERSION);
+  const nums = migrations.map((m) => Number(m.version.slice(0, 4)));
+  for (let i = 1; i < nums.length; i++) assert.ok(nums[i] > nums[i - 1], `migration order: ${migrations[i].version}`);
+  for (const m of migrations) {
+    assert.ok(m.sql.length > 100, `${m.version} must have SQL`);
+    assert.ok(m.version === "0000_tenant_canonical_baseline" || m.sql.includes(m.version.slice(0, 4)),
+      `${m.version} file header should mention its number`);
+  }
+  const byVersion = Object.fromEntries(migrations.map((m) => [m.version, m.sql]));
   for (const hardening of ["enforce_rate_limit", "cast_election_vote", "resolve_attendance_code", "is_own_active_student", "can_write_avatar_object"]) {
-    assert.ok(migrations[3].sql.includes(hardening), `0004 must define ${hardening}`);
+    assert.ok(byVersion["0004_tenant_security_hardening"].includes(hardening), `0004 must define ${hardening}`);
+  }
+  for (const fn of ["assign_student_enrollment", "is_active_admin", "current_lecturer_id", "next_level_id"]) {
+    assert.ok(byVersion["0006_tenant_phase2_completion"].includes(fn), `0006 must define ${fn}`);
   }
 
   const combined = migrations.map((m) => m.sql).join("\n");

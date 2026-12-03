@@ -12,8 +12,21 @@ import { Stack }      from "expo-router";
 import { StatusBar }  from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ThemeProvider, useTheme } from "@/context/ThemeContext";
-import { TenantProvider }          from "@/context/TenantContext";
+import { TenantProvider, useTenant } from "@/context/TenantContext";
 import { ToastProvider }           from "@/components/ui";
+import { LocalizationProvider }    from "@/lib/i18n";
+import type { ReactNode }          from "react";
+
+// Language: institution default (org_settings.default_language) → English.
+// A per-user preference can override via useT().changeLanguage().
+function InstitutionLocalization({ children }: { children: ReactNode }) {
+  const { tenant } = useTenant();
+  return (
+    <LocalizationProvider language={tenant?.config?.defaultLanguage ?? "en"}>
+      {children}
+    </LocalizationProvider>
+  );
+}
 
 function AppContent() {
   const { isDark } = useTheme();
@@ -31,9 +44,11 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <ThemeProvider>
         <TenantProvider>
-          <ToastProvider>
-            <AppContent />
-          </ToastProvider>
+          <InstitutionLocalization>
+            <ToastProvider>
+              <AppContent />
+            </ToastProvider>
+          </InstitutionLocalization>
         </TenantProvider>
       </ThemeProvider>
     </SafeAreaProvider>

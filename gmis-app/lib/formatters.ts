@@ -37,17 +37,36 @@ const DEFAULT_LOCALE = 'en-NG';
 const DEFAULT_TZ = 'Africa/Lagos';
 const DEFAULT_MINOR_UNITS = 2;
 
+// ─── Active institution config ───────────────────────────────────────────────
+// TenantContext registers the current school's locale config here so formatters
+// called without an explicit cfg (and legacy helpers) follow the institution.
+
+let activeConfig: InstitutionLocaleConfig | null = null;
+
+export function setActiveLocaleConfig(cfg: InstitutionLocaleConfig | null): void {
+  activeConfig = cfg;
+}
+
+export function getActiveLocaleConfig(): InstitutionLocaleConfig | null {
+  return activeConfig;
+}
+
+function pick(cfg?: InstitutionLocaleConfig | null): InstitutionLocaleConfig | null {
+  return cfg ?? activeConfig;
+}
+
 function resolveLocale(cfg?: InstitutionLocaleConfig | null): string {
-  return cfg?.locale || DEFAULT_LOCALE;
+  return pick(cfg)?.locale || DEFAULT_LOCALE;
 }
 
 function resolveCurrency(cfg?: InstitutionLocaleConfig | null): string {
-  return cfg?.currencyCode || DEFAULT_CURRENCY;
+  return pick(cfg)?.currencyCode || DEFAULT_CURRENCY;
 }
 
 function resolveMinorUnits(cfg?: InstitutionLocaleConfig | null): number {
-  if (cfg?.currencyMinorUnits !== undefined && cfg.currencyMinorUnits !== null) {
-    return cfg.currencyMinorUnits;
+  const c = pick(cfg);
+  if (c?.currencyMinorUnits !== undefined && c?.currencyMinorUnits !== null) {
+    return c.currencyMinorUnits;
   }
   // Known zero-decimal currencies
   const zeroDecimal = ['JPY', 'KRW', 'VND', 'CLP', 'BIF', 'DJF', 'GNF', 'ISK', 'KMF', 'MGA', 'PYG', 'RWF', 'UGX', 'VUV', 'XAF', 'XOF', 'XPF'];
@@ -60,7 +79,7 @@ function resolveMinorUnits(cfg?: InstitutionLocaleConfig | null): number {
 }
 
 function resolveTimezone(cfg?: InstitutionLocaleConfig | null): string {
-  return cfg?.timezone || DEFAULT_TZ;
+  return pick(cfg)?.timezone || DEFAULT_TZ;
 }
 
 // ─── Minor-unit helpers ───────────────────────────────────────────────────────

@@ -24,7 +24,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase, getTenantClient } from "@/lib/supabase";
 import { getTenantSlug } from "@/lib/helpers";
-import type { TenantInfo, Organization } from "@/types";
+import { setActiveLocaleConfig } from "@/lib/formatters";
+import type { TenantInfo, Organization, InstitutionConfig } from "@/types";
 
 const STORED_SLUG_KEY = "gmis:org_slug";
 const STORED_ORG_KEY  = (slug: string) => `gmis:org_cache:${slug}`;
@@ -62,6 +63,7 @@ async function fetchEntitlements(
   disabledModules: string[];
   features: string[];
   featuresLoaded: boolean;
+  config?: InstitutionConfig;
 }> {
   let masterFeatures: string[] = [];
   let featuresLoaded = false;
@@ -94,14 +96,24 @@ async function fetchEntitlements(
     }
   }
 
-  // Load campus-level disabled_modules from safe projection if available
+  // Load campus-level disabled_modules (+ Phase 2 institution config when the
+  // tenant has migration 0003) from the safe public projection.
+  let config: InstitutionConfig | undefined;
   try {
-    const { data: cfg } = await tenantClient
+    const full = await tenantClient
       .from("org_settings_public")
-      .select("disabled_modules")
+      .select(`disabled_modules, ${PHASE2_CONFIG_COLUMNS}`)
       .maybeSingle();
-    if (Array.isArray((cfg as any)?.disabled_modules)) {
-      disabledModules = (cfg as any).disabled_modules as string[];
+    let row: any = full.data;
+    if (full.error) {
+      // Pre-Phase-2 tenant: config columns don't exist yet.
+      const legacy = await tenantClient.from("org_settings_public").select("disabled_modules").maybeSingle();
+      row = legacy.data;
+    } else if (row) {
+      config = toInstitutionConfig(row);
+    }
+    if (Array.isArray(row?.disabled_modules)) {
+      disabledModules = row.disabled_modules as string[];
     }
   } catch {
     // Safe ignore prior to schema migration
@@ -110,7 +122,37 @@ async function fetchEntitlements(
   const disabledSet = new Set(disabledModules);
   const features = masterFeatures.filter((k) => !disabledSet.has(k));
 
-  return { masterFeatures, disabledModules, features, featuresLoaded };
+  return { masterFeatures, disabledModules, features, featuresLoaded, config };
+}
+
+const PHASE2_CONFIG_COLUMNS =
+  "institution_category, enabled_stages, country_code, currency_code, currency_minor_units, " +
+  "locale, timezone, default_language, date_format, terminology_overrides";
+
+function toInstitutionConfig(row: any): InstitutionConfig {
+  return {
+    institutionCategory:  row.institution_category ?? null,
+    enabledStages:        Array.isArray(row.enabled_stages) ? row.enabled_stages : [],
+    countryCode:          row.country_code ?? null,
+    currencyCode:         row.currency_code ?? null,
+    currencyMinorUnits:   typeof row.currency_minor_units === "number" ? row.currency_minor_units : null,
+    locale:               row.locale ?? null,
+    timezone:             row.timezone ?? null,
+    defaultLanguage:      row.default_language ?? null,
+    dateFormat:           row.date_format ?? null,
+    terminologyOverrides: row.terminology_overrides && typeof row.terminology_overrides === "object"
+      ? row.terminology_overrides : {},
+  };
+}
+
+function registerLocale(config: InstitutionConfig | undefined) {
+  setActiveLocaleConfig(config ? {
+    currencyCode:       config.currencyCode,
+    currencyMinorUnits: config.currencyMinorUnits,
+    locale:             config.locale,
+    timezone:           config.timezone,
+    dateFormat:         config.dateFormat,
+  } : null);
 }
 
 // ── Provider ───────────────────────────────────────────────
@@ -123,6 +165,7 @@ export function TenantProvider({ children }: { children: ReactNode }) {
 
   const applyEntitlements = useCallback(async (orgId: string | undefined, client: SupabaseClient) => {
     const ent = await fetchEntitlements(orgId, client);
+    if (ent.config) registerLocale(ent.config);
     setTenant((prev) => prev ? {
       ...prev,
       id:              orgId ?? prev.id,
@@ -130,6 +173,7 @@ export function TenantProvider({ children }: { children: ReactNode }) {
       masterFeatures:  ent.masterFeatures,
       disabledModules: ent.disabledModules,
       featuresLoaded:  ent.featuresLoaded,
+      config:          ent.config ?? prev.config,
     } : prev);
   }, []);
 
@@ -165,6 +209,8 @@ export function TenantProvider({ children }: { children: ReactNode }) {
     const preloadedFeatures = Array.isArray(cachedAny.features) ? cachedAny.features : [];
     const preloadedMaster   = Array.isArray(cachedAny.masterFeatures) ? cachedAny.masterFeatures : preloadedFeatures;
     const preloadedDisabled = Array.isArray(cachedAny.disabledModules) ? cachedAny.disabledModules : [];
+    const preloadedConfig   = cachedAny.config as InstitutionConfig | undefined;
+    registerLocale(preloadedConfig);
 
     setTenant({
       id:                org.id,
@@ -178,6 +224,7 @@ export function TenantProvider({ children }: { children: ReactNode }) {
       masterFeatures:    preloadedMaster,
       disabledModules:   preloadedDisabled,
       featuresLoaded:    Boolean(cachedAny.featuresLoaded),
+      config:            preloadedConfig,
     });
     setSlug(org.slug);
     setError(null);
@@ -290,6 +337,7 @@ export function TenantProvider({ children }: { children: ReactNode }) {
   );
 
   const clearTenant = useCallback(() => {
+    registerLocale(undefined);
     setTenant(null);
     setTenantDb(null);
     setSlug(null);

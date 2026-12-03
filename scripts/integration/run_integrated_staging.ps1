@@ -109,6 +109,13 @@ Invoke-Sql 'gmis_tenant_stage' 'scripts/phase0/rls_attack_tests.sql' 'Phase 0 RL
 Invoke-Sql 'gmis_tenant_stage' "$sec/rollback/0004_tenant_security_hardening_rollback.sql" '0004 tenant rollback'
 Invoke-Sql 'gmis_tenant_stage' "$sec/0004_tenant_security_hardening.sql" '0004 tenant reapply'
 
+Write-Host '=== 8b. 0006 PHASE 2 COMPLETION (TENANT) ==='
+Invoke-Sql 'gmis_tenant_stage' "$p2/0006_tenant_phase2_completion.sql" '0006 phase 2 completion'
+Invoke-Sql 'gmis_tenant_stage' "$p2/0006_tenant_phase2_completion.sql" '0006 idempotency'
+Invoke-Sql 'gmis_tenant_stage' "$p2/tests/verify_0006_phase2_completion.sql" '0006 verification'
+Invoke-Sql 'gmis_tenant_stage' "$p2/rollback/0006_tenant_phase2_completion_rollback.sql" '0006 rollback'
+Invoke-Sql 'gmis_tenant_stage' "$p2/0006_tenant_phase2_completion.sql" '0006 reapply'
+
 Write-Host '=== 9. 0005 PLATFORM SECURITY HARDENING ==='
 Invoke-Sql 'gmis_platform_stage' "$sec/0005_platform_security_hardening.sql" '0005 platform hardening'
 Invoke-Sql 'gmis_platform_stage' "$sec/0005_platform_security_hardening.sql" '0005 platform hardening idempotency'

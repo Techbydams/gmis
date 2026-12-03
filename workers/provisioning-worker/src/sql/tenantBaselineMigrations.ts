@@ -27,7 +27,7 @@ import { fileURLToPath } from "node:url";
 import type { ApplicationDetail, TemplateSeedData } from "../types.js";
 import type { MigrationScript, ParameterizedQuery } from "../adapters/postgresRunner.js";
 
-export const TENANT_SCHEMA_VERSION = "0004_tenant_security_hardening";
+export const TENANT_SCHEMA_VERSION = "0006_tenant_phase2_completion";
 
 const STAGE_DEFAULT_MAP: Record<string, { label: string; ageTier: "early_childhood" | "child" | "teen" | "adult" }> = {
   nursery: { label: "Nursery / Early Years", ageTier: "early_childhood" },
@@ -125,43 +125,30 @@ function resolveCanonicalFile(relativeFromSupabaseDir: string, overrideDir?: str
   );
 }
 
-export function loadCanonicalTenantMigrations(overrideSupabaseDir?: string): MigrationScript[] {
-  const setupSqlPath = resolveCanonicalFile("tenant-setup.sql", overrideSupabaseDir);
-  const phase0SqlPath = resolveCanonicalFile(
-    "migrations/phase0/0001_tenant_phase0_security_and_parity.sql",
-    overrideSupabaseDir,
-  );
-  const phase2SqlPath = resolveCanonicalFile(
-    "migrations/phase2/0003_tenant_phase2_global_academic_structure.sql",
-    overrideSupabaseDir,
-  );
-  const securitySqlPath = resolveCanonicalFile(
-    "migrations/security/0004_tenant_security_hardening.sql",
-    overrideSupabaseDir,
-  );
+/**
+ * Ordered tenant migrations applied to every newly provisioned school.
+ * To add one: append it here (version = file name without .sql). The Dockerfile
+ * copies the whole migrations/ folder, so no other worker change is needed.
+ */
+export const TENANT_MIGRATION_FILES: ReadonlyArray<{ version: string; path: string; description: string }> = [
+  { version: "0000_tenant_canonical_baseline", path: "tenant-setup.sql",
+    description: "GMIS canonical tenant schema baseline (gmis-app/supabase/tenant-setup.sql)" },
+  { version: "0001_tenant_phase0_security_and_parity", path: "migrations/phase0/0001_tenant_phase0_security_and_parity.sql",
+    description: "GMIS Phase 0 tenant RLS isolation, secret isolation, payment RPCs & schema parity" },
+  { version: "0003_tenant_phase2_global_academic_structure", path: "migrations/phase2/0003_tenant_phase2_global_academic_structure.sql",
+    description: "GMIS Phase 2 global 5-layer academic structure, multi-stage calendars & adaptive i18n/terminology" },
+  { version: "0004_tenant_security_hardening", path: "migrations/security/0004_tenant_security_hardening.sql",
+    description: "GMIS tenant security hardening: RPC rate limits, active-student writes, RPC-only voting, QR code isolation, storage ownership" },
+  { version: "0006_tenant_phase2_completion", path: "migrations/phase2/0006_tenant_phase2_completion.sql",
+    description: "GMIS Phase 2 completion: caller helpers, progression links, assign_student_enrollment" },
+];
 
-  return [
-    {
-      version: "0000_tenant_canonical_baseline",
-      description: "GMIS canonical tenant schema baseline (gmis-app/supabase/tenant-setup.sql)",
-      sql: readFileSync(setupSqlPath, "utf8"),
-    },
-    {
-      version: "0001_tenant_phase0_security_and_parity",
-      description: "GMIS Phase 0 tenant RLS isolation, secret isolation, payment RPCs & schema parity",
-      sql: readFileSync(phase0SqlPath, "utf8"),
-    },
-    {
-      version: "0003_tenant_phase2_global_academic_structure",
-      description: "GMIS Phase 2 global 5-layer academic structure, multi-stage calendars & adaptive i18n/terminology",
-      sql: readFileSync(phase2SqlPath, "utf8"),
-    },
-    {
-      version: "0004_tenant_security_hardening",
-      description: "GMIS tenant security hardening: RPC rate limits, active-student writes, RPC-only voting, QR code isolation, storage ownership",
-      sql: readFileSync(securitySqlPath, "utf8"),
-    },
-  ];
+export function loadCanonicalTenantMigrations(overrideSupabaseDir?: string): MigrationScript[] {
+  return TENANT_MIGRATION_FILES.map((m) => ({
+    version: m.version,
+    description: m.description,
+    sql: readFileSync(resolveCanonicalFile(m.path, overrideSupabaseDir), "utf8"),
+  }));
 }
 
 export function buildTenantSeedQueries(

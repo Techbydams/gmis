@@ -51,6 +51,22 @@ export interface TenantInfo {
   masterFeatures?:   string[];
   disabledModules?:  string[];
   featuresLoaded?:   boolean;
+  /** Phase 2 institution configuration from org_settings_public (absent on pre-0003 tenants). */
+  config?:           InstitutionConfig;
+}
+
+// ── Institution configuration (Phase 2, org_settings_public) ──
+export interface InstitutionConfig {
+  institutionCategory:  string | null;   // university | polytechnic | combined_k12 | primary …
+  enabledStages:        string[];        // stage keys, e.g. ["nursery","primary"]
+  countryCode:          string | null;
+  currencyCode:         string | null;
+  currencyMinorUnits:   number | null;
+  locale:               string | null;
+  timezone:             string | null;
+  defaultLanguage:      string | null;
+  dateFormat:           string | null;
+  terminologyOverrides: Record<string, string>;
 }
 
 // ── Tenant DB — Student ────────────────────────────────────

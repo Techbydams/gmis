@@ -116,6 +116,14 @@ Invoke-Sql 'gmis_tenant_stage' "$p2/tests/verify_0006_phase2_completion.sql" '00
 Invoke-Sql 'gmis_tenant_stage' "$p2/rollback/0006_tenant_phase2_completion_rollback.sql" '0006 rollback'
 Invoke-Sql 'gmis_tenant_stage' "$p2/0006_tenant_phase2_completion.sql" '0006 reapply'
 
+Write-Host '=== 8c. 0007 GRADING ENGINE (TENANT) ==='
+$p3 = 'gmis-app/supabase/migrations/phase3'
+Invoke-Sql 'gmis_tenant_stage' "$p3/0007_tenant_grading_engine.sql" '0007 grading engine'
+Invoke-Sql 'gmis_tenant_stage' "$p3/0007_tenant_grading_engine.sql" '0007 idempotency'
+Invoke-Sql 'gmis_tenant_stage' "$p3/tests/verify_0007_grading_engine.sql" '0007 verification (AC-3.1/3.2, locking, access)'
+Invoke-Sql 'gmis_tenant_stage' "$p3/rollback/0007_tenant_grading_engine_rollback.sql" '0007 rollback'
+Invoke-Sql 'gmis_tenant_stage' "$p3/0007_tenant_grading_engine.sql" '0007 reapply'
+
 Write-Host '=== 9. 0005 PLATFORM SECURITY HARDENING ==='
 Invoke-Sql 'gmis_platform_stage' "$sec/0005_platform_security_hardening.sql" '0005 platform hardening'
 Invoke-Sql 'gmis_platform_stage' "$sec/0005_platform_security_hardening.sql" '0005 platform hardening idempotency'

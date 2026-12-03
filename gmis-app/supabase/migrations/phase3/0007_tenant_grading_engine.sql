@@ -353,14 +353,14 @@ BEGIN
     ca_score, exam_score, grade, grade_point, remark,
     period_id, class_section_id, grading_scale_id, blueprint_id,
     assessment_breakdown, max_possible, grade_remark,
-    is_submitted, submitted_at, published
+    is_submitted, submitted_at, is_locked, published
   ) VALUES (
-    p_student_id, p_course_id, v_lecturer, p_actor, v_session, v_semester,
+    p_student_id, p_course_id, v_lecturer, public.current_lecturer_id(), v_session, v_semester,
     v_total - v_exam, v_exam, v_grade.label,
     v_grade.grade_point, CASE WHEN NOT v_complete THEN 'incomplete' WHEN v_grade.is_pass THEN 'pass' ELSE 'fail' END,
     p_period_id, v_section, v_scale_id, v_bp_id,
     v_breakdown, v_scale.score_max, v_grade.remark,
-    p_finalize, CASE WHEN p_finalize THEN NOW() END, FALSE
+    p_finalize, CASE WHEN p_finalize THEN NOW() END, p_finalize, FALSE
   )
   ON CONFLICT (student_id, course_id, session, semester) DO UPDATE SET
     ca_score             = EXCLUDED.ca_score,
@@ -375,9 +375,10 @@ BEGIN
     assessment_breakdown = EXCLUDED.assessment_breakdown,
     max_possible         = EXCLUDED.max_possible,
     grade_remark         = EXCLUDED.grade_remark,
-    uploaded_by          = EXCLUDED.uploaded_by,
+    uploaded_by          = COALESCE(EXCLUDED.uploaded_by, public.results.uploaded_by),
     is_submitted         = public.results.is_submitted OR EXCLUDED.is_submitted,
-    submitted_at         = COALESCE(public.results.submitted_at, EXCLUDED.submitted_at);
+    submitted_at         = COALESCE(public.results.submitted_at, EXCLUDED.submitted_at),
+    is_locked            = public.results.is_locked OR EXCLUDED.is_locked;
 
   RETURN jsonb_build_object('student_id', p_student_id, 'score', v_total, 'grade', v_grade.label,
     'grade_point', v_grade.grade_point, 'is_pass', v_grade.is_pass, 'complete', v_complete);

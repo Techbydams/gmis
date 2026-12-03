@@ -568,6 +568,9 @@ test("Tenant migration parity: worker loads every registered migration in strict
   for (const hardening of ["enforce_rate_limit", "cast_election_vote", "resolve_attendance_code", "is_own_active_student", "can_write_avatar_object"]) {
     assert.ok(byVersion["0004_tenant_security_hardening"].includes(hardening), `0004 must define ${hardening}`);
   }
+  for (const fn of ["grading_scales", "submit_assessment_scores", "grade_for_score", "award_classes", "seed_grading_preset"]) {
+    assert.ok(byVersion["0007_tenant_grading_engine"].includes(fn), `0007 must define ${fn}`);
+  }
   for (const fn of ["assign_student_enrollment", "is_active_admin", "current_lecturer_id", "next_level_id"]) {
     assert.ok(byVersion["0006_tenant_phase2_completion"].includes(fn), `0006 must define ${fn}`);
   }

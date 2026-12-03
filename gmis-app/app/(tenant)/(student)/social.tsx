@@ -18,6 +18,7 @@ import {
   StyleSheet, RefreshControl, KeyboardAvoidingView,
   Platform, Image, ActivityIndicator, Pressable,
 } from "react-native";
+import type { TextInputInstance } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useAuth }   from "@/context/AuthContext";
@@ -182,7 +183,7 @@ function ComposeModal({
 }) {
   const { colors } = useTheme();
   const insets     = useSafeAreaInsets();
-  const inputRef   = useRef<TextInput>(null);
+  const inputRef   = useRef<TextInputInstance>(null);
 
   useEffect(() => {
     if (visible) setTimeout(() => inputRef.current?.focus(), 150);

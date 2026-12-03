@@ -465,7 +465,7 @@ const styles = StyleSheet.create({
   cornerBR: { bottom: 0, right: 0, borderTopWidth: 0, borderLeftWidth: 0, borderBottomRightRadius: radius.md },
   scanHint: { color: "#ffffffcc", fontSize: fontSize.sm, textAlign: "center", marginTop: spacing[6] },
   resultOverlay: {
-    ...StyleSheet.absoluteFillObject, backgroundColor: "#00000099",
+    ...StyleSheet.absoluteFill, backgroundColor: "#00000099",
     alignItems: "center", justifyContent: "center", padding: spacing[6],
   },
   resultIcon: { width: 80, height: 80, borderRadius: 40, alignItems: "center", justifyContent: "center" },

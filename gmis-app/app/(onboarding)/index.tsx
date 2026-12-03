@@ -20,6 +20,7 @@ import {
   Image,
   Platform,
 } from "react-native";
+import type { ScrollViewInstance } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter }    from "expo-router";
 import { Text, Button } from "@/components/ui";
@@ -87,7 +88,7 @@ export default function Onboarding() {
   const { colors, isDark } = useTheme();
   const GMIS_LOGO       = isDark ? GMIS_LOGO_DARK : GMIS_LOGO_LIGHT;
   const [page, setPage] = useState(0);
-  const scrollRef       = useRef<ScrollView>(null);
+  const scrollRef       = useRef<ScrollViewInstance>(null);
 
   // Per-dot width animations
   const dotAnims = useRef(

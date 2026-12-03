@@ -7,6 +7,7 @@ import {
   View, ScrollView, TextInput, TouchableOpacity,
   StyleSheet, KeyboardAvoidingView, Platform,
 } from "react-native";
+import type { ScrollViewInstance } from "react-native";
 import { useRouter }  from "expo-router";
 import { useAuth }    from "@/context/AuthContext";
 import { useTenant }  from "@/context/TenantContext";
@@ -37,7 +38,7 @@ export default function AIAssistant() {
   ]);
   const [input,   setInput]   = useState("");
   const [sending, setSending] = useState(false);
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
 
   const shellUser = { name: user?.email || "Student", role: "student" as const };
 

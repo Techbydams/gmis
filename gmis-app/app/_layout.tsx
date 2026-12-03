@@ -19,11 +19,9 @@ function AppContent() {
   const { isDark } = useTheme();
   return (
     <>
-      <StatusBar
-        style={isDark ? "light" : "dark"}
-        backgroundColor={isDark ? "#03071a" : "#f0f4ff"}
-      />
-      <Stack screenOptions={{ headerShown: false }} />
+      {/* SDK 58: expo-status-bar no longer accepts backgroundColor (edge-to-edge is default) */}
+      <StatusBar style={isDark ? "light" : "dark"} />
+      <Stack id={undefined} screenOptions={{ headerShown: false }} />
     </>
   );
 }

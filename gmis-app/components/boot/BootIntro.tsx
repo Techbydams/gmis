@@ -2,26 +2,29 @@
    GMIS · A product of DAMS Technologies · gmis.app
    · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
-// iOS/Android launch hand-off. The native splash (app.json: splash.png on
-// dark.bg.primary) stays up until `ready`; then this overlay — the same image,
-// same size, same background — takes over without a visible jump, settles with
+// iOS/Android launch hand-off. The native splash (app.json expo-splash-screen:
+// splash-logo.png on light.bg.primary, splash-logo-dark.png on dark.bg.primary,
+// following the phone's appearance) stays up until `ready`; then this overlay —
+// the same image, size and background — takes over without a jump, settles with
 // a soft pulse ring and fades into the app. ~900 ms; a plain 180 ms fade when
 // the device asks for reduced motion. Web never renders it.
 
 import { useEffect, useState } from "react";
-import { Platform, StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, useColorScheme, View } from "react-native";
 import * as SplashScreen from "expo-splash-screen";
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from "react-native-reanimated";
 import { useReducedMotion } from "@/lib/three/useReducedMotion";
-import { brand, dark, radius } from "@/theme/tokens";
+import { brand, dark, light, radius } from "@/theme/tokens";
 
-const SPLASH = require("@/assets/splash.png");
-const LOGO_W = 200; // matches app.json expo-splash-screen.imageWidth
+const SPLASH_LIGHT = require("@/assets/splash-logo.png");
+const SPLASH_DARK = require("@/assets/splash-logo-dark.png");
+const LOGO_W = 180; // matches app.json expo-splash-screen imageWidth
 
 if (Platform.OS !== "web") SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export function BootIntro({ ready }: { ready: boolean }) {
   const reduced = useReducedMotion();
+  const isDark = useColorScheme() === "dark";
   const [done, setDone] = useState(Platform.OS === "web");
   const logoScale = useSharedValue(1);
   const logoOpacity = useSharedValue(1);
@@ -54,9 +57,9 @@ export function BootIntro({ ready }: { ready: boolean }) {
 
   if (done) return null;
   return (
-    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.center, { backgroundColor: dark.bg.primary, zIndex: 999 }, veilStyle]}>
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.center, { backgroundColor: isDark ? dark.bg.primary : light.bg.primary, zIndex: 999 }, veilStyle]}>
       <Animated.View style={[s.ring, { borderColor: brand.blue }, ringStyle]} />
-      <Animated.Image source={SPLASH} resizeMode="contain" style={[{ width: LOGO_W, height: LOGO_W }, logoStyle]} />
+      <Animated.Image source={isDark ? SPLASH_DARK : SPLASH_LIGHT} resizeMode="contain" style={[{ width: LOGO_W, height: LOGO_W }, logoStyle]} />
       <View />
     </Animated.View>
   );
@@ -64,5 +67,5 @@ export function BootIntro({ ready }: { ready: boolean }) {
 
 const s = StyleSheet.create({
   center: { alignItems: "center", justifyContent: "center" },
-  ring:   { position: "absolute", width: LOGO_W, height: LOGO_W, borderRadius: radius.full, borderWidth: 2 },
+  ring:   { position: "absolute", width: LOGO_W * 1.15, height: LOGO_W * 1.15, borderRadius: radius.full, borderWidth: 2 },
 });

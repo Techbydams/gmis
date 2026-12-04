@@ -89,6 +89,8 @@ export const ROUTE_FEATURE_MAP: Record<string, string> = {
   "/(tenant)/(parent)/payments":     FEATURE_KEYS.PAYMENTS,
   "/(tenant)/(parent)/attendance":   FEATURE_KEYS.ATTENDANCE,
   "/(tenant)/(parent)/calendar":     FEATURE_KEYS.CALENDAR,
+  "/(tenant)/(parent)/messages":     FEATURE_KEYS.PARENT_PORTAL,
+  "/(tenant)/(lecturer)/messages":   FEATURE_KEYS.PARENT_PORTAL,
 };
 
 /** Evaluates whether a route/feature is permitted by Master entitlements AND campus preferences. */

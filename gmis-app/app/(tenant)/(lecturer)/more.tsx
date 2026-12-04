@@ -1,11 +1,11 @@
 ﻿// ============================================================
-// GMIS â€” Lecturer More Menu
+// GMIS — Lecturer More Menu
 // Route: /(tenant)/(lecturer)/more
 // ============================================================
 
-/* Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â·
-   GMIS Â· A product of DAMS Technologies Â· gmis.app
-   Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· */
+/* · · · · · · · · · · · · · · · · · · · · · · · · · · · · ·
+   GMIS · A product of DAMS Technologies · gmis.app
+   · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
 import { useState, useMemo } from "react";
 import { View, ScrollView, TouchableOpacity, StyleSheet, Image, Alert, ActivityIndicator } from "react-native";
@@ -31,6 +31,7 @@ const MORE_ITEMS: { label: string; icon: IconName; href: string; description: st
   { label: "Upload Results",icon: "action-upload",  href: "/(tenant)/(lecturer)/results",    description: "Enter and submit student grades"    },
   { label: "My Class",      icon: "nav-students",   href: "/(tenant)/(lecturer)/my-class",   description: "Class roster, report cards & comments" },
   { label: "Assignments",   icon: "content-file",   href: "/(tenant)/(lecturer)/assignments", description: "Set, collect & grade homework" },
+  { label: "Parent messages", icon: "nav-chat",     href: "/(tenant)/(lecturer)/messages",    description: "Replies to parents & guardians" },
   { label: "QR Attendance", icon: "nav-attendance", href: "/(tenant)/(lecturer)/attendance", description: "Take attendance manually or by QR"  },
   { label: "Student List",  icon: "nav-students",   href: "/(tenant)/(lecturer)/students",   description: "View enrolled students"             },
   { label: "Timetable",     icon: "nav-timetable",  href: "/(tenant)/(lecturer)/timetable",  description: "View your teaching schedule"        },

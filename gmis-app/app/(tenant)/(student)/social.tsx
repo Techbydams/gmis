@@ -12,6 +12,7 @@
    GMIS · A product of DAMS Technologies · gmis.app
    · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
+import { AgeGate } from "@/components/guardians/AgeGate";
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import {
   View, FlatList, TouchableOpacity, TextInput, Modal,
@@ -340,7 +341,7 @@ function CommentsModal({
 }
 
 // ── Main screen ────────────────────────────────────────────
-export default function StudentSocial() {
+function StudentSocial() {
   const router            = useRouter();
   const { user, signOut } = useAuth();
   const { tenant, slug }  = useTenant();
@@ -647,3 +648,7 @@ const styles = StyleSheet.create({
     flexShrink:   0,
   },
 });
+
+export default function StudentSocialScreen() {
+  return <AgeGate feature="Social feed"><StudentSocial /></AgeGate>;
+}

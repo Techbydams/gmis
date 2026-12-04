@@ -1,6 +1,6 @@
-﻿/* Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â·
-   GMIS Â· A product of DAMS Technologies Â· gmis.app
-   Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· */
+﻿/* · · · · · · · · · · · · · · · · · · · · · · · · · · · · ·
+   GMIS · A product of DAMS Technologies · gmis.app
+   · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
 import { useState, useEffect, useMemo } from "react";
 import { View, ScrollView, TouchableOpacity, StyleSheet, RefreshControl } from "react-native";
@@ -103,7 +103,7 @@ export default function AdminPaystack() {
                           {student ? `${student.first_name} ${student.last_name}` : "Unknown student"}
                         </Text>
                         <Text variant="micro" color="muted">
-                          {student?.matric_number ? `${student.matric_number} Â· ` : ""}{p.reference}
+                          {student?.matric_number ? `${student.matric_number} · ` : ""}{p.reference}
                         </Text>
                         <Text variant="micro" color="muted">{timeAgo(p.created_at)}</Text>
                       </View>

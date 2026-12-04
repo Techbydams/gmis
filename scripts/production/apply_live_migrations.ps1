@@ -1,10 +1,11 @@
 # GMIS — apply pending migrations to a LIVE project (RUNBOOK: backup first).
-#   .\scripts\production\apply_live_migrations.ps1 -Target estam      (0003, 0006, 0007, 0008, 0009)
+#   .\scripts\production\apply_live_migrations.ps1 -Target estam -Only 0010   (only the pending file)
+#   .\scripts\production\apply_live_migrations.ps1 -Target estam      (all tenant files 0003, 0006-0010)
 #   .\scripts\production\apply_live_migrations.ps1 -Target platform   (0005)
 # 1. Dry run: every file in ONE transaction that is rolled back (nothing changes).
 # 2. You type APPLY.  3. Each file is applied in order (each is its own transaction).
 # Needs the project's Session pooler connection string (typed, never saved).
-param([Parameter(Mandatory)][ValidateSet('estam', 'platform')][string]$Target)
+param([Parameter(Mandatory)][ValidateSet('estam', 'platform')][string]$Target, [string[]]$Only)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $m = Join-Path $root 'gmis-app/supabase/migrations'
@@ -14,9 +15,15 @@ $plan = @{
       "$m/phase2/0006_tenant_phase2_completion.sql",
       "$m/phase3/0007_tenant_grading_engine.sql",
       "$m/phase3/0008_tenant_report_cards_progression.sql",
-      "$m/phase4/0009_tenant_k12_operations.sql") }
+      "$m/phase4/0009_tenant_k12_operations.sql",
+      "$m/phase5/0010_tenant_guardians_safety.sql") }
   platform = @{ ref = 'arbgvtpjcvfcckepdhef'; files = @("$m/security/0005_platform_security_hardening.sql") }
 }[$Target]
+if ($Only) {
+  $plan.files = @($plan.files | Where-Object { $leaf = Split-Path -Leaf $_; @($Only | Where-Object { $leaf.StartsWith($_) }).Count -gt 0 })
+  if ($plan.files.Count -eq 0) { throw "No migration matches -Only $($Only -join ',')" }
+}
+Write-Host "Files: $(($plan.files | ForEach-Object { Split-Path -Leaf $_ }) -join ', ')"
 
 $psql = 'psql'
 if (-not (Get-Command psql -ErrorAction SilentlyContinue)) { $psql = 'C:\Program Files\PostgreSQL\18\bin\psql.exe' }

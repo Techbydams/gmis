@@ -1,6 +1,6 @@
-﻿/* Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â·
-   GMIS Â· A product of DAMS Technologies Â· gmis.app
-   Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· */
+﻿/* · · · · · · · · · · · · · · · · · · · · · · · · · · · · ·
+   GMIS · A product of DAMS Technologies · gmis.app
+   · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
 import { useState, useMemo, useRef, useCallback } from "react";
 import {
@@ -222,7 +222,7 @@ export default function LecturerHandouts() {
                   <Icon name="action-upload" size="lg" color={colors.text.muted} />
                   <View>
                     <Text variant="label" color="secondary">Tap to select file</Text>
-                    <Text variant="micro" color="muted">PDF, DOC, PPT, JPG Â· max 20 MB</Text>
+                    <Text variant="micro" color="muted">PDF, DOC, PPT, JPG · max 20 MB</Text>
                   </View>
                 </View>
               )}
@@ -231,7 +231,7 @@ export default function LecturerHandouts() {
             <View style={[layout.row, { gap: spacing[3] }]}>
               <Button label="Cancel" variant="ghost" size="sm" onPress={() => { setShowUpload(false); setPendingFile(null); setUploadTitle(""); setUploadCourse(""); }} />
               <Button
-                label={uploading ? "Uploadingâ€¦" : "Upload"}
+                label={uploading ? "Uploading…" : "Upload"}
                 variant="primary"
                 size="sm"
                 loading={uploading}
@@ -304,7 +304,7 @@ export default function LecturerHandouts() {
                   <Text variant="micro" color="muted" numberOfLines={1}>{h.file_name}</Text>
                   <View style={[layout.row, { gap: spacing[3], marginTop: spacing[1] }]}>
                     {course && <Badge label={course.course_code} variant="blue" size="sm" />}
-                    <Text variant="micro" color="muted">{fmtSize(h.file_size)} Â· {date}</Text>
+                    <Text variant="micro" color="muted">{fmtSize(h.file_size)} · {date}</Text>
                   </View>
                 </View>
                 {h.file_url && Platform.OS === "web" && (

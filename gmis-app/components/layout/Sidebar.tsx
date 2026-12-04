@@ -85,6 +85,7 @@ export const parentNav: NavItem[] = [
   { label: "Payments",   icon: "nav-payments",   href: "/(tenant)/(parent)/payments"   },
   { label: "Attendance", icon: "nav-attendance", href: "/(tenant)/(parent)/attendance" },
   { label: "Calendar",   icon: "nav-calendar",   href: "/(tenant)/(parent)/calendar"   },
+  { label: "Messages",   icon: "nav-chat",       href: "/(tenant)/(parent)/messages"   },
 ];
 
 // ── Nav Row ────────────────────────────────────────────────

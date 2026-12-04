@@ -1,6 +1,6 @@
-﻿/* Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â·
-   GMIS Â· A product of DAMS Technologies Â· gmis.app
-   Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· */
+﻿/* · · · · · · · · · · · · · · · · · · · · · · · · · · · · ·
+   GMIS · A product of DAMS Technologies · gmis.app
+   · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
 import { useState, useMemo, useCallback } from "react";
 import { View, ScrollView, TouchableOpacity, TextInput, StyleSheet, RefreshControl, Alert } from "react-native";
@@ -212,10 +212,10 @@ export default function LecturerResults() {
               <Card>
                 <View style={[layout.rowBetween, { marginBottom: spacing[3], flexWrap: "wrap", gap: spacing[2] }]}>
                   <View>
-                    <Text variant="label" weight="bold" color="primary">{selectedCourse?.course_code} â€” Scores</Text>
+                    <Text variant="label" weight="bold" color="primary">{selectedCourse?.course_code} — Scores</Text>
                     {lockedCourses.has(selected!) && (
                       <Text variant="micro" color={submittedCourses.has(selected!) ? "success" : "warning"}>
-                        {submittedCourses.has(selected!) ? "âœ“ Submitted to admin" : "Locked by admin"}
+                        {submittedCourses.has(selected!) ? "✓ Submitted to admin" : "Locked by admin"}
                       </Text>
                     )}
                   </View>
@@ -224,7 +224,7 @@ export default function LecturerResults() {
                       <TouchableOpacity onPress={() => saveScores(false)} disabled={saving || submitting} activeOpacity={0.75}
                         style={[styles.saveBtn, { backgroundColor: saved ? colors.status.successBg : colors.bg.hover, borderWidth: 1, borderColor: saved ? colors.status.successBorder : colors.border.DEFAULT }]}>
                         <Text style={{ color: saved ? colors.status.success : colors.text.secondary, fontWeight: fontWeight.bold, fontSize: fontSize.sm }}>
-                          {saving ? "Savingâ€¦" : saved ? "Saved âœ“" : "Save Draft"}
+                          {saving ? "Saving…" : saved ? "Saved ✓" : "Save Draft"}
                         </Text>
                       </TouchableOpacity>
                       <TouchableOpacity onPress={() => {
@@ -235,7 +235,7 @@ export default function LecturerResults() {
                       }} disabled={saving || submitting} activeOpacity={0.75}
                         style={[styles.saveBtn, { backgroundColor: brand.blue }]}>
                         <Text style={{ color: "#fff", fontWeight: fontWeight.bold, fontSize: fontSize.sm }}>
-                          {submitting ? "Submittingâ€¦" : "Submit"}
+                          {submitting ? "Submitting…" : "Submit"}
                         </Text>
                       </TouchableOpacity>
                     </View>
@@ -285,7 +285,7 @@ export default function LecturerResults() {
                           maxLength={3}
                         />
                         <Text variant="label" weight="bold" color={total >= 50 ? "success" : "error"} style={styles.scoreCol}>
-                          {(sc.ca || sc.exam) ? total : "â€”"}
+                          {(sc.ca || sc.exam) ? total : "—"}
                         </Text>
                       </View>
                     );

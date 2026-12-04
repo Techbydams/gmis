@@ -1,13 +1,13 @@
 ﻿// ============================================================
-// GMIS â€” Organisation Admin Dashboard
+// GMIS — Organisation Admin Dashboard
 // Route: /(tenant)/(admin)/dashboard
 // Real data: admin_users, students, lecturers, courses,
 //            semester_registrations, results, fee_structure
 // ============================================================
 
-/* Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â·
-   GMIS Â· A product of DAMS Technologies Â· gmis.app
-   Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· */
+/* · · · · · · · · · · · · · · · · · · · · · · · · · · · · ·
+   GMIS · A product of DAMS Technologies · gmis.app
+   · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { View, ScrollView, TouchableOpacity, StyleSheet, RefreshControl, Image } from "react-native";
@@ -71,7 +71,7 @@ export default function AdminDashboard() {
     return getTenantClient(tenant.supabase_url, tenant.supabase_anon_key, slug!);
   }, [tenant, slug]);
 
-  // Load once on first focus â€” prevents reload on every navigation
+  // Load once on first focus — prevents reload on every navigation
   useAutoLoad(() => { if (db && user) load(); }, [db, user], { hasData: !!adminUser });
 
   const load = async (isRefresh = false) => {
@@ -171,9 +171,9 @@ export default function AdminDashboard() {
         <Text variant="heading" color="primary">
           Welcome, {adminUser?.full_name?.split(" ")[0] || "Admin"}
         </Text>
-        <Text variant="caption" color="muted">{tenant?.name} Â· Admin Portal</Text>
+        <Text variant="caption" color="muted">{tenant?.name} · Admin Portal</Text>
 
-        {/* Stats â€” 2Ã—2 grid */}
+        {/* Stats — 2×2 grid */}
         <View style={[layout.row, { gap: spacing[3] }]}>
           <StatCard icon="user-student"   label="Active students"  value={String(stats.students)}  color="brand"   style={{ flex: 1 }} />
           <StatCard icon="status-pending" label="Pending approval" value={String(stats.pending)}   color={stats.pending > 0 ? "warning" : "success"} style={{ flex: 1 }} />
@@ -192,14 +192,14 @@ export default function AdminDashboard() {
                 <Badge label={String(pendingList.length)} variant="amber" size="sm" />
               </View>
               <TouchableOpacity onPress={() => router.push("/(tenant)/(admin)/approvals" as any)} activeOpacity={0.7}>
-                <Text variant="caption" color="link">View all â†’</Text>
+                <Text variant="caption" color="link">View all →</Text>
               </TouchableOpacity>
             </View>
             {pendingList.map((s, i) => (
               <View key={s.id} style={[layout.rowBetween, { paddingVertical: spacing[3], borderBottomWidth: i < pendingList.length - 1 ? 1 : 0, borderBottomColor: colors.border.subtle }]}>
                 <View style={layout.fill}>
                   <Text variant="label" weight="semibold" color="primary">{s.first_name} {s.last_name}</Text>
-                  <Text variant="micro" color="muted">{s.matric_number} Â· {s.email}</Text>
+                  <Text variant="micro" color="muted">{s.matric_number} · {s.email}</Text>
                 </View>
                 <TouchableOpacity
                   onPress={() => approveStudent(s.id)}
@@ -235,7 +235,7 @@ export default function AdminDashboard() {
         </View>
 
         <Text variant="micro" color="muted" align="center" style={{ marginBottom: spacing[4] }}>
-          GMIS Admin Â· A product of DAMS Technologies
+          GMIS Admin · A product of DAMS Technologies
         </Text>
       </ScrollView>
     </AppShell>

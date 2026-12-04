@@ -21,6 +21,7 @@ import { EmptyNote } from "@/components/academic/shared";
 import { LearnerAssignments } from "@/components/assignments/LearnerAssignments";
 import { UpgradeNotice } from "@/components/reports/UpgradeNotice";
 import { hasAssignments } from "@/lib/assignments/api";
+import { loadMyWards } from "@/lib/guardians/api";
 
 export default function ParentAssignments() {
   const router = useRouter();
@@ -38,7 +39,7 @@ export default function ParentAssignments() {
     (async () => {
       const ok = await hasAssignments(db);
       if (ok) {
-        const { data } = await db.from("students").select("id, first_name, last_name").eq("parent_supabase_uid", user.id).order("first_name");
+        const data = (await loadMyWards(db, user.id).catch(() => [])).map((w) => ({ id: w.student_id, first_name: w.first_name, last_name: w.last_name }));
         const list = ((data ?? []) as any[]).map((s) => ({ value: s.id, label: `${s.first_name ?? ""} ${s.last_name ?? ""}`.trim() }));
         setWards(list); setSelected(list[0]?.value ?? "");
       }

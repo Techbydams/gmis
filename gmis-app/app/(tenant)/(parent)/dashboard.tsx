@@ -1,14 +1,14 @@
 ﻿// ============================================================
-// GMIS â€” Parent Portal Dashboard
+// GMIS — Parent Portal Dashboard
 // Route: /(tenant)/(parent)/dashboard
 // Parent sees all wards linked to their supabase_uid
 // (students.parent_supabase_uid = auth user's id)
 // Tables: students, results, student_payments, attendance_records
 // ============================================================
 
-/* Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â·
-   GMIS Â· A product of DAMS Technologies Â· gmis.app
-   Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· */
+/* · · · · · · · · · · · · · · · · · · · · · · · · · · · · ·
+   GMIS · A product of DAMS Technologies · gmis.app
+   · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
 import { useState, useEffect, useMemo } from "react";
 import { View, ScrollView, TouchableOpacity, StyleSheet, RefreshControl } from "react-native";
@@ -22,6 +22,8 @@ import { Icon } from "@/components/ui/Icon";
 import { AppShell } from "@/components/layout";
 import { useTheme }      from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
+import { loadMyWards } from "@/lib/guardians/api";
+import { LinkChildCard } from "@/components/guardians/LinkChildCard";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 
@@ -63,11 +65,14 @@ export default function ParentDashboard() {
     if (!isRefresh) setLoading(true);
 
     try {
-      // Find all wards linked to this parent via parent_supabase_uid
-      const { data: wardsData } = await db
-        .from("students")
-        .select("id, first_name, last_name, matric_number, level, status, gpa, cgpa, department_id")
-        .eq("parent_supabase_uid", user.id);
+      // Wards: verified guardian links (Phase 5) or the legacy parent link
+      const links = await loadMyWards(db, user.id).catch(() => []);
+      const ids   = links.map((l) => l.student_id);
+      const { data: wardsData } = ids.length
+        ? await db.from("students")
+            .select("id, first_name, last_name, matric_number, level, status, gpa, cgpa, department_id")
+            .in("id", ids)
+        : { data: [] as any[] };
 
       if (!wardsData?.length) {
         setLoading(false);
@@ -132,8 +137,9 @@ export default function ParentDashboard() {
           <Icon name="user-parent" size="3xl" color={colors.text.muted} />
           <Text variant="title" color="primary" align="center" style={{ marginTop: spacing[4], marginBottom: spacing[2] }}>No wards found</Text>
           <Text variant="body" color="secondary" align="center" style={{ maxWidth: 320 }}>
-            No students are linked to your account. Ask your ward to include your email during registration.
+            No learners are linked to your account yet. If the school gave you a guardian code, enter it below.
           </Text>
+          {db ? <View style={{ width: "100%", maxWidth: 420, marginTop: spacing[5] }}><LinkChildCard db={db} onLinked={() => load()} /></View> : null}
         </View>
       </AppShell>
     );
@@ -151,9 +157,9 @@ export default function ParentDashboard() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} tintColor={brand.blue} />}
       >
         <Text variant="heading" color="primary">Parent Dashboard</Text>
-        <Text variant="caption" color="muted">{tenant?.name} Â· {wards.length} ward{wards.length > 1 ? "s" : ""} linked</Text>
+        <Text variant="caption" color="muted">{tenant?.name} · {wards.length} ward{wards.length > 1 ? "s" : ""} linked</Text>
 
-        {/* Ward selector â€” if multiple wards */}
+        {/* Ward selector — if multiple wards */}
         {wards.length > 1 && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
             <View style={[layout.row, { gap: spacing[3] }]}>
@@ -192,7 +198,7 @@ export default function ParentDashboard() {
                 <View style={layout.fill}>
                   <Text variant="subtitle" weight="bold" color="primary">{activeWard.first_name} {activeWard.last_name}</Text>
                   <Text variant="caption" color="muted">{activeWard.matric_number}</Text>
-                  {activeWard.dept_name && <Text variant="caption" color="muted">{activeWard.dept_name} Â· {activeWard.level} Level</Text>}
+                  {activeWard.dept_name && <Text variant="caption" color="muted">{activeWard.dept_name} · {activeWard.level} Level</Text>}
                   <Badge
                     label={activeWard.status.charAt(0).toUpperCase() + activeWard.status.slice(1)}
                     variant={activeWard.status === "active" ? "green" : "amber"}
@@ -215,14 +221,14 @@ export default function ParentDashboard() {
               <Card style={[layout.fill, { alignItems: "center", padding: spacing[4] }]}>
                 <Text variant="micro" color="muted" style={{ textTransform: "uppercase", letterSpacing: 1 }}>Fees</Text>
                 <Text style={{ fontSize: fontSize["2xl"], fontWeight: fontWeight.black, color: ws?.paid === ws?.total && (ws?.total ?? 0) > 0 ? colors.status.success : colors.status.warning, marginTop: spacing[1] }}>
-                  {ws ? `${ws.paid}/${ws.total}` : "â€”"}
+                  {ws ? `${ws.paid}/${ws.total}` : "—"}
                 </Text>
                 <Text variant="micro" color="muted">Items paid</Text>
               </Card>
               <Card style={[layout.fill, { alignItems: "center", padding: spacing[4] }]}>
                 <Text variant="micro" color="muted" style={{ textTransform: "uppercase", letterSpacing: 1 }}>Attendance</Text>
                 <Text style={{ fontSize: fontSize["2xl"], fontWeight: fontWeight.black, color: (ws?.attendance ?? 0) >= 75 ? colors.status.success : colors.status.warning, marginTop: spacing[1] }}>
-                  {ws?.attendance ? `${ws.attendance}%` : "â€”"}
+                  {ws?.attendance ? `${ws.attendance}%` : "—"}
                 </Text>
                 <Text variant="micro" color="muted">This semester</Text>
               </Card>

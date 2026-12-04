@@ -1,12 +1,12 @@
 ﻿// ============================================================
-// GMIS â€” Lecturer Course Detail
+// GMIS — Lecturer Course Detail
 // Route: /(tenant)/(lecturer)/course-detail?id=<course_id>
 // Shows enrolled students + quick links for this course
 // ============================================================
 
-/* Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â·
-   GMIS Â· A product of DAMS Technologies Â· gmis.app
-   Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· */
+/* · · · · · · · · · · · · · · · · · · · · · · · · · · · · ·
+   GMIS · A product of DAMS Technologies · gmis.app
+   · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
 import { useState, useEffect, useMemo } from "react";
 import { View, ScrollView, StyleSheet } from "react-native";
@@ -84,7 +84,7 @@ export default function CourseDetail() {
                 </View>
                 <View style={layout.fill}>
                   <Text variant="subtitle" weight="bold" color="primary">{course.course_name}</Text>
-                  <Text variant="caption" color="muted">{course.level} Level Â· {course.semester} Â· {course.credit_units} units</Text>
+                  <Text variant="caption" color="muted">{course.level} Level · {course.semester} · {course.credit_units} units</Text>
                 </View>
               </View>
               {course.description && (

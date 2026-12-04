@@ -35,6 +35,7 @@ $steps = @(
   @("$m/phase3/0007_tenant_grading_engine.sql", '0007'),
   @("$m/phase3/0008_tenant_report_cards_progression.sql", '0008'),
   @("$m/phase4/0009_tenant_k12_operations.sql", '0009'),
+  @("$m/phase5/0010_tenant_guardians_safety.sql", '0010'),
   @('scripts/staging/staging_platform_shim.sql', 'platform stand-in')
 )
 foreach ($s in $steps) {

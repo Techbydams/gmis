@@ -8,6 +8,8 @@
 //  · "Add to Home Screen" opens full screen, with no browser bar.
 //  · Public pages (marketing site) scroll the document itself, so
 //    mobile browsers can shrink their address bar while scrolling.
+// Touch screens: form fields are at least 16px, otherwise iOS Safari
+// zooms the page in on focus and leaves it zoomed (sign-in, register).
 // No inline <script> here: the CSP only allows Expo's hydration
 // script by hash (see vercel.json).
 // ============================================================
@@ -22,6 +24,7 @@ html{-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
 html:has(.gm-root),html:has(.gm-root) body{height:auto;min-height:100%;overflow:visible;background:${light.bg.card}}
 html:has(.gm-root) body{overflow-x:clip}
 html:has(.gm-root) #root{height:auto;min-height:100%;display:block}
+@media (pointer:coarse){input,textarea,select{font-size:max(16px,1em)!important}}
 `;
 
 export default function Root({ children }: { children: ReactNode }) {

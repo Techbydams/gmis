@@ -66,7 +66,7 @@ export function StudentDashboardMock() {
           <Tile k="CGPA" v="3.62" sub="▲ 0.14 this session" tone={m.emeraldInk} />
           <Tile k="Courses registered" v="8" sub="21 units" />
           <Tile k="Attendance" v="92%" sub="Above 75% minimum" tone={m.emeraldInk} />
-          <Tile k="Fees balance" v="₦0" sub="Fully paid" tone={m.emeraldInk} />
+          <Tile k="Fees balance" v="$0" sub="Fully paid" tone={m.emeraldInk} />
         </div>
         <div className="gm-row2">
           <div className="gm-tile">
@@ -196,7 +196,7 @@ function AttendanceMock() {
 
 // ── Fees ──────────────────────────────────────────────────
 function FeesMock() {
-  const rows = [["Amara Nwosu", "ND2", "₦185,000", "₦0", "Paid"], ["Kelechi Uzo", "ND1", "₦210,000", "₦60,000", "Part-paid"], ["Fatima Sani", "HND1", "₦240,000", "₦240,000", "Owing"], ["David Ojo", "ND2", "₦185,000", "₦0", "Paid"]];
+  const rows = [["Amara Nwosu", "ND2", "$185,000", "$0", "Paid"], ["Kelechi Uzo", "ND1", "$210,000", "$60,000", "Part-paid"], ["Fatima Sani", "HND1", "$240,000", "$240,000", "Owing"], ["David Ojo", "ND2", "$185,000", "$0", "Paid"]];
   const c: Record<string, "emerald" | "gold" | "coral"> = { Paid: "emerald", "Part-paid": "gold", Owing: "coral" };
   return (
     <div className="gm-app" style={{ position: "relative" }}>
@@ -205,8 +205,8 @@ function FeesMock() {
       <div className="gm-app-main">
         <Top title="School fees · 2025/2026" sub="Paid into the institution's Paystack account" />
         <div className="gm-tiles">
-          <Tile k="Collected" v="₦184.2m" tone={m.emeraldInk} sub="via Paystack" /><Tile k="Outstanding" v="₦41.7m" tone={m.coral} sub="612 students" />
-          <Tile k="Collection rate" v="82%" /><Tile k="Platform cut" v="₦0" tone={m.emeraldInk} sub="Always" />
+          <Tile k="Collected" v="$184.2m" tone={m.emeraldInk} sub="Paid online" /><Tile k="Outstanding" v="$41.7m" tone={m.coral} sub="612 students" />
+          <Tile k="Collection rate" v="82%" /><Tile k="Platform cut" v="$0" tone={m.emeraldInk} sub="Always" />
         </div>
         <div className="gm-tile"><div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}><span>Collection progress</span><strong style={{ color: m.ink }}>82%</strong></div><div className="gm-bar" style={{ marginTop: 8 }}><i style={{ width: "82%" }} /></div></div>
         <div className="gm-tile" style={{ padding: 0, overflow: "auto" }}>
@@ -340,7 +340,7 @@ export function PhoneMock({ variant = "student" }: { variant?: "student" | "pare
             ? [["nav-courses", "My courses", "4 this semester"], ["academic-result", "Score entry", "2 courses pending"], ["nav-handouts", "Handouts", "3 shared"]]
             : variant === "parent"
             ? [["nav-payments", "Fees", "Fully paid"], ["nav-attendance", "Attendance", "92% this term"], ["nav-calendar", "Next event", "Mid-term break · Fri"]]
-            : [["nav-results", "Results released", "First semester · tap to view"], ["nav-payments", "Fees", "₦0 balance"], ["nav-timetable", "Up next", "STA 211 · 13:00 · Hall B"]]
+            : [["nav-results", "Results released", "First semester · tap to view"], ["nav-payments", "Fees", "$0 balance"], ["nav-timetable", "Up next", "STA 211 · 13:00 · Hall B"]]
           ).map(([ic, a, b]) => (
             <div key={a} className="gm-tile" style={{ display: "flex", gap: 12, alignItems: "center", padding: 12 }}>
               <span className="gm-ico blue" style={{ width: 34, height: 34 }}><Icon name={ic as IconName} size={16} color={m.blue} /></span>

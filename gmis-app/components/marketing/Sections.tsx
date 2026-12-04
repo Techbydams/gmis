@@ -77,7 +77,7 @@ export function SolutionGrid({ items = SOLUTIONS }: { items?: Solution[] }) {
     <div className="gm-grid gm-g3" data-stagger>
       {items.map((s) => (
         <A key={s.slug} href={`/solutions/${s.slug}`} className="gm-card glass gm-tilt" data-reveal>
-          {SOLUTION_MEDIA[s.slug] && <Photo media={SOLUTION_MEDIA[s.slug]} tone={s.tone} ratio="16 / 9" reveal={false} />}
+          {SOLUTION_MEDIA[s.slug] && <Photo media={SOLUTION_MEDIA[s.slug]} tone={s.tone} ratio="16 / 9" reveal={false} sizes="(max-width: 760px) 100vw, (max-width: 1100px) 50vw, 380px" />}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
             <Ico name={s.icon} tone={s.tone} />
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>

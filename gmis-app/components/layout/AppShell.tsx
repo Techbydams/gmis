@@ -28,6 +28,8 @@ import {
   studentBottomNav, adminBottomNav, lecturerBottomNav, parentBottomNav,
 } from "./BottomNav";
 import { useTheme }      from "@/context/ThemeContext";
+import { useTerminology } from "@/hooks/useTerminology";
+import { adaptStudentNav } from "@/lib/studentExperience";
 import { useTenant }     from "@/context/TenantContext";
 import { useResponsive } from "@/lib/responsive";
 import { ROUTE_FEATURE_MAP, isFeatureEnabledForTenant } from "@/lib/features";
@@ -90,10 +92,14 @@ export function AppShell({
   const { showSidebar, showBottomNav } = useResponsive();
   const [drawerOpen, setDrawerOpen]    = useState(false);
 
-  const visibleSidebarItems = sidebarNavMap[role].filter((item) =>
+  // Learners see only the screens that fit their kind of institution, in its words.
+  const { terms, k12 } = useTerminology();
+  const sidebarItems = role === "student" ? adaptStudentNav(sidebarNavMap[role], terms, k12) : sidebarNavMap[role];
+  const visibleSidebarItems = sidebarItems.filter((item) =>
     isFeatureEnabledForTenant(tenant, ROUTE_FEATURE_MAP[item.href]),
   );
-  const visibleBottomItems = bottomNavMap[role].filter((item) =>
+  const bottomItems = role === "student" ? adaptStudentNav(bottomNavMap[role], terms, k12, true) : bottomNavMap[role];
+  const visibleBottomItems = bottomItems.filter((item) =>
     item.label === "More" || isFeatureEnabledForTenant(tenant, ROUTE_FEATURE_MAP[item.href]),
   );
 

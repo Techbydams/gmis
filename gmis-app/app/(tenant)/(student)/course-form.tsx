@@ -65,7 +65,7 @@ export default function CourseForm() {
           .select("id, first_name, last_name, matric_number, level, mode_of_entry, entry_session, departments(name)")
           .eq("supabase_uid", user.id)
           .maybeSingle(),
-        db.from("org_settings_public").select("current_session, current_semester").maybeSingle(),
+        db.from("org_settings_public").select("current_session, current_semester").limit(1).maybeSingle(),
       ]);
       if (!sRes.data) { setLoading(false); return; }
       const s = sRes.data as any;

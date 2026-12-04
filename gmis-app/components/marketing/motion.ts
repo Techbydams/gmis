@@ -2,7 +2,7 @@
 // GMIS — Marketing motion engine (web only)
 // GSAP + ScrollTrigger, lazily imported so static rendering and
 // native bundles never touch `window`. Declarative hooks:
-//   data-reveal[="zoom|left|right|flip"]  fade/slide in on scroll
+//   data-reveal[="zoom|left|right|flip"]  fade/slide in on scroll (IntersectionObserver)
 //   data-stagger                          reveal children in sequence
 //   data-parallax="0.15"                  scroll-linked drift
 //   data-count="30" data-suffix="+"       count-up when visible
@@ -35,37 +35,20 @@ export const prefersReducedMotion = () =>
 
 /** Wire every declarative animation inside `root`. Returns a cleanup fn. */
 export async function initMotion(root: HTMLElement, scroller: HTMLElement | Window = window): Promise<() => void> {
-  const { gsap, ScrollTrigger } = await loadGSAP();
   const reduced = prefersReducedMotion();
+  // Reveals run on IntersectionObserver + CSS, not GSAP: they never depend on
+  // computed scroll positions, so late layout shifts (images, fonts) or a fast
+  // fling can never leave a section invisible.
+  const stopReveals = wireReveals(root, reduced);
+  const { gsap, ScrollTrigger } = await loadGSAP();
   const ctx = gsap.context(() => {
     ScrollTrigger.defaults({ scroller });
 
-    if (reduced) {
-      gsap.set(root.querySelectorAll("[data-reveal]"), { opacity: 1, x: 0, y: 0, scale: 1, rotateX: 0 });
-      return;
-    }
+    if (reduced) return;
 
     // Scroll progress bar
     const bar = document.querySelector(".gm-progress");
     if (bar) gsap.to(bar, { scaleX: 1, ease: "none", scrollTrigger: { trigger: root, start: "top top", end: "bottom bottom", scrub: 0.3 } });
-
-    // Reveals
-    root.querySelectorAll<HTMLElement>("[data-reveal]").forEach((el) => {
-      if (el.parentElement?.closest("[data-stagger]")) return; // handled by stagger group
-      gsap.to(el, {
-        opacity: 1, x: 0, y: 0, scale: 1, rotateX: 0, duration: 1.1, ease: "expo.out",
-        delay: Number(el.dataset.delay || 0),
-        scrollTrigger: { trigger: el, start: "top 88%", once: true },
-      });
-    });
-    root.querySelectorAll<HTMLElement>("[data-stagger]").forEach((group) => {
-      const kids = group.querySelectorAll<HTMLElement>(":scope > [data-reveal], :scope > * > [data-reveal]");
-      if (!kids.length) return;
-      gsap.to(kids, {
-        opacity: 1, x: 0, y: 0, scale: 1, rotateX: 0, duration: 1, ease: "expo.out", stagger: 0.08,
-        scrollTrigger: { trigger: group, start: "top 85%", once: true },
-      });
-    });
 
     // Parallax
     root.querySelectorAll<HTMLElement>("[data-parallax]").forEach((el) => {
@@ -140,11 +123,42 @@ export async function initMotion(root: HTMLElement, scroller: HTMLElement | Wind
     root.addEventListener("pointerout", onOut);
   }
 
-  requestAnimationFrame(() => ScrollTrigger.refresh());
+  // Scrubbed effects need fresh positions once images and fonts settle.
+  const refresh = () => ScrollTrigger.refresh();
+  requestAnimationFrame(refresh);
+  const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => refreshSoon()) : null;
+  let t: ReturnType<typeof setTimeout> | undefined;
+  const refreshSoon = () => { clearTimeout(t); t = setTimeout(refresh, 150); };
+  ro?.observe(root);
+  window.addEventListener("load", refreshSoon);
 
   return () => {
+    stopReveals();
+    ro?.disconnect();
+    clearTimeout(t);
+    window.removeEventListener("load", refreshSoon);
     root.removeEventListener("pointermove", onMove);
     root.removeEventListener("pointerout", onOut);
     ctx.revert();
   };
+}
+
+/** Adds `.gm-in` to [data-reveal] elements as they enter the viewport; children of
+ *  [data-stagger] get a small cascading delay. Anything already passed is shown at once. */
+function wireReveals(root: HTMLElement, reduced: boolean): () => void {
+  const els = Array.from(root.querySelectorAll<HTMLElement>("[data-reveal]"));
+  root.querySelectorAll<HTMLElement>("[data-stagger]").forEach((group) => {
+    group.querySelectorAll<HTMLElement>(":scope > [data-reveal], :scope > * > [data-reveal]")
+      .forEach((el, i) => el.style.setProperty("--rv-d", `${Math.min(i, 8) * 70}ms`));
+  });
+  const show = (el: Element) => el.classList.add("gm-in");
+  if (reduced || typeof IntersectionObserver === "undefined") { els.forEach(show); return () => {}; }
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach((e) => {
+      // Visible now, or already scrolled past (fast fling / anchor jump).
+      if (e.isIntersecting || e.boundingClientRect.bottom < 0) { show(e.target); io.unobserve(e.target); }
+    });
+  }, { rootMargin: "0px 0px -8% 0px", threshold: 0.01 });
+  els.forEach((el) => io.observe(el));
+  return () => io.disconnect();
 }

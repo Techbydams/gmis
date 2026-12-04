@@ -75,7 +75,7 @@ export default function CourseRegistration() {
       // Get student + org settings in parallel
       const [sRes, settingsRes] = await Promise.all([
         db.from("students").select("id, level, department_id").eq("supabase_uid", user.id).maybeSingle(),
-        db.from("org_settings_public").select("registration_open, current_session, current_semester").maybeSingle(),
+        db.from("org_settings_public").select("registration_open, current_session, current_semester").limit(1).maybeSingle(),
       ]);
 
       if (!sRes.data) { setLoading(false); return; }

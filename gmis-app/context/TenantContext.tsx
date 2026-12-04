@@ -103,11 +103,11 @@ async function fetchEntitlements(
     const full = await tenantClient
       .from("org_settings_public")
       .select(`disabled_modules, ${PHASE2_CONFIG_COLUMNS}`)
-      .maybeSingle();
+      .limit(1).maybeSingle();
     let row: any = full.data;
     if (full.error) {
       // Pre-Phase-2 tenant: config columns don't exist yet.
-      const legacy = await tenantClient.from("org_settings_public").select("disabled_modules").maybeSingle();
+      const legacy = await tenantClient.from("org_settings_public").select("disabled_modules").limit(1).maybeSingle();
       row = legacy.data;
     } else if (row) {
       config = toInstitutionConfig(row);

@@ -16,6 +16,8 @@ import { TenantProvider, useTenant } from "@/context/TenantContext";
 import { ToastProvider }           from "@/components/ui";
 import { LocalizationProvider }    from "@/lib/i18n";
 import type { ReactNode }          from "react";
+import { useFonts }                from "expo-font";
+import { Ionicons }                from "@expo/vector-icons";
 
 // Language: institution default (org_settings.default_language) → English.
 // A per-user preference can override via useT().changeLanguage().
@@ -40,6 +42,11 @@ function AppContent() {
 }
 
 export default function RootLayout() {
+  // Registers the icon font during static rendering too, so server HTML already
+  // carries the glyphs. Without it the server renders empty icons, the client
+  // renders glyphs, and React throws away the whole page on hydration (#418).
+  // Never gates rendering: on devices the font is bundled and loads instantly.
+  useFonts(Ionicons.font);
   return (
     <SafeAreaProvider>
       <ThemeProvider>

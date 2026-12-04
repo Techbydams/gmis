@@ -60,7 +60,7 @@ export default function LecturerResults() {
       setLecturer(lec);
       const [coursesRes, settingsRes] = await Promise.all([
         db.from("courses").select("id, course_code, course_name, level, semester, credit_units").eq("lecturer_id", (lec as any).id).eq("is_active", true).order("course_code"),
-        db.from("org_settings_public").select("current_session, current_semester").maybeSingle(),
+        db.from("org_settings_public").select("current_session, current_semester").limit(1).maybeSingle(),
       ]);
       if (coursesRes.data) setCourses(coursesRes.data as any[]);
       const settings = settingsRes.data as any;

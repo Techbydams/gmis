@@ -66,6 +66,7 @@ export const adminNav: NavItem[] = [
   { label: "Elections",  icon: "nav-elections",  href: "/(tenant)/(admin)/elections"  },
   { label: "News",       icon: "nav-news",       href: "/(tenant)/(admin)/news"       },
   { label: "Paystack",   icon: "nav-paystack",   href: "/(tenant)/(admin)/paystack"   },
+  { label: "Subscription", icon: "mk-wallet",    href: "/(tenant)/(admin)/billing"    },
   { label: "Settings",   icon: "nav-settings",   href: "/(tenant)/(admin)/settings"   },
 ];
 

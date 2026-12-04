@@ -36,6 +36,10 @@ export interface Organization {
   supabase_anon_key: string;
   status:            "pending" | "approved" | "locked" | "suspended";
   features?:         string[];         // resolved from org_feature_toggles
+  /** 0013: "restricted" when the portal is closed. Deliberately never says why. */
+  portal_access?:     "open" | "restricted";
+  plan_max_students?: number | null;
+  plan_max_staff?:    number | null;
 }
 
 // ── TenantInfo (subset of Organization used in TenantContext) ──
@@ -53,6 +57,9 @@ export interface TenantInfo {
   featuresLoaded?:   boolean;
   /** Phase 2 institution configuration from org_settings_public (absent on pre-0003 tenants). */
   config?:           InstitutionConfig;
+  /** 0013 platform access; absent (platform without 0013) means open. */
+  portalAccess?:     "open" | "restricted";
+  planLimits?:       { maxStudents: number | null; maxStaff: number | null };
 }
 
 // ── Institution configuration (Phase 2, org_settings_public) ──

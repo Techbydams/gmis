@@ -39,6 +39,7 @@ import { FEATURE_KEYS, featureKeyForTenantSegments, isFeatureEnabledForTenant } 
 import { layout }                       from "@/styles/shared";
 import { spacing }                      from "@/theme/tokens";
 import { registerForPushNotifications } from "@/lib/notifications";
+import { useT }                         from "@/lib/i18n";
 
 // ── Constants ──────────────────────────────────────────────
 // Pages inside /(tenant)/ that don't require auth
@@ -62,8 +63,26 @@ const ROLE_GROUPS: Record<string, string> = {
 };
 
 // ── Auth Gate (inner — has AuthContext) ────────────────────
+const BILLING_ROUTE = "/(tenant)/(admin)/billing";
+
+function PortalUnavailable({ onSignOut }: { onSignOut: () => Promise<void> }) {
+  const { colors } = useTheme();
+  const { t }      = useT();
+  return (
+    <View style={[layout.fill, layout.centred, { backgroundColor: colors.bg.primary, paddingHorizontal: spacing[6] }]}>
+      <EmptyState
+        icon="status-info"
+        title={t("portal.unavailable.title")}
+        description={t("portal.unavailable.body")}
+        actionLabel={t("auth.sign_out")}
+        onAction={() => { void onSignOut(); }}
+      />
+    </View>
+  );
+}
+
 function AuthGate() {
-  const { user, loading }  = useAuth();
+  const { user, loading, signOut } = useAuth();
   const { tenant }         = useTenant();
   const router             = useRouter();
   const segments           = useSegments();
@@ -126,8 +145,16 @@ function AuthGate() {
       return;
     }
 
+    // ── PORTAL RESTRICTED (0013) ──────────────────────────
+    // Admins are held on the billing page until the portal reopens.
+    // Everyone else gets a neutral notice (rendered below), never a reason.
+    if (tenant?.portalAccess === "restricted" && user.role === "admin" && (segments as string[])[2] !== "billing") {
+      router.replace(BILLING_ROUTE as any);
+      return;
+    }
+
     // All good — user is authenticated, on the right section
-  }, [user, loading, segments]);
+  }, [user, loading, segments, tenant?.portalAccess]);
 
   const afterTenant = (segments as string[])[1];
   const onPublicPage = !afterTenant || PUBLIC_SEGMENTS.has(afterTenant);
@@ -165,6 +192,13 @@ function AuthGate() {
         />
       </View>
     );
+  }
+
+  // ── Portal restricted: neutral notice for everyone but admins ─
+  // Students, staff and parents must not learn anything about the
+  // school's GMIS billing, so the copy is the same for every cause.
+  if (user && !onPublicPage && tenant?.portalAccess === "restricted" && user.role !== "admin") {
+    return <PortalUnavailable onSignOut={signOut} />;
   }
 
   // ── Not logged in on a public page (e.g. /login itself) ─

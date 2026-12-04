@@ -52,6 +52,9 @@ export const SAFE_ORG_COLUMNS = [
   "approved_at",
   "locked_at",
   "lock_reason",
+  "access_override",
+  "access_reason",
+  "billing_grace_days",
   "supabase_url",
   "supabase_anon_key",
   "supabase_project_id",
@@ -153,6 +156,13 @@ export async function submitInstitutionApplicationRpc(
   return data as { application_id: string; proposed_slug: string; status: string };
 }
 
+/** Fire-and-forget: e-mails the platform owners about a new application (server decides, once per application). */
+export function notifyNewApplication(applicationId: string): void {
+  supabase.functions
+    .invoke("notify-new-application", { body: { application_id: applicationId } })
+    .catch(() => {});
+}
+
 export async function fetchActivePlatformAdmin(): Promise<{
   id: string;
   full_name: string;
@@ -189,11 +199,16 @@ export async function writePlatformAuditLog(params: {
 }
 
 export async function fetchSafeOrganizations(): Promise<SafeOrgProjection[]> {
-  const { data, error } = await supabase
+  const full = await supabase
     .from("organizations")
     .select(SAFE_ORG_COLUMNS)
     .order("created_at", { ascending: false });
+  if (!full.error) return (full.data ?? []) as unknown as SafeOrgProjection[];
 
+  // Platform DB without 0013: drop the access columns and try again.
+  const pre13 = SAFE_ORG_COLUMNS.split(", ")
+    .filter((c) => !["access_override", "access_reason", "billing_grace_days"].includes(c)).join(", ");
+  const { data, error } = await supabase.from("organizations").select(pre13).order("created_at", { ascending: false });
   if (error) throw new Error(error.message);
   return (data ?? []) as unknown as SafeOrgProjection[];
 }
@@ -362,6 +377,82 @@ export async function upsertTemplateAdmin(
     action: "ACADEMIC_TEMPLATE_UPSERT",
     details: { key: template.key, name: template.name, country_code: template.country_code },
   });
+}
+
+// ── 0013: subscriptions, access control, plans (MFA-gated RPCs) ──
+export type AccessMode = "auto" | "open" | "locked";
+
+export interface OrgSubscriptionRow {
+  org_id: string; plan_id: string | null; status: string; billing_cycle: string | null;
+  currency_code: string | null; amount_minor: number | null; current_period_end: string | null;
+  last_payment_at: string | null; provider_subscription_code: string | null; source: string;
+}
+export interface BillingEventRow {
+  id: string; provider: string; event: string; org_id: string | null; reference: string | null;
+  amount_minor: number | null; currency_code: string | null; outcome: string; detail: string | null; received_at: string;
+}
+export interface PlanAdminRow {
+  id: string; name: string; slug: string; plan_key: string | null; billing_cycle: string;
+  currency_code: string; currency_minor_units: number; price_minor: number | null; price_ngn: number | null;
+  max_students: number | null; max_lecturers: number | null; is_active: boolean; sort_order: number;
+  description: string | null; provider_plan_codes: Record<string, string> | null;
+}
+
+function rpcError(e: { message?: string } | null): Error {
+  const m = e?.message ?? "Request failed";
+  return new Error(m.startsWith("mfa_required") ? "mfa_required" : m);
+}
+
+export async function setOrgAccessRpc(orgId: string, mode: AccessMode, reason?: string) {
+  const { data, error } = await supabase.rpc("set_org_access", { p_org_id: orgId, p_mode: mode, p_reason: reason ?? null });
+  if (error) throw rpcError(error);
+  return data as { portal_access: "open" | "restricted" };
+}
+
+export async function recordManualSubscriptionRpc(p: { orgId: string; planId: string; cycles: number; reference: string }) {
+  const { data, error } = await supabase.rpc("record_manual_subscription", {
+    p_org_id: p.orgId, p_plan_id: p.planId, p_cycles: p.cycles, p_reference: p.reference, p_amount_minor: null,
+  });
+  if (error) throw rpcError(error);
+  return data as { paid_until: string; portal_access: "open" | "restricted" };
+}
+
+/** Returns null when the platform DB has no 0013 yet (console hides billing parts). */
+export async function fetchSubscriptions(): Promise<OrgSubscriptionRow[] | null> {
+  const { data, error } = await supabase.from("org_subscriptions").select("*");
+  if (error) return null;
+  return (data ?? []) as OrgSubscriptionRow[];
+}
+
+export async function fetchBillingEvents(): Promise<BillingEventRow[]> {
+  const { data } = await supabase.from("billing_events").select("*").order("received_at", { ascending: false }).limit(40);
+  return (data ?? []) as BillingEventRow[];
+}
+
+export async function fetchPlansAdmin(): Promise<PlanAdminRow[]> {
+  const { data } = await supabase.from("subscription_plans").select("*").order("sort_order").order("price_minor");
+  return (data ?? []) as PlanAdminRow[];
+}
+
+export async function upsertPlanAdmin(adminId: string | null, plan: Partial<PlanAdminRow> & { name: string; billing_cycle: string; currency_code: string; price_minor: number }, previous?: PlanAdminRow) {
+  const slug = `${(plan.plan_key || plan.name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}-${plan.billing_cycle}`;
+  const priceChanged = previous && (previous.price_minor !== plan.price_minor || previous.currency_code !== plan.currency_code || previous.billing_cycle !== plan.billing_cycle);
+  const row: Record<string, unknown> = {
+    ...plan,
+    slug,
+    currency_code: plan.currency_code.toUpperCase(),
+    // keep the legacy column meaningful for NGN plans (marketing site reads it)
+    price_ngn: plan.currency_code.toUpperCase() === "NGN" ? plan.price_minor / 100 : previous?.price_ngn ?? 0,
+    updated_at: new Date().toISOString(),
+    // A new price needs a new Paystack plan; existing subscribers keep theirs.
+    ...(priceChanged ? { provider_plan_codes: {} } : {}),
+  };
+  const q = plan.id
+    ? supabase.from("subscription_plans").update(row).eq("id", plan.id)
+    : supabase.from("subscription_plans").insert(row);
+  const { error } = await q;
+  if (error) throw rpcError(error);
+  await writePlatformAuditLog({ adminId, orgId: null, action: plan.id ? "PLAN_UPDATED" : "PLAN_CREATED", details: { name: plan.name, cycle: plan.billing_cycle, currency: plan.currency_code, price_minor: plan.price_minor } });
 }
 
 export async function fetchTenantHealthChecks(): Promise<TenantHealthCheckRow[]> {

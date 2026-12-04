@@ -41,6 +41,7 @@ import {
   brand, spacing, radius, fontSize, fontWeight, sizes,
 } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
+import { AuthShell } from "@/components/auth/AuthShell";
 
 // ── Types ──────────────────────────────────────────────────
 interface Department {
@@ -265,8 +266,8 @@ export default function StudentSignup() {
   if (step === 3) {
     const selectedDept = departments.find((d) => d.id === form.department_id);
     return (
-      <ScrollView style={[layout.fill, { backgroundColor: colors.bg.primary }]} contentContainerStyle={[styles.scroll, layout.centredH]}>
-        <View style={{ width: "100%", maxWidth: 500, alignItems: "center" }}>
+      <AuthShell width={460}>
+        <View style={{ width: "100%", alignItems: "center" }}>
           <View style={[styles.successIcon, { backgroundColor: colors.status.successBg, borderColor: colors.status.successBorder }]}>
             <Icon name="status-success" size="3xl" color={colors.status.success} filled />
           </View>
@@ -291,51 +292,42 @@ export default function StudentSignup() {
           </Card>
           <Button label="← Return to login" variant="primary" size="lg" full onPress={() => router.replace("/(tenant)/login")} />
         </View>
-      </ScrollView>
+      </AuthShell>
     );
   }
 
-  // ── Step progress ─────────────────────────────────────
+  // ── Step progress: a thin two-part bar ────────────────
   const StepDots = () => (
-    <View style={[layout.row, { marginBottom: spacing[5] }]}>
-      {STEPS.map((st, i) => {
-        const num = i + 1; const done = num < step; const cur = num === step;
-        return (
-          <View key={st} style={{ flex: 1, alignItems: "center" }}>
-            <View style={[styles.stepCircle, { borderColor: done || cur ? brand.blue : colors.border.DEFAULT, backgroundColor: done ? brand.blue : cur ? brand.blueAlpha15 : "transparent" }]}>
-              {done ? <Icon name="ui-check" size="xs" color="#fff" /> : <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.bold, color: cur ? brand.blue : colors.text.muted }}>{num}</Text>}
-            </View>
-            <Text style={{ fontSize: fontSize["2xs"], fontWeight: cur ? fontWeight.semibold : fontWeight.normal, color: cur ? brand.blue : colors.text.muted, marginTop: spacing[1] }}>{st}</Text>
-          </View>
-        );
-      })}
+    <View style={{ marginBottom: spacing[6] }}>
+      <View style={[layout.row, { gap: spacing[2] }]}>
+        {[1, 2].map((n) => (
+          <View key={n} style={[styles.stepBar, { backgroundColor: n <= step ? brand.blue : colors.border.DEFAULT }]} />
+        ))}
+      </View>
+      <Text variant="caption" color="muted" style={{ marginTop: spacing[2] }}>
+        Step {step} of 2
+      </Text>
     </View>
   );
 
   return (
-    <SafeAreaView style={[layout.fill, { backgroundColor: colors.bg.primary }]}>
-    <KeyboardAvoidingView style={layout.fill} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+    <AuthShell
+      width={460}
+      tagline="Create your account once, then follow your results, fees and timetable from anywhere."
+      footer={
+        <Text variant="body" color="secondary" align="center">
+          Already have an account?{" "}
+          <Text variant="body" color="link" weight="semibold" onPress={() => router.push("/(tenant)/login")}>Sign in</Text>
+        </Text>
+      }
+    >
       {toast && (
         <View style={[styles.toast, { backgroundColor: toast.type === "error" ? colors.status.errorBg : colors.status.successBg, borderColor: toast.type === "error" ? colors.status.errorBorder : colors.status.successBorder }]}>
           <Icon name={toast.type === "error" ? "status-error" : "status-success"} size="sm" color={toast.type === "error" ? colors.status.error : colors.status.success} />
           <Text style={{ flex: 1, fontSize: fontSize.sm, color: toast.type === "error" ? colors.status.error : colors.status.success, marginLeft: spacing[2] }}>{toast.msg}</Text>
         </View>
       )}
-      <ScrollView contentContainerStyle={[styles.scroll, layout.centredH]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <View style={styles.inner}>
-
-          {/* School banner */}
-          <View style={styles.schoolBanner}>
-            <View style={[styles.schoolLogo, { overflow: "hidden" }]}>
-              {tenant?.logo_url ? (
-                <Image source={{ uri: tenant.logo_url }} style={{ width: "100%", height: "100%" }} resizeMode="contain" />
-              ) : (
-                <Text style={{ fontWeight: fontWeight.black, fontSize: fontSize.sm, color: "#fff" }}>{(tenant?.name || slug || "G").slice(0, 2).toUpperCase()}</Text>
-              )}
-            </View>
-            <View style={layout.fill}><Text style={{ fontWeight: fontWeight.bold, color: "#fff", fontSize: fontSize.base }}>{tenant?.name} <Text style={{ fontWeight: fontWeight.normal, fontSize: fontSize.xs, color: "rgba(255,255,255,0.55)" }}>· {slug}.gmis.app</Text></Text></View>
-            <TouchableOpacity onPress={() => router.push("/find-school")} activeOpacity={0.7}><Text style={{ fontSize: fontSize["2xs"], color: "rgba(255,255,255,0.4)" }}>← Change</Text></TouchableOpacity>
-          </View>
+        <View>
 
           <View style={[layout.centredH, { marginBottom: spacing[5] }]}>
             <Text variant="title" color="primary" align="center">Create student account</Text>
@@ -344,7 +336,7 @@ export default function StudentSignup() {
 
           <StepDots />
 
-          <Card padding="none" style={styles.card}>
+          <View>
             {/* ── STEP 1 ── */}
             {step === 1 && (
               <View>
@@ -355,14 +347,7 @@ export default function StudentSignup() {
                   <View style={layout.fill}><Input label="Password *" value={form.password} onChangeText={(v) => set("password", v)} placeholder="Min. 8 chars" secureTextEntry autoComplete="new-password" iconLeft="auth-password" error={errors.password} /></View>
                   <View style={layout.fill}><Input label="Confirm *" value={form.confirm_password} onChangeText={(v) => set("confirm_password", v)} placeholder="Repeat" secureTextEntry autoComplete="new-password" iconLeft="auth-password" error={errors.confirm_password} /></View>
                 </View>
-                <View style={[styles.infoBanner, { backgroundColor: colors.status.infoBg, borderColor: colors.status.infoBorder }]}>
-                  <Icon name="status-info" size="sm" color={colors.status.info} filled />
-                  <Text style={{ flex: 1, fontSize: fontSize.xs, color: colors.status.info, marginLeft: spacing[2], lineHeight: 18 }}>Your student number must match exactly what's on your admission letter.</Text>
-                </View>
-                <View style={[layout.row, { justifyContent: "space-between", marginTop: spacing[4] }]}>
-                  <Button label="← Back to login" variant="secondary" size="md" onPress={() => router.push("/(tenant)/login")} />
-                  <Button label="Continue →" variant="primary" size="md" onPress={nextStep} />
-                </View>
+                <Button label="Continue" variant="primary" size="lg" full onPress={nextStep} style={{ marginTop: spacing[2] }} />
               </View>
             )}
 
@@ -384,28 +369,14 @@ export default function StudentSignup() {
                 <Input label="Phone number" value={form.phone} onChangeText={(v) => set("phone", v)} placeholder="+234 800 000 0000" keyboardType="phone-pad" iconLeft="nav-chat" />
                 <Input label="Parent / Guardian email" value={form.parent_email} onChangeText={(v) => set("parent_email", v)} placeholder="guardian@email.com (optional)" keyboardType="email-address" autoCapitalize="none" iconLeft="user-parent" error={errors.parent_email} hint="Optional. Your guardian will receive an invite." />
                 <View style={[layout.row, { gap: spacing[3], marginTop: spacing[2] }]}>
-                  <Button label="← Back" variant="secondary" size="md" onPress={() => setStep(1)} />
-                  <Button label={loading ? "Submitting..." : "Submit for approval"} variant="primary" size="md" full loading={loading} onPress={submit} style={layout.fill} />
+                  <Button label="Back" variant="ghost" size="lg" onPress={() => setStep(1)} />
+                  <Button label={loading ? "Submitting..." : "Submit for approval"} variant="primary" size="lg" full loading={loading} onPress={submit} style={layout.fill} />
                 </View>
               </View>
             )}
-          </Card>
-
-          <View style={[layout.row, { justifyContent: "center", marginTop: spacing[4] }]}>
-            <Text variant="caption" color="muted">Already have an account?{" "}<Text variant="caption" color="link" weight="bold" onPress={() => router.push("/(tenant)/login")}>Sign in →</Text></Text>
-          </View>
-
-          {/* GMIS footer logo */}
-          <View style={{ alignItems: "center", marginTop: spacing[5], marginBottom: spacing[2], gap: spacing[2] }}>
-            <Image source={GMIS_LOGO} style={{ width: 80, height: 28 }} resizeMode="contain" />
-            <Text style={{ fontSize: fontSize["2xs"], color: colors.text.muted, textAlign: "center" }}>
-              A product of DAMS Technologies
-            </Text>
           </View>
         </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
-    </SafeAreaView>
+    </AuthShell>
   );
 }
 
@@ -416,6 +387,7 @@ const styles = StyleSheet.create({
   schoolBanner:{ flexDirection: "row", alignItems: "center", gap: spacing[3], paddingHorizontal: spacing[4], paddingVertical: spacing[3], marginBottom: spacing[4], borderRadius: radius.xl, backgroundColor: "#1a3a8f" },
   schoolLogo:  { width: sizes.brandIconSize, height: sizes.brandIconSize, borderRadius: radius.md, backgroundColor: "rgba(255,255,255,0.18)", alignItems: "center", justifyContent: "center", flexShrink: 0 },
   card:        { paddingHorizontal: spacing[6], paddingVertical: spacing[6] },
+  stepBar:     { flex: 1, height: 4, borderRadius: radius.full },
   stepCircle:  { width: spacing[6] + spacing[1], height: spacing[6] + spacing[1], borderRadius: (spacing[6] + spacing[1]) / 2, borderWidth: 1.5, alignItems: "center", justifyContent: "center", marginBottom: spacing[1] },
   infoBanner:  { flexDirection: "row", alignItems: "flex-start", paddingHorizontal: spacing[3], paddingVertical: spacing[2] + spacing[1], borderRadius: radius.lg, borderWidth: 1, marginBottom: spacing[4] },
   successIcon: { width: sizes.iconCircle, height: sizes.iconCircle, borderRadius: sizes.iconCircle / 2, alignItems: "center", justifyContent: "center", borderWidth: 1, marginBottom: spacing[5] },

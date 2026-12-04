@@ -1,3 +1,5 @@
+> **STATUS (2026-12-04): complete** on `develop`. Delivered via migrations 0003 + 0006 and the School Structure / sessions / placement / signup work; see CLAUDE.md. Step 5 test artefacts live in `gmis-app/supabase/migrations/phase2/tests/`.
+
 # GMIS Phase 2 — Implementation Plan
 
 **Target Branch:** `feat/phase-2-global-academic-structure`  

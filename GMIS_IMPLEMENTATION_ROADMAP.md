@@ -5,18 +5,22 @@
 
 ---
 
-## Status — 2026-12-03
+## Status — 2026-12-04
 
-All work is consolidated on the **`develop`** branch: main, expo-migration, Phase 0, Phase 1, Phase 2 (WIP) and the Expo SDK 58 upgrade.
+Working branch: **`develop`**.
 
 | Phase | Status |
 | :--- | :--- |
-| 0 | Done. Staging and live-parity suites pass. |
-| 1 | Done. Provisioning worker passes 7/7, including the real Postgres lifecycle test. |
-| 2 | In progress. Migration `0003`, i18n and formatters have landed; UI steps 2–4 of `PHASE2_IMPLEMENTATION_PLAN.md` remain. |
-| Security hardening | `0004` (tenant) and `0005` (platform) added from the 2026-12-03 audit, and verified on staging with rollback. **Not yet applied to production.** |
-| 3–4 | Next: grading engine, report cards, primary and secondary operations. |
+| 0 | Done. |
+| 1 | Done. |
+| 2 | Done. Migrations `0003` and `0006`; School Structure screen, terminology and localization, terms, placement, adaptive signup. |
+| 3 | Done. Migrations `0007` (grading engine) and `0008` (report cards and promotions); Grading Studio, score entry, PDFs, promotions. AC-3.1 to AC-3.4 are covered by `verify_0007` / `verify_0008` and `lib/grading/engine.test.ts`. |
+| 4 | Done. Migration `0009`: allocations, rooms, timetable conflicts, capacity, assignments, staff register. AC-4.1 to AC-4.4 are covered by `verify_0009`. |
+| Security hardening | `0004` and `0005`. |
 | 5–6 | Planned. |
+| 7 | Multi-school groups designed (`GMIS_MULTI_SCHOOL_GROUPS.md`). |
+
+All of the above is **verified on staging only** (full `run_integrated_staging.ps1` run plus the worker with a real Postgres lifecycle). Production rollout is pending, via `migrations/phase0/RUNBOOK.md`.
 
 ---
 

@@ -77,11 +77,14 @@ Full detail: `GMIS_IMPLEMENTATION_ROADMAP.md`, acceptance criteria: `GMIS_ACCEPT
 |-------|-------|--------|
 | 0 | Security remediation, RLS isolation, schema parity, server-verified payments | Done (migrations in `gmis-app/supabase/migrations/phase0/`) |
 | 1 | Global onboarding, 11-state applications, provisioning dispatcher + worker, platform console | Done (`migrations/phase1/`, `components/platform/*`, `lib/phase1/*`) |
-| 2 | i18n/formatters + 5-layer academic structure (stages, levels, divisions, programmes, class sections) | **In progress** — migration `0003`, `lib/i18n`, `lib/formatters.ts` landed; UI steps 2–4 of `PHASE2_IMPLEMENTATION_PLAN.md` pending |
-| 3 | Configurable grading scales, assessment blueprints, progression, report cards (PDF) | Next |
-| 4 | Primary & secondary operations: classes/arms, teaching allocations, assignments, rooms + timetable conflicts | Next |
+| 2 | i18n/terminology/formatters + 5-layer academic structure, School Structure screen, terms, placement | Done (`0003`, `0006`, `lib/i18n`, `lib/terminology.ts`, `components/academic/*`) |
+| 3 | Grading engine (scales, bands, blueprints, distinctions), score entry, report cards + PDFs, promotions | Done (`0007`, `0008`, `lib/grading/*`, `components/grading/*`, `components/reports/*`, `lib/print/*`) |
+| 4 | Primary & secondary operations: allocations, rooms, clash-free timetables, capacity, assignments, staff register | Done (`0009`, `components/assignments/*`) |
 | 5 | Multi-guardian portal, safety profiles, age-safe UI | Planned |
 | 6 | Daily/biometric attendance, multi-gateway billing | Planned |
+| 7 | Multi-school groups (district / group dashboards, shared templates) | Designed — `GMIS_MULTI_SCHOOL_GROUPS.md` |
+
+Phases 2–4 have **not** been applied to the live ESTAM / platform databases yet (staging only). ESTAM keeps working because every new screen detects missing tables and falls back to the legacy screen or an "upgrade" notice.
 
 Migrations are numbered, each with a paired `rollback/` script and a `tests/verify_*.sql`:
 
@@ -92,6 +95,10 @@ Migrations are numbered, each with a paired `rollback/` script and a `tests/veri
 | 0003 | tenant | `migrations/phase2/` |
 | 0004 | tenant | `migrations/security/0004_tenant_security_hardening.sql` (rate limits, active-student writes, RPC-only voting, QR isolation, storage ownership) |
 | 0005 | platform | `migrations/security/0005_platform_security_hardening.sql` (org-documents not listable) |
+| 0006 | tenant | `migrations/phase2/0006_tenant_phase2_completion.sql` (caller helpers, progression links, `assign_student_enrollment`) |
+| 0007 | tenant | `migrations/phase3/0007_tenant_grading_engine.sql` (scales, bands, distinctions, blueprints, scores, server-side rollup) |
+| 0008 | tenant | `migrations/phase3/0008_tenant_report_cards_progression.sql` (report cards, promotions + audit log) |
+| 0009 | tenant | `migrations/phase4/0009_tenant_k12_operations.sql` (rooms, timetable conflicts, capacity, assignments, staff attendance) |
 
 The provisioning worker applies tenant migrations in order (`workers/provisioning-worker/src/sql/tenantBaselineMigrations.ts` + its `Dockerfile` COPY lines). When adding a tenant migration, register it in both places and add it to `scripts/integration/run_integrated_staging.ps1`.
 
@@ -142,7 +149,10 @@ SafeAreaProvider → ThemeProvider → TenantProvider → ToastProvider → (ten
 
 - **RLS is ENABLED on every tenant and platform table.** Never assume open access; new tables must ship with RLS + least-privilege grants.
 - Table names: `organizations` (not organisations). Auth UID column: `supabase_uid`. Parent link: `students.parent_supabase_uid` (Phase 5 moves to `guardians`/`student_guardians`).
-- Privileged operations go through hardened `SECURITY DEFINER` RPCs (`SET search_path = public, pg_catalog`, explicit caller check, `REVOKE ALL FROM PUBLIC`, minimal `GRANT EXECUTE`): `register_student`, `lookup_student_by_matric`, `claim_institution_account`, `record_qr_attendance`, `initiate_student_payment`, `check_slug_available`, `submit_institution_application`, Phase 2 `instantiate_academic_template` / `assign_student_enrollment` / `bulk_assign_cohort_units`.
+- Privileged operations go through hardened `SECURITY DEFINER` RPCs (`SET search_path = public, pg_catalog`, explicit caller check, `REVOKE ALL FROM PUBLIC`, minimal `GRANT EXECUTE`): `register_student`, `lookup_student_by_matric`, `claim_institution_account`, `record_qr_attendance`, `initiate_student_payment`, `check_slug_available`, `submit_institution_application`, Phase 2 `instantiate_academic_template` / `assign_student_enrollment` / `bulk_assign_cohort_units`; Phase 3 `submit_assessment_scores` / `recompute_results` / `get_student_standing` / `seed_grading_preset` / `generate_report_cards` / `update_report_card` / `publish_report_cards` / `preview_promotions` / `commit_promotions`; Phase 4 `bulk_upsert_timetable` / `get_course_roster` / `submit_assignment` / `grade_submission`.
+- **Grades are computed on the server.** Clients never write `grade` / `grade_point` / `assessment_scores`; they call `submit_assessment_scores`. Evaluator rules (band = highest `min_score` ≤ rounded score) are mirrored in `lib/grading/engine.ts` — change both together and keep `lib/grading/engine.test.ts` + `migrations/phase3/tests/verify_0007_grading_engine.sql` in sync.
+- Class positions appear only when `org_settings.enable_rankings` AND the scale's `show_class_rank` are both on (default off).
+- New screens must handle schools without the newer tables (`useGradingEngine()`, `hasReportCards()`, `hasAssignments()`, `tenant.config`) and fall back gracefully.
 - **Payments:** clients may only `SELECT` `student_payments`. Create via `initiate_student_payment` (server derives amount/currency/reference); mark success only via the `verify-payment` Edge Function. Gateway secrets live in server-only tables/Vault — clients read `org_settings_public` / `payment_gateways_public` views.
 - Money is stored in minor units with `currency_minor_units` (XOF = 0, NGN/USD = 2). Use `lib/formatters.ts`, not `amount * 100`.
 - Projects: **platform** `arbgvtpjcvfcckepdhef`; **dev/ESTAM tenant** `lwcwfofplegdgdsvwbus`.
@@ -153,7 +163,7 @@ SafeAreaProvider → ThemeProvider → TenantProvider → ToastProvider → (ten
 
 1. Only `EXPO_PUBLIC_*` variables reach the client bundle — never give a service-role key, gateway secret or worker secret an `EXPO_PUBLIC_` prefix. Secrets live in `gmis-app/.env.local` (gitignored), Supabase function secrets, or the worker's environment.
 2. `gmis-app/.env` is tracked on purpose and may contain **only** the platform URL and anon key.
-3. Any HTML built as a string (print/transcript/receipt/ID card/report card) must pass every DB value through `escapeHtml()` from `lib/helpers.ts`. No `dangerouslySetInnerHTML`.
+3. Any HTML built as a string (print/transcript/receipt/ID card/report card) must pass every DB value through `escapeHtml()` from `lib/helpers.ts`. No `dangerouslySetInnerHTML`, no inline `onclick` (the CSP blocks it). Output documents with `outputDocument()` from `lib/print/output.ts` (web print dialog; real PDF + share sheet on iOS/Android).
 4. Never log PII, tokens or lookup results; wrap diagnostic logs in `if (__DEV__)`.
 5. Passwords: Supabase Auth (bcrypt) only — never store or copy passwords into tables. Validate with `isValidPassword` / `PASSWORD_RULE_MESSAGE`.
 6. Web security headers and CSP live in `gmis-app/vercel.json`. The CSP pins the one inline script (`globalThis.__EXPO_ROUTER_HYDRATE__=true;`) by sha256 — if an Expo upgrade changes that script, re-hash it or the web app won't hydrate. New third-party origins (scripts, frames, APIs) must be added there explicitly.
@@ -224,7 +234,13 @@ Tenant credentials for each school are resolved at runtime from the master DB, n
 | `lib/i18n/` | `LocalizationProvider`, `useT()`, `en`/`fr` dictionaries |
 | `lib/features.ts` | feature entitlement gating for routes/nav |
 | `lib/phase1/*` | platform onboarding/provisioning API + catalog types |
-| `lib/grading.ts` | legacy GPA/CGPA helpers (replaced by the Phase 3 grading engine) |
+| `lib/grading.ts` | legacy GPA/CGPA helpers (used by pre-0007 schools) |
+| `lib/grading/engine.ts`, `catalog.ts`, `api.ts` | grading engine v2 (pure), preset scales/blueprints/distinctions, data access + `useGradingEngine()` |
+| `lib/terminology.ts`, `hooks/useTerminology.ts` | institution/stage vocabulary (Pupil/Student, Subject/Course, Term/Trimestre…) |
+| `hooks/useInstitutionFormat.ts` | currency/date formatting bound to the school |
+| `lib/print/*`, `lib/reports/*` | report card HTML + cross-platform output; report card data |
+| `lib/assignments/api.ts` | assignments, private file upload, signed URLs |
+| `lib/academicTemplates.ts` | starter templates → `instantiate_academic_template` + grading presets |
 | `lib/responsive.ts` | `useResponsive()` layout breakpoints |
 
 ---
@@ -238,7 +254,12 @@ Tenant credentials for each school are resolved at runtime from the master DB, n
 5. ESTAM regression across Student, Lecturer, Admin and Parent flows.
 6. Design-system and security rules above are respected.
 
+Unit tests: `node --test --experimental-strip-types lib/grading/engine.test.ts` (run from `gmis-app/`; `*.test.ts` is excluded from the app tsconfig).
+
 ## Pending (outside the phase plan)
+
+- Apply 0004–0009 to production (ESTAM tenant in order 0003, 0004, 0006–0009; platform 0005) via the runbook, after a UI test on a staging tenant project.
+- Bulk import of students by class/arm code; brief upload at assignment creation; transcript "/ 5.00" label should follow the scale.
 
 - EAS production build: run `eas init`, fill Apple/Google submit credentials in `eas.json`.
 - Google Sign-In (after EAS).

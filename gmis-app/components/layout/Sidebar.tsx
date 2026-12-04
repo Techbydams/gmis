@@ -65,7 +65,9 @@ export const adminNav: NavItem[] = [
   { label: "ID Cards",   icon: "nav-idcards",    href: "/(tenant)/(admin)/idcards"    },
   { label: "Elections",  icon: "nav-elections",  href: "/(tenant)/(admin)/elections"  },
   { label: "News",       icon: "nav-news",       href: "/(tenant)/(admin)/news"       },
-  { label: "Paystack",   icon: "nav-paystack",   href: "/(tenant)/(admin)/paystack"   },
+  { label: "Payments",   icon: "nav-paystack",   href: "/(tenant)/(admin)/paystack"   },
+  { label: "Gateways",   icon: "nav-settings",   href: "/(tenant)/(admin)/payment-gateway" },
+  { label: "Transfers",  icon: "nav-payments",   href: "/(tenant)/(admin)/transfers"  },
   { label: "Settings",   icon: "nav-settings",   href: "/(tenant)/(admin)/settings"   },
 ];
 

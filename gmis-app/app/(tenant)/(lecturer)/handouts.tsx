@@ -287,7 +287,7 @@ export default function LecturerHandouts() {
         ) : (
           filtered.map((h) => {
             const course = courseOf(h.course_id);
-            const date   = new Date(h.created_at).toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" });
+            const date   = new Date(h.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
             const ext    = h.file_name.split(".").pop()?.toUpperCase() || "FILE";
             return (
               <TouchableOpacity

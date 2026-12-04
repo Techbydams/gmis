@@ -259,7 +259,7 @@ export default function LecturerAttendance() {
     setExpandedDates((prev) => ({ ...prev, [key]: !prev[key] }));
 
   const fmtDate = (iso: string) =>
-    new Date(iso).toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+    new Date(iso).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 
   const deactivateQR = async () => {
     if (!db || !activeQR) return;
@@ -284,7 +284,7 @@ export default function LecturerAttendance() {
       >
         <Text variant="heading" color="primary">Attendance</Text>
         <Text variant="caption" color="muted" style={{ marginTop: -spacing[3] }}>
-          {new Date().toLocaleDateString("en-NG", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
+          {new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
         </Text>
 
         {/* Tabs */}

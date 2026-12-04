@@ -29,7 +29,7 @@ import { BottomSheet }     from "@/components/ui/BottomSheet";
 import { AppShell }        from "@/components/layout";
 import { useTheme }        from "@/context/ThemeContext";
 import { useResponsive }   from "@/lib/responsive";
-import { formatNaira }     from "@/lib/helpers";
+import { formatMoney }     from "@/lib/helpers";
 import { useAutoLoad }     from "@/lib/useAutoLoad";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
@@ -140,7 +140,7 @@ function FeeSheet({ visible, onClose, onSave, initial, feeTypes, colors, editMod
         />
 
         {/* Amount */}
-        <Text variant="caption" weight="semibold" color="muted" style={[s.fieldLabel, { marginTop: spacing[4] }]}>AMOUNT (₦)</Text>
+        <Text variant="caption" weight="semibold" color="muted" style={[s.fieldLabel, { marginTop: spacing[4] }]}>AMOUNT</Text>
         <TextInput
           style={[s.input, { backgroundColor: colors.bg.input, color: colors.text.primary, borderColor: colors.border.DEFAULT }]}
           placeholder="e.g. 75000"
@@ -363,7 +363,7 @@ export default function AdminFees() {
   };
 
   const openActions = (fee: FeeItem) => {
-    Alert.alert(fee.name, formatNaira(fee.amount), [
+    Alert.alert(fee.name, formatMoney(fee.amount), [
       { text: "Edit",   onPress: () => { setEditTarget(fee); setSheetOpen(true); } },
       { text: "Toggle " + (fee.is_active ? "Inactive" : "Active"), onPress: async () => {
         if (!db) return;
@@ -460,10 +460,10 @@ export default function AdminFees() {
             <>
               {/* Stats row */}
               <View style={[layout.row, { flexWrap: "wrap", gap: spacing[3] }]}>
-                <StatCard icon="nav-payments" label="Collected" value={formatNaira(totalCollected)} color="success" style={{ flex: 1, minWidth: 140 }} />
+                <StatCard icon="nav-payments" label="Collected" value={formatMoney(totalCollected)} color="success" style={{ flex: 1, minWidth: 140 }} />
                 <StatCard icon="status-pending" label="Pending" value={String(pendingCount)} color={pendingCount > 0 ? "warning" : "success"} style={{ flex: 1, minWidth: 140 }} />
                 <StatCard icon="nav-fees" label="Active Fees" value={String(activeFeeCount)} color="brand" style={{ flex: 1, minWidth: 140 }} />
-                <StatCard icon="nav-paystack" label="Expected" value={formatNaira(expectedRevenue)} color="gold" style={{ flex: 1, minWidth: 140 }} />
+                <StatCard icon="nav-paystack" label="Expected" value={formatMoney(expectedRevenue)} color="gold" style={{ flex: 1, minWidth: 140 }} />
               </View>
 
               {/* Fee items list */}
@@ -489,7 +489,7 @@ export default function AdminFees() {
                         {fee.description ? <Text variant="micro" color="muted" numberOfLines={1}>{fee.description}</Text> : null}
                       </View>
                       <View style={{ alignItems: "flex-end", gap: spacing[2] }}>
-                        <Text variant="label" weight="bold" color="primary">{formatNaira(fee.amount)}</Text>
+                        <Text variant="label" weight="bold" color="primary">{formatMoney(fee.amount)}</Text>
                         <Badge label={fee.is_active ? "Active" : "Inactive"} variant={fee.is_active ? "green" : "gray"} size="sm" />
                       </View>
                     </TouchableOpacity>
@@ -503,7 +503,7 @@ export default function AdminFees() {
                   <Text variant="label" weight="bold" color="primary" style={{ marginBottom: spacing[3] }}>Payment Summary</Text>
                   <View style={[layout.rowBetween, { paddingVertical: spacing[2] }]}>
                     <Text variant="caption" color="secondary">Total collected</Text>
-                    <Text variant="label" weight="bold" color="success">{formatNaira(totalCollected)}</Text>
+                    <Text variant="label" weight="bold" color="success">{formatMoney(totalCollected)}</Text>
                   </View>
                   <View style={[layout.rowBetween, { paddingVertical: spacing[2] }]}>
                     <Text variant="caption" color="secondary">Pending payments</Text>
@@ -511,7 +511,7 @@ export default function AdminFees() {
                   </View>
                   <View style={[layout.rowBetween, { paddingVertical: spacing[2] }]}>
                     <Text variant="caption" color="secondary">Expected revenue</Text>
-                    <Text variant="label" weight="bold" color="primary">{formatNaira(expectedRevenue)}</Text>
+                    <Text variant="label" weight="bold" color="primary">{formatMoney(expectedRevenue)}</Text>
                   </View>
                 </Card>
               )}

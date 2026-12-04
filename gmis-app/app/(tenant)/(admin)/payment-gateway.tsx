@@ -43,7 +43,7 @@ const GATEWAY_CATALOGUE = [
   {
     key: "paystack",
     name: "Paystack",
-    description: "Most popular in Nigeria. Supports cards, bank transfer, USSD.",
+    description: "Cards, bank transfer, USSD and mobile money in Africa. Webhook: …/functions/v1/verify-payment?org=<your-slug>",
     color: "#00C3F7",
     fields: [
       { key: "public_key",    label: "Public Key",    placeholder: "pk_live_…",  secret: false },
@@ -54,18 +54,39 @@ const GATEWAY_CATALOGUE = [
   {
     key: "flutterwave",
     name: "Flutterwave",
-    description: "Pan-African gateway. Supports mobile money, cards, USSD.",
+    description: "Cards, mobile money, USSD and bank transfer across many countries. Webhook: …/functions/v1/verify-payment?org=<your-slug>",
     color: "#F5A623",
     fields: [
       { key: "public_key",    label: "Public Key",    placeholder: "FLWPUBK-…", secret: false },
       { key: "secret_key",    label: "Secret Key",    placeholder: "FLWSECK-…", secret: true  },
-      { key: "encryption_key", label: "Encryption Key", placeholder: "…",      secret: true  },
+      { key: "webhook_secret", label: "Secret hash (webhook)", placeholder: "Same value as in your Flutterwave dashboard", secret: true },
+    ],
+  },
+  {
+    key: "stripe",
+    name: "Stripe",
+    description: "International cards, Apple Pay and Google Pay. Webhook event: checkout.session.completed → …/functions/v1/verify-payment?org=<your-slug>",
+    color: "#635BFF",
+    fields: [
+      { key: "public_key",     label: "Publishable Key", placeholder: "pk_live_…", secret: false },
+      { key: "secret_key",     label: "Secret Key",      placeholder: "sk_live_…", secret: true  },
+      { key: "webhook_secret", label: "Webhook signing secret", placeholder: "whsec_…", secret: true },
+    ],
+  },
+  {
+    key: "bank_transfer",
+    name: "Bank transfer",
+    description: "Payers transfer to your account and upload a receipt. Your bursary approves each one under Transfers.",
+    color: "#0F766E",
+    fields: [
+      { key: "display_name", label: "Name shown to payers", placeholder: "Bank transfer", secret: false },
+      { key: "instructions", label: "Payment instructions", placeholder: "Bank name, account name, account number, reference to use", secret: false, multiline: true },
     ],
   },
   {
     key: "remita",
     name: "Remita",
-    description: "Government-approved. Used widely in public universities.",
+    description: "Government and public-institution collections.",
     color: "#003E91",
     fields: [
       { key: "merchant_id",  label: "Merchant ID",   placeholder: "…",          secret: false },
@@ -76,7 +97,7 @@ const GATEWAY_CATALOGUE = [
   {
     key: "interswitch",
     name: "Interswitch",
-    description: "QuickTeller / Webpay for Nigerian institutions.",
+    description: "QuickTeller / Webpay collections.",
     color: "#E31837",
     fields: [
       { key: "merchant_code", label: "Merchant Code", placeholder: "…", secret: false },
@@ -184,6 +205,8 @@ function GatewaySheet({ visible, onClose, gatewayKey, config, onSave, colors }: 
               }
               placeholderTextColor={colors.text.muted}
               secureTextEntry={field.secret && !showSecrets[field.key]}
+              multiline={!!field.multiline}
+              numberOfLines={field.multiline ? 4 : 1}
               autoCapitalize="none"
               autoCorrect={false}
             />

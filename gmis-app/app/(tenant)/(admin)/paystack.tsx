@@ -17,7 +17,7 @@ import { Spinner }         from "@/components/ui/Spinner";
 import { AppShell }        from "@/components/layout";
 import { useTheme }        from "@/context/ThemeContext";
 import { useResponsive }   from "@/lib/responsive";
-import { formatNaira, timeAgo } from "@/lib/helpers";
+import { formatMoney, timeAgo } from "@/lib/helpers";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
 import { layout }          from "@/styles/shared";
 
@@ -83,7 +83,7 @@ export default function AdminPaystack() {
           <View style={[layout.centred, { paddingVertical: spacing[12] }]}><Spinner size="lg" label="Loading payments..." /></View>
         ) : (
           <>
-            <StatCard icon="nav-payments" label="Total revenue"   value={formatNaira(stats.revenue)} color="success" />
+            <StatCard icon="nav-payments" label="Total revenue"   value={formatMoney(stats.revenue)} color="success" />
             <View style={[layout.row, { gap: spacing[3] }]}>
               <StatCard icon="ui-check"       label="Successful" value={String(stats.success)} color="success" />
               <StatCard icon="status-error"   label="Failed"     value={String(stats.failed)}  color={stats.failed > 0 ? "error" : "success"} />
@@ -108,7 +108,7 @@ export default function AdminPaystack() {
                         <Text variant="micro" color="muted">{timeAgo(p.created_at)}</Text>
                       </View>
                       <View style={[layout.col, { alignItems: "flex-end", gap: spacing[1] }]}>
-                        <Text variant="label" weight="bold" color="primary">{formatNaira(p.amount)}</Text>
+                        <Text variant="label" weight="bold" color="primary">{formatMoney(p.amount)}</Text>
                         <Badge label={p.status} variant={statusVariant(p.status)} size="sm" />
                       </View>
                     </View>

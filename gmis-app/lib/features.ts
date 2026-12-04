@@ -84,6 +84,7 @@ export const ROUTE_FEATURE_MAP: Record<string, string> = {
   "/(tenant)/(admin)/news":          FEATURE_KEYS.NEWS_UPDATES,
   "/(tenant)/(admin)/paystack":      FEATURE_KEYS.PAYSTACK_CONFIG,
   "/(tenant)/(admin)/payment-gateway": FEATURE_KEYS.PAYSTACK_CONFIG,
+  "/(tenant)/(admin)/transfers":     FEATURE_KEYS.FEE_STRUCTURE,
   // Parent
   "/(tenant)/(parent)/results":      FEATURE_KEYS.RESULTS,
   "/(tenant)/(parent)/report-cards": FEATURE_KEYS.RESULTS,

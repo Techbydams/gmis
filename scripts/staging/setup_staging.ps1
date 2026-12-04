@@ -37,6 +37,7 @@ $steps = @(
   @("$m/phase4/0009_tenant_k12_operations.sql", '0009'),
   @("$m/phase5/0010_tenant_guardians_safety.sql", '0010'),
   @("$m/phase6/0011_tenant_daily_attendance_biometric.sql", '0011'),
+  @("$m/phase6/0012_tenant_multi_gateway_billing.sql", '0012'),
   @('scripts/staging/staging_platform_shim.sql', 'platform stand-in')
 )
 $hasBaseline = ((& $psql $dbUri -tAc "select to_regclass('public.students') is not null") -join '').Trim() -eq 't'

@@ -155,6 +155,13 @@ Invoke-Sql 'gmis_tenant_stage' "$p6/tests/verify_0011_daily_attendance_biometric
 Invoke-Sql 'gmis_tenant_stage' "$p6/rollback/0011_tenant_daily_attendance_biometric_rollback.sql" '0011 rollback'
 Invoke-Sql 'gmis_tenant_stage' "$p6/0011_tenant_daily_attendance_biometric.sql" '0011 reapply'
 
+Write-Host '=== 8h. 0012 MULTI-GATEWAY BILLING (TENANT) ==='
+Invoke-Sql 'gmis_tenant_stage' "$p6/0012_tenant_multi_gateway_billing.sql" '0012 multi-gateway billing'
+Invoke-Sql 'gmis_tenant_stage' "$p6/0012_tenant_multi_gateway_billing.sql" '0012 idempotency'
+Invoke-Sql 'gmis_tenant_stage' "$p6/tests/verify_0012_multi_gateway_billing.sql" '0012 verification (AC-6.3)'
+Invoke-Sql 'gmis_tenant_stage' "$p6/rollback/0012_tenant_multi_gateway_billing_rollback.sql" '0012 rollback'
+Invoke-Sql 'gmis_tenant_stage' "$p6/0012_tenant_multi_gateway_billing.sql" '0012 reapply'
+
 Write-Host '=== 9. 0005 PLATFORM SECURITY HARDENING ==='
 Invoke-Sql 'gmis_platform_stage' "$sec/0005_platform_security_hardening.sql" '0005 platform hardening'
 Invoke-Sql 'gmis_platform_stage' "$sec/0005_platform_security_hardening.sql" '0005 platform hardening idempotency'

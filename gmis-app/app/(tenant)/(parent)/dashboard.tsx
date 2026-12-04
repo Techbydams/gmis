@@ -16,7 +16,7 @@ import { useRouter } from "expo-router";
 import { useAuth }   from "@/context/AuthContext";
 import { useTenant } from "@/context/TenantContext";
 import { getTenantClient } from "@/lib/supabase";
-import { formatGPA, getHonourClass, formatNaira } from "@/lib/helpers";
+import { formatGPA, getHonourClass, formatMoney } from "@/lib/helpers";
 import { Text, Card, Badge, Spinner } from "@/components/ui";
 import { Icon } from "@/components/ui/Icon";
 import { AppShell } from "@/components/layout";

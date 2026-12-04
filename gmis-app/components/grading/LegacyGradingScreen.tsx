@@ -188,7 +188,7 @@ export default function AdminGrading() {
   };
 
   const loadDefault = () => {
-    Alert.alert("Load Default System", "Replace current grading with the standard Nigerian 5-point grading system?", [
+    Alert.alert("Load Default System", "Replace current grading with the standard 5-point university grading system?", [
       { text: "Cancel", style: "cancel" },
       { text: "Load Default", onPress: async () => {
         if (!db) return;
@@ -196,7 +196,7 @@ export default function AdminGrading() {
         try {
           await db.from("grading_system").delete().neq("id", "");
           await db.from("grading_system").insert(NIGERIAN_DEFAULT as any[]);
-          showToast({ message: "Default Nigerian grading system loaded!", variant: "success" });
+          showToast({ message: "Default 5-point grading system loaded", variant: "success" });
           await load();
         } catch { showToast({ message: "Failed to load default.", variant: "error" }); }
         finally { setSaving(false); }
@@ -251,7 +251,7 @@ export default function AdminGrading() {
               ? <ActivityIndicator color={brand.goldDark} size="small" />
               : <>
                   <Icon name="academic-grade" size="sm" color={brand.goldDark} />
-                  <Text style={{ color: brand.goldDark, fontWeight: fontWeight.bold, fontSize: fontSize.sm }}>Load Nigerian Default Grading System</Text>
+                  <Text style={{ color: brand.goldDark, fontWeight: fontWeight.bold, fontSize: fontSize.sm }}>Load default 5-point grading system</Text>
                 </>
             }
           </TouchableOpacity>
@@ -260,7 +260,7 @@ export default function AdminGrading() {
           <TouchableOpacity onPress={loadDefault} disabled={saving} activeOpacity={0.75}
             style={[styles.outlineBtn, { borderColor: colors.border.DEFAULT }]}>
             <Icon name="academic-grade" size="sm" color={colors.text.secondary} />
-            <Text style={{ color: colors.text.secondary, fontWeight: fontWeight.medium, fontSize: fontSize.sm }}>Reset to Nigerian Default</Text>
+            <Text style={{ color: colors.text.secondary, fontWeight: fontWeight.medium, fontSize: fontSize.sm }}>Reset to 5-point default</Text>
           </TouchableOpacity>
         )}
 
@@ -270,7 +270,7 @@ export default function AdminGrading() {
         ) : rules.length === 0 ? (
           <Card>
             <Text variant="body" color="muted" align="center" style={{ paddingVertical: spacing[6] }}>
-              No grading rules defined. Add grades above or load the default Nigerian system.
+              No grading rules defined. Add grades above or load the default 5-point system.
             </Text>
           </Card>
         ) : (

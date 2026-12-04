@@ -256,7 +256,7 @@ export default function AdminApprovals() {
                       <Text variant="label" weight="bold" color="primary">{s.first_name} {s.last_name}</Text>
                       <Text variant="caption" color="muted">{s.matric_number} · {s.email}</Text>
                       {s.dept_name ? <Text variant="micro" color="muted">{s.dept_name} · {s.level} Level</Text> : null}
-                      <Text variant="micro" color="muted">Registered {new Date(s.created_at).toLocaleDateString("en-NG")}</Text>
+                      <Text variant="micro" color="muted">Registered {new Date(s.created_at).toLocaleDateString(undefined)}</Text>
                     </View>
                   </View>
                 </View>
@@ -332,7 +332,7 @@ export default function AdminApprovals() {
 
                 <View style={[layout.row, { gap: spacing[2], marginTop: spacing[3] }]}>
                   <Text variant="micro" color="muted" style={layout.fill}>
-                    {req.session}{req.semester ? ` · ${req.semester}` : ""} · {new Date(req.created_at).toLocaleDateString("en-NG")}
+                    {req.session}{req.semester ? ` · ${req.semester}` : ""} · {new Date(req.created_at).toLocaleDateString(undefined)}
                   </Text>
                 </View>
 

@@ -29,7 +29,9 @@ const MORE_ITEMS: { label: string; icon: IconName; href: string; description: st
   { label: "ID Cards",      icon: "nav-idcards",   href: "/(tenant)/(admin)/idcards",       description: "Student ID card management"        },
   { label: "Elections",     icon: "nav-elections", href: "/(tenant)/(admin)/elections",     description: "SUG elections setup"               },
   { label: "News",          icon: "nav-news",      href: "/(tenant)/(admin)/news",          description: "Announcements & notifications"     },
-  { label: "Paystack",      icon: "nav-paystack",  href: "/(tenant)/(admin)/paystack",      description: "Payment gateway transactions"      },
+  { label: "Transactions",  icon: "nav-paystack",  href: "/(tenant)/(admin)/paystack",      description: "Online payment transactions"       },
+  { label: "Bank transfers", icon: "nav-payments", href: "/(tenant)/(admin)/transfers",     description: "Approve uploaded payment receipts" },
+  { label: "Payment gateways", icon: "nav-settings", href: "/(tenant)/(admin)/payment-gateway", description: "Paystack, Flutterwave, Stripe, bank transfer" },
   { label: "Notifications", icon: "ui-bell",       href: "/(tenant)/(admin)/notifications", description: "All system notifications"          },
   { label: "Settings",      icon: "nav-settings",  href: "/(tenant)/(admin)/settings",      description: "School settings & configuration"   },
 ];

@@ -1,7 +1,7 @@
 // ============================================================
 // GMIS — Student Payments
 // Route: /(tenant)/(student)/payments
-// Paystack web integration. Native = WebView (coming in APK build)
+// Pay with any gateway the school enabled (Phase 6b): hosted checkout or bank transfer + receipt.
 // Tables: fee_structure, student_payments, org_settings
 // ============================================================
 
@@ -10,12 +10,14 @@
    · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
 import { useState, useMemo } from "react";
-import { View, ScrollView, TouchableOpacity, StyleSheet, RefreshControl, Platform, Linking } from "react-native";
+import { View, ScrollView, TouchableOpacity, StyleSheet, RefreshControl } from "react-native";
 import { useAuth }   from "@/context/AuthContext";
 import { useTenant } from "@/context/TenantContext";
-import { getTenantClient, supabase as masterSupabase } from "@/lib/supabase";
-import { formatNaira, formatDate, escapeHtml } from "@/lib/helpers";
+import { getTenantClient } from "@/lib/supabase";
+import { formatMoney, formatDate, escapeHtml } from "@/lib/helpers";
 import { outputDocument } from "@/lib/print/output";
+import { loadPayOptions, submitTransferProof, PAYMENT_STATUS, type PayOption } from "@/lib/payments/api";
+import { PayFeeSheet, useCheckoutReturn, type PayableFee } from "@/components/payments/PayFeeSheet";
 import { Text, Card, Badge, Button, StatCard, SkeletonDashboard, useToast } from "@/components/ui";
 import { Icon } from "@/components/ui/Icon";
 import { AppShell } from "@/components/layout";
@@ -32,7 +34,7 @@ interface FeeItem {
 }
 interface Payment {
   id: string; amount: number; status: string; reference: string;
-  paid_at: string | null; created_at: string; fee_type_id: string;
+  paid_at: string | null; created_at: string; fee_type_id: string; gateway: string; review_note: string | null;
   fee_types: { name: string };
 }
 
@@ -45,10 +47,11 @@ export default function StudentPayments() {
   const [studentId,   setStudentId]   = useState<string|null>(null);
   const [feeItems,    setFeeItems]    = useState<FeeItem[]>([]);
   const [payments,    setPayments]    = useState<Payment[]>([]);
-  const [paystackKey, setPaystackKey] = useState("");
+  const [options,     setOptions]     = useState<PayOption[]>([]);
+  const [sheetFee,    setSheetFee]    = useState<PayableFee | null>(null);
   const [loading,     setLoading]     = useState(true);
   const [refreshing,  setRefreshing]  = useState(false);
-  const [paying,      setPaying]      = useState<string|null>(null);
+  const [uploading,   setUploading]   = useState<string|null>(null);
   const [totals,      setTotals]      = useState({ total: 0, paid: 0, outstanding: 0 });
   const { showToast } = useToast();
 
@@ -60,20 +63,7 @@ export default function StudentPayments() {
     if (!db || !user) return;
     if (!isRefresh) setLoading(true);
     try {
-      const { data: cfg } = await db.from("org_settings_public").select("paystack_public_key").limit(1).maybeSingle();
-      if ((cfg as any)?.paystack_public_key) {
-        setPaystackKey((cfg as any).paystack_public_key);
-      } else {
-        const { data: gwCfg } = await db
-          .from("payment_gateways_public")
-          .select("public_config, is_enabled")
-          .eq("gateway", "paystack")
-          .eq("is_enabled", true)
-          .maybeSingle();
-        if ((gwCfg as any)?.public_config?.public_key) {
-          setPaystackKey((gwCfg as any).public_config.public_key);
-        }
-      }
+      setOptions(await loadPayOptions(db));
 
       const { data: s } = await db.from("students").select("id").eq("supabase_uid", user.id).maybeSingle();
       if (!s) { setLoading(false); return; }
@@ -97,90 +87,22 @@ export default function StudentPayments() {
 
   const isPaid = (feeTypeId: string) => payments.some((p) => p.status === "success" && p.fee_type_id === feeTypeId);
 
-  // Web-only Paystack integration (server-initiated invoice + server-side verification)
-  const pay = async (fee: FeeItem) => {
-    if (Platform.OS !== "web") {
-      showToast({ message: "Online payment via the app is coming soon. Please use the web portal to pay.", variant: "info" });
-      return;
-    }
-    if (!paystackKey) { showToast({ message: "Payment gateway not configured. Contact your admin.", variant: "warning" }); return; }
-    if (!studentId || !user || !db || !slug) return;
-    setPaying(fee.fee_types.id);
+  useCheckoutReturn(db, slug, () => loadAll(true));
 
+  const pay = (fee: FeeItem) => setSheetFee({ id: fee.id, name: fee.fee_types?.name ?? "Fee", amountLabel: formatMoney(fee.amount) });
+
+  const uploadReceipt = async (p: Payment) => {
+    if (!db || !studentId) return;
+    setUploading(p.id);
     try {
-      // 1. Initiate pending invoice strictly via SECURITY DEFINER RPC
-      const { data: initData, error: initErr } = await db.rpc("initiate_student_payment", {
-        p_student_id:       studentId,
-        p_fee_structure_id: fee.id,
-        p_gateway:          "paystack",
-      });
-
-      if (initErr || !(initData as any)?.reference) {
-        showToast({ message: initErr?.message || "Could not initiate fee payment.", variant: "error" });
-        setPaying(null);
-        return;
+      if (await submitTransferProof(db, studentId, p.id, "")) {
+        showToast({ message: "Receipt sent. The bursary will confirm your payment.", variant: "success" });
+        loadAll(true);
       }
-
-      const ref    = String((initData as any).reference);
-      const amount = Number((initData as any).amount ?? fee.amount);
-      const curr   = String((initData as any).currency_code || "NGN");
-
-      const loadPaystack = (cb: () => void) => {
-        const existing = document.getElementById("paystack-script");
-        if (existing) { cb(); return; }
-        const s = document.createElement("script");
-        s.id = "paystack-script"; s.src = "https://js.paystack.co/v1/inline.js";
-        s.onload = cb; document.head.appendChild(s);
-      };
-
-      loadPaystack(() => {
-        // @ts-ignore
-        const handler = window.PaystackPop.setup({
-          key: paystackKey, email: user!.email, amount: Math.round(amount * 100), ref, currency: curr,
-          label: `${fee.fee_types.name} — ${tenant?.name}`,
-          metadata: { custom_fields: [{ display_name: "Student ID", variable_name: "student_id", value: studentId }, { display_name: "Institution", variable_name: "school", value: tenant?.name }] },
-          ...(fee.paystack_subaccount ? { subaccount: fee.paystack_subaccount } : {}),
-          callback: async (res: { reference: string }) => {
-            try {
-              const { data: sessData } = await db.auth.getSession();
-              const token = sessData?.session?.access_token;
-              if (!token) throw new Error("Session expired. Please refresh after verification.");
-
-              const { data: verifyData, error: verifyErr } = await masterSupabase.functions.invoke("verify-payment", {
-                headers: { Authorization: `Bearer ${token}` },
-                body:    { orgSlug: slug, reference: res.reference || ref, gateway: "paystack" },
-              });
-
-              if (verifyErr || !(verifyData as any)?.success) {
-                showToast({
-                  message: (verifyData as any)?.error || verifyErr?.message || "Payment captured — awaiting server verification.",
-                  variant: "warning",
-                });
-              } else {
-                showToast({ message: `${formatNaira(amount)} payment verified!`, variant: "success" });
-              }
-            } catch (vErr: any) {
-              showToast({ message: vErr?.message || "Verification pending — contact bursary if debited.", variant: "warning" });
-            } finally {
-              setPaying(null);
-              loadAll(true);
-            }
-          },
-          onClose: () => {
-            showToast({ message: "Payment window closed.", variant: "warning" });
-            setPaying(null);
-            loadAll(true);
-          },
-        });
-        handler.openIframe();
-      });
-    } catch (err: any) {
-      showToast({ message: err?.message || "Payment error.", variant: "error" });
-      setPaying(null);
-    }
+    } catch (e: any) {
+      showToast({ message: e?.message || "Could not upload the receipt", variant: "error" });
+    } finally { setUploading(null); }
   };
-
-  const SC: Record<string, "green"|"amber"|"red"> = { success: "green", pending: "amber", failed: "red" };
 
   const printReceipt = (p: Payment) => {
     const date = p.paid_at ? new Date(p.paid_at).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "—";
@@ -209,7 +131,7 @@ export default function StudentPayments() {
   <div class="school">${safeSchool}</div>
   <div class="badge">✓ Payment Confirmed</div>
 </div>
-<div class="amount">${escapeHtml(formatNaira(p.amount))}</div>
+<div class="amount">${escapeHtml(formatMoney(p.amount))}</div>
 <div class="row"><span class="label">Fee Type</span><span class="value">${safeFee}</span></div>
 <div class="row"><span class="label">Reference</span><span class="value" style="font-family:monospace">${safeRef}</span></div>
 <div class="row"><span class="label">Payment Date</span><span class="value">${safeDate}</span></div>
@@ -269,7 +191,7 @@ export default function StudentPayments() {
                 {hasOutstanding ? "Outstanding balance" : "All fees cleared"}
               </Text>
               <Text style={{ fontSize: fontSize["3xl"], fontWeight: fontWeight.black, color: colors.text.primary, marginTop: spacing[1] }}>
-                {formatNaira(hasOutstanding ? totals.outstanding : totals.paid)}
+                {formatMoney(hasOutstanding ? totals.outstanding : totals.paid)}
               </Text>
               {/* Progress bar */}
               {totals.total > 0 && (
@@ -287,7 +209,7 @@ export default function StudentPayments() {
               )}
               <View style={[layout.rowBetween, { marginTop: spacing[1] }]}>
                 <Text style={{ fontSize: fontSize["2xs"], color: colors.text.muted }}>
-                  Paid {formatNaira(totals.paid)} of {formatNaira(totals.total)}
+                  Paid {formatMoney(totals.paid)} of {formatMoney(totals.total)}
                 </Text>
                 <Text style={{ fontSize: fontSize["2xs"], color: colors.text.muted, fontWeight: fontWeight.semibold }}>
                   {Math.round(progress)}%
@@ -298,22 +220,12 @@ export default function StudentPayments() {
         )}
 
         {/* ── Notices ──────────────────────────────────────── */}
-        {!paystackKey && (
+        {options.length === 0 && (
           <Card variant="warning">
             <View style={[layout.row, { gap: spacing[2] }]}>
               <Icon name="status-warning" size="md" color={colors.status.warning} />
               <Text style={{ flex: 1, fontSize: fontSize.sm, color: colors.status.warning, lineHeight: 20 }}>
-                Payment gateway not configured. Contact your registrar.
-              </Text>
-            </View>
-          </Card>
-        )}
-        {Platform.OS !== "web" && paystackKey && (
-          <Card variant="info">
-            <View style={[layout.row, { gap: spacing[2] }]}>
-              <Icon name="status-info" size="md" color={colors.status.info} />
-              <Text style={{ flex: 1, fontSize: fontSize.sm, color: colors.status.info, lineHeight: 20 }}>
-                Visit <Text style={{ fontSize: fontSize.sm, fontWeight: fontWeight.bold }}>{slug}.gmis.app</Text> to pay online. In-app payments coming soon.
+                Online payment isn't set up for your school yet. Contact the bursary.
               </Text>
             </View>
           </Card>
@@ -329,7 +241,6 @@ export default function StudentPayments() {
           ) : (
             feeItems.map((fee, idx) => {
               const paid = isPaid(fee.fee_types?.id);
-              const busy = paying === fee.fee_types?.id;
               return (
                 <View
                   key={fee.id}
@@ -346,12 +257,12 @@ export default function StudentPayments() {
                     )}
                   </View>
                   <Text style={{ fontSize: fontSize.base, fontWeight: fontWeight.bold, color: colors.text.primary, marginRight: spacing[3] }}>
-                    {formatNaira(fee.amount)}
+                    {formatMoney(fee.amount)}
                   </Text>
                   {paid ? (
                     <Badge label="Paid" variant="green" dot />
                   ) : (
-                    <Button label={busy ? "..." : "Pay now"} variant="primary" size="sm" loading={busy} disabled={!paystackKey} onPress={() => pay(fee)} />
+                    <Button label="Pay now" variant="primary" size="sm" disabled={options.length === 0} onPress={() => pay(fee)} />
                   )}
                 </View>
               );
@@ -375,13 +286,17 @@ export default function StudentPayments() {
                 <View style={layout.fill}>
                   <Text variant="label" color="primary">{p.fee_types?.name || "—"}</Text>
                   <Text variant="mono" color="muted" style={{ fontSize: fontSize["2xs"] }}>{p.reference}</Text>
+                  {p.status === "failed" && p.review_note ? <Text variant="micro" color="muted">Bursary: {p.review_note}</Text> : null}
                 </View>
                 <View style={{ alignItems: "flex-end" as any, gap: spacing[1] }}>
                   <Text style={{ fontSize: fontSize.base, fontWeight: fontWeight.bold, color: colors.text.primary }}>
-                    {formatNaira(p.amount)}
+                    {formatMoney(p.amount)}
                   </Text>
                   <View style={[layout.row, { gap: spacing[2] }]}>
-                    <Badge label={p.status} variant={SC[p.status] || "gray"} size="sm" />
+                    <Badge label={PAYMENT_STATUS[p.status]?.label ?? p.status} variant={PAYMENT_STATUS[p.status]?.variant ?? "gray"} size="sm" />
+                    {p.status === "pending" && p.gateway === "bank_transfer" && (
+                      <Button label="Upload receipt" variant="ghost" size="sm" loading={uploading === p.id} onPress={() => uploadReceipt(p)} />
+                    )}
                     {p.status === "success" && (
                       <TouchableOpacity onPress={() => printReceipt(p)} activeOpacity={0.7}
                         style={[styles.receiptBtn, { backgroundColor: brand.blueAlpha10, borderColor: brand.blueAlpha30 }]}>
@@ -400,6 +315,10 @@ export default function StudentPayments() {
           GMIS takes zero cut from student payments. All transactions go directly to {tenant?.name}.
         </Text>
       </ScrollView>
+      {db && slug && studentId ? (
+        <PayFeeSheet db={db} slug={slug} studentId={studentId} fee={sheetFee} options={options}
+          onClose={() => setSheetFee(null)} onDone={() => { setSheetFee(null); loadAll(true); }} />
+      ) : null}
     </AppShell>
   );
 }

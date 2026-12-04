@@ -21,6 +21,7 @@ import { EmptyNote } from "@/components/academic/shared";
 import { PublishedCardsList } from "@/components/reports/PublishedCardsList";
 import { UpgradeNotice } from "@/components/reports/UpgradeNotice";
 import { hasReportCards } from "@/lib/reports/options";
+import { loadMyWards } from "@/lib/guardians/api";
 
 export default function ParentReportCards() {
   const router = useRouter();
@@ -39,7 +40,7 @@ export default function ParentReportCards() {
     (async () => {
       const ok = await hasReportCards(db);
       if (ok) {
-        const { data } = await db.from("students").select("id, first_name, last_name").eq("parent_supabase_uid", user.id).order("first_name");
+        const data = (await loadMyWards(db, user.id).catch(() => [])).map((w) => ({ id: w.student_id, first_name: w.first_name, last_name: w.last_name }));
         const list = ((data ?? []) as any[]).map((s) => ({ value: s.id, label: `${s.first_name ?? ""} ${s.last_name ?? ""}`.trim() }));
         setWards(list);
         setSelected((cur) => cur || list[0]?.value || "");

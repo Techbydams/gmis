@@ -35,9 +35,16 @@ $steps = @(
   @("$m/phase3/0007_tenant_grading_engine.sql", '0007'),
   @("$m/phase3/0008_tenant_report_cards_progression.sql", '0008'),
   @("$m/phase4/0009_tenant_k12_operations.sql", '0009'),
+  @("$m/phase5/0010_tenant_guardians_safety.sql", '0010'),
+  @("$m/phase6/0011_tenant_daily_attendance_biometric.sql", '0011'),
+  @("$m/phase6/0012_tenant_multi_gateway_billing.sql", '0012'),
+  @("$m/phase8/0014_tenant_registration_operations.sql", '0014'),
   @('scripts/staging/staging_platform_shim.sql', 'platform stand-in')
 )
+$hasBaseline = ((& $psql $dbUri -tAc "select to_regclass('public.students') is not null") -join '').Trim() -eq 't'
 foreach ($s in $steps) {
+  # The original baseline is not re-runnable once later migrations reshape it.
+  if ($hasBaseline -and $s[1] -in @('tenant baseline', '0001')) { Write-Host "SKIP $($s[1]) (already installed)"; continue }
   & $psql $dbUri -v ON_ERROR_STOP=1 -q -f (Join-Path $root $s[0]) | Out-Null
   if ($LASTEXITCODE -ne 0) { throw "FAILED at $($s[1])" }
   Write-Host "OK  $($s[1])"

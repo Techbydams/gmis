@@ -1,6 +1,6 @@
-﻿/* Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â·
-   GMIS Â· A product of DAMS Technologies Â· gmis.app
-   Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· */
+﻿/* · · · · · · · · · · · · · · · · · · · · · · · · · · · · ·
+   GMIS · A product of DAMS Technologies · gmis.app
+   · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
 import { View, ScrollView, TouchableOpacity, StyleSheet } from "react-native";
 import { useRouter } from "expo-router";
@@ -21,6 +21,7 @@ const MORE_ITEMS: { label: string; icon: IconName; href: string; description: st
   { label: "Teaching Allocations", icon: "user-lecturer", href: "/(tenant)/(admin)/allocations", description: "Class & subject teachers per class" },
   { label: "Rooms",         icon: "nav-timetable",   href: "/(tenant)/(admin)/rooms",        description: "Rooms for clash-free timetables" },
   { label: "Staff Attendance", icon: "nav-attendance", href: "/(tenant)/(admin)/staff-attendance", description: "Daily staff register" },
+  { label: "Attendance Devices", icon: "nav-attendance", href: "/(tenant)/(admin)/attendance-devices", description: "Late cutoff & biometric readers" },
   { label: "Grading",       icon: "academic-gpa",    href: "/(tenant)/(admin)/grading",      description: "Scales, assessments & distinctions" },
   { label: "Results",       icon: "nav-results",   href: "/(tenant)/(admin)/results",       description: "Manage and publish results"        },
   { label: "Timetable",     icon: "nav-timetable", href: "/(tenant)/(admin)/timetable",     description: "Class schedule management"         },
@@ -28,7 +29,11 @@ const MORE_ITEMS: { label: string; icon: IconName; href: string; description: st
   { label: "ID Cards",      icon: "nav-idcards",   href: "/(tenant)/(admin)/idcards",       description: "Student ID card management"        },
   { label: "Elections",     icon: "nav-elections", href: "/(tenant)/(admin)/elections",     description: "SUG elections setup"               },
   { label: "News",          icon: "nav-news",      href: "/(tenant)/(admin)/news",          description: "Announcements & notifications"     },
-  { label: "Paystack",      icon: "nav-paystack",  href: "/(tenant)/(admin)/paystack",      description: "Payment gateway transactions"      },
+  { label: "Transactions",  icon: "nav-paystack",  href: "/(tenant)/(admin)/paystack",      description: "Online payment transactions"       },
+  { label: "Registration approvals", icon: "nav-courses", href: "/(tenant)/(admin)/registration-approvals", description: "Course registrations & requests to decide" },
+  { label: "Registration setup", icon: "nav-settings", href: "/(tenant)/(admin)/registration-setup", description: "Windows, credit rules, advisers, prerequisites" },
+  { label: "Bank transfers", icon: "nav-payments", href: "/(tenant)/(admin)/transfers",     description: "Approve uploaded payment receipts" },
+  { label: "Payment gateways", icon: "nav-settings", href: "/(tenant)/(admin)/payment-gateway", description: "Paystack, Flutterwave, Stripe, bank transfer" },
   { label: "Notifications", icon: "ui-bell",       href: "/(tenant)/(admin)/notifications", description: "All system notifications"          },
   { label: "Settings",      icon: "nav-settings",  href: "/(tenant)/(admin)/settings",      description: "School settings & configuration"   },
 ];

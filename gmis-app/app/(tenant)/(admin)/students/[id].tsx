@@ -35,6 +35,8 @@ import { Spinner }         from "@/components/ui/Spinner";
 import { BottomSheet }     from "@/components/ui/BottomSheet";
 import { AppShell }        from "@/components/layout";
 import { PlacementCard }   from "@/components/academic/PlacementCard";
+import { GuardiansCard }   from "@/components/guardians/GuardiansCard";
+import { SafetyCard }      from "@/components/guardians/SafetyCard";
 import { useTheme }        from "@/context/ThemeContext";
 import { useResponsive }   from "@/lib/responsive";
 import { formatDate, formatGPA, getInitials } from "@/lib/helpers";
@@ -550,6 +552,8 @@ export default function StudentDetail() {
                 <InfoRow label="GPA"        value={student.gpa > 0 ? formatGPA(student.gpa) : "—"} icon="academic-gpa" colors={colors} last />
               </Card>
               {db && id ? <PlacementCard db={db} studentId={id} onChanged={() => load()} /> : null}
+              {db && id ? <GuardiansCard db={db} studentId={id} /> : null}
+              {db && id ? <SafetyCard db={db} studentId={id} editable /> : null}
               {student.force_password_reset && (
                 <View style={[styles.alertBanner, { backgroundColor: colors.status?.warningBg || "#fef3c7", borderColor: colors.status?.warningBorder || "#fde68a" }]}>
                   <Icon name="status-warning" size="sm" color="#d97706" />

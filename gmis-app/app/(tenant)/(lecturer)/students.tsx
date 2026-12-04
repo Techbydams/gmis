@@ -1,6 +1,6 @@
-﻿/* Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â·
-   GMIS Â· A product of DAMS Technologies Â· gmis.app
-   Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· */
+﻿/* · · · · · · · · · · · · · · · · · · · · · · · · · · · · ·
+   GMIS · A product of DAMS Technologies · gmis.app
+   · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
 import { useState, useMemo, useCallback } from "react";
 import { View, ScrollView, TextInput, TouchableOpacity, StyleSheet, RefreshControl } from "react-native";
@@ -91,7 +91,7 @@ export default function LecturerStudents() {
             <Icon name="ui-search" size="md" color={colors.text.muted} />
             <TextInput
               style={{ flex: 1, fontSize: fontSize.md, color: colors.text.primary }}
-              placeholder="Search studentsâ€¦"
+              placeholder="Search students…"
               placeholderTextColor={colors.text.muted}
               value={search}
               onChangeText={setSearch}
@@ -120,7 +120,7 @@ export default function LecturerStudents() {
                     </View>
                     <View style={layout.fill}>
                       <Text variant="label" weight="semibold" color="primary">{s.first_name} {s.last_name}</Text>
-                      <Text variant="micro" color="muted">{s.matric_number} Â· {s.level} Level</Text>
+                      <Text variant="micro" color="muted">{s.matric_number} · {s.level} Level</Text>
                     </View>
                   </View>
                 ))

@@ -67,8 +67,8 @@ const SLIDES: OnboardingSlide[] = [
     iconColor: brand.gold,
     bg:        "#713f12",
     title:     "Pay fees securely",
-    body:      "All payments go directly to your school via Paystack. GMIS never handles your money.",
-    tags:      ["Paystack", "Fee History", "Receipts"],
+    body:      "Pay fees with the methods your school accepts: card, bank transfer or mobile money. Money goes straight to your school.",
+    tags:      ["Online payments", "Fee history", "Receipts"],
   },
   {
     icon:      "nav-chat",

@@ -1,18 +1,18 @@
 ﻿// ============================================================
-// GMIS â€” Admin News & Announcements
+// GMIS — Admin News & Announcements
 // Route: /(tenant)/(admin)/news
 // Features:
-//   â€¢ Post announcements with title, body, type, image attachment
-//   â€¢ PDF attachment support via pick from files
-//   â€¢ Filter/view announcements by type
-//   â€¢ Delete announcements
-//   â€¢ Auto-announcement toggle when session/semester changes
-//   â€¢ Uploads images to Supabase Storage bucket "announcements"
+//   • Post announcements with title, body, type, image attachment
+//   • PDF attachment support via pick from files
+//   • Filter/view announcements by type
+//   • Delete announcements
+//   • Auto-announcement toggle when session/semester changes
+//   • Uploads images to Supabase Storage bucket "announcements"
 // ============================================================
 
-/* Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â·
-   GMIS Â· A product of DAMS Technologies Â· gmis.app
-   Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· */
+/* · · · · · · · · · · · · · · · · · · · · · · · · · · · · ·
+   GMIS · A product of DAMS Technologies · gmis.app
+   · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
 import { useState, useMemo, useCallback } from "react";
 import {
@@ -42,7 +42,7 @@ import { useAutoLoad }     from "@/lib/useAutoLoad";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
 import { layout, platformShadow } from "@/styles/shared";
 
-// â”€â”€ Types â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Types ──────────────────────────────────────────────────
 type AnnouncementType = "announcement" | "result" | "payment" | "alert" | "general";
 
 interface Announcement {
@@ -72,7 +72,7 @@ const TYPE_VARIANT_MAP: Record<AnnouncementType, "blue" | "green" | "amber" | "r
   alert:        "red",
 };
 
-// â”€â”€ Compose Sheet â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Compose Sheet ──────────────────────────────────────────
 interface PostData {
   title:            string;
   message:          string;
@@ -261,7 +261,7 @@ function ComposeSheet({ visible, onClose, onPost, colors }: ComposeSheetProps) {
             <Text variant="caption" weight="semibold" color="primary" numberOfLines={1}>{attachmentName || "Attachment"}</Text>
             {posting ? (
               <Text variant="micro" color="muted">
-                {uploadProgress > 0 ? `Uploadingâ€¦ ${uploadProgress}%` : "Uploadingâ€¦"}
+                {uploadProgress > 0 ? `Uploading… ${uploadProgress}%` : "Uploading…"}
               </Text>
             ) : (
               <Text variant="micro" color="muted">{attachmentType === "image" ? "Image" : "PDF Document"}</Text>
@@ -334,7 +334,7 @@ function ComposeSheet({ visible, onClose, onPost, colors }: ComposeSheetProps) {
   );
 }
 
-// â”€â”€ Main Screen â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Main Screen ────────────────────────────────────────────
 export default function AdminNews() {
   const router             = useRouter();
   const { user, signOut }  = useAuth();
@@ -368,7 +368,7 @@ export default function AdminNews() {
       if (error) throw error;
       setAnnouncements((data || []) as Announcement[]);
     } catch (err: any) {
-      // Table might not have attachment columns yet â€” fallback
+      // Table might not have attachment columns yet — fallback
       const { data } = await db
         .from("notifications")
         .select("id, title, message, type, is_read, created_at")
@@ -381,7 +381,7 @@ export default function AdminNews() {
     }
   }, [db]);
 
-  // â”€â”€ Upload attachment to Supabase Storage â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Upload attachment to Supabase Storage ───────────────
   const uploadAttachment = async (
     uri: string,
     type: "image" | "pdf",
@@ -572,7 +572,7 @@ export default function AdminNews() {
   );
 }
 
-// â”€â”€ Announcement Card â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Announcement Card ──────────────────────────────────────
 function AnnouncementCard({ item, colors, onDelete }: { item: Announcement; colors: any; onDelete: () => void }) {
   const [expanded, setExpanded] = useState(false);
   const typeOpt = TYPE_OPTIONS.find((t) => t.key === item.type) || TYPE_OPTIONS[0];
@@ -632,7 +632,7 @@ function AnnouncementCard({ item, colors, onDelete }: { item: Announcement; colo
   );
 }
 
-// â”€â”€ Styles â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Styles ─────────────────────────────────────────────────
 const styles = StyleSheet.create({
   topBar:      { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: spacing[5], paddingVertical: spacing[4], borderBottomWidth: 1 },
   newBtn:      { flexDirection: "row", alignItems: "center", gap: spacing[2], paddingHorizontal: spacing[4], paddingVertical: spacing[2], borderRadius: radius.xl },

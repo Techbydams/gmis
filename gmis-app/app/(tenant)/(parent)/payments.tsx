@@ -13,8 +13,10 @@ import { useRouter, useLocalSearchParams } from "expo-router";
 import { useAuth }         from "@/context/AuthContext";
 import { useTenant }       from "@/context/TenantContext";
 import { getTenantClient } from "@/lib/supabase";
-import { formatNaira }     from "@/lib/helpers";
-import { Text, Card, Badge, Spinner, EmptyState } from "@/components/ui";
+import { formatMoney }     from "@/lib/helpers";
+import { Text, Card, Badge, Button, Spinner, EmptyState } from "@/components/ui";
+import { loadPayOptions, PAYMENT_STATUS, type PayOption } from "@/lib/payments/api";
+import { PayFeeSheet, useCheckoutReturn, type PayableFee } from "@/components/payments/PayFeeSheet";
 import { Icon } from "@/components/ui/Icon";
 import { AppShell } from "@/components/layout";
 import { useTheme }      from "@/context/ThemeContext";
@@ -34,12 +36,15 @@ export default function ParentPayments() {
   const [payments, setPayments] = useState<any[]>([]);
   const [fees,     setFees]     = useState<any[]>([]);
   const [loading,  setLoading]  = useState(true);
+  const [options,  setOptions]  = useState<PayOption[]>([]);
+  const [sheetFee, setSheetFee] = useState<PayableFee | null>(null);
 
   const db = useMemo(() =>
     tenant ? getTenantClient(tenant.supabase_url, tenant.supabase_anon_key, slug!) : null,
   [tenant, slug]);
 
   useEffect(() => { if (db && ward) load(); }, [db, ward]);
+  useCheckoutReturn(db, slug, () => load());
 
   const load = async () => {
     if (!db || !ward) return;
@@ -47,7 +52,7 @@ export default function ParentPayments() {
     const [sRes, pRes, fRes] = await Promise.allSettled([
       db.from("students").select("first_name, last_name, matric_number, level").eq("id", ward).maybeSingle(),
       db.from("student_payments")
-        .select("id, amount, status, reference, paid_at, fee_type_id, fee_structure_id, fee_structure(name, amount), fee_types(name)")
+        .select("id, amount, status, reference, paid_at, gateway, fee_type_id, fee_structure_id, fee_structure(name, amount), fee_types(name)")
         .eq("student_id", ward).order("paid_at", { ascending: false }),
       db.from("fee_structure").select("id, fee_type_id, name, amount, is_active, fee_types(name)").eq("is_active", true),
     ]);
@@ -55,6 +60,7 @@ export default function ParentPayments() {
     if (sRes.status === "fulfilled" && sRes.value.data) setStudent(sRes.value.data);
     if (pRes.status === "fulfilled") setPayments(pRes.value.data || []);
     if (fRes.status === "fulfilled") setFees(fRes.value.data || []);
+    if (db) setOptions(await loadPayOptions(db).catch(() => []));
     setLoading(false);
   };
 
@@ -85,13 +91,13 @@ export default function ParentPayments() {
                 <View style={[layout.row, { gap: spacing[4], marginTop: spacing[3], flexWrap: "wrap" }]}>
                   <View>
                     <Text style={{ fontSize: fontSize.lg, fontWeight: fontWeight.black, color: allPaid ? colors.status.success : colors.status.warning }}>
-                      {formatNaira(paidAmount)}
+                      {formatMoney(paidAmount)}
                     </Text>
                     <Text variant="micro" color="muted">Paid</Text>
                   </View>
                   <View>
                     <Text style={{ fontSize: fontSize.lg, fontWeight: fontWeight.black, color: colors.text.primary }}>
-                      {formatNaira(totalFees)}
+                      {formatMoney(totalFees)}
                     </Text>
                     <Text variant="micro" color="muted">Total fees</Text>
                   </View>
@@ -125,9 +131,14 @@ export default function ParentPayments() {
                       </View>
                       <View style={layout.fill}>
                         <Text variant="label" weight="semibold" color="primary">{fee.name || fee.fee_types?.name || "Fee Item"}</Text>
-                        <Text variant="micro" color="muted">{formatNaira(fee.amount)}</Text>
+                        <Text variant="micro" color="muted">{formatMoney(fee.amount)}</Text>
                       </View>
-                      <Badge label={paid ? "Paid" : "Unpaid"} variant={paid ? "green" : "red"} size="sm" />
+                      {paid || options.length === 0 ? (
+                        <Badge label={paid ? "Paid" : "Unpaid"} variant={paid ? "green" : "red"} size="sm" />
+                      ) : (
+                        <Button label="Pay" variant="primary" size="sm"
+                          onPress={() => setSheetFee({ id: fee.id, name: fee.name || fee.fee_types?.name || "Fee", amountLabel: formatMoney(fee.amount) })} />
+                      )}
                     </View>
                   );
                 })}
@@ -153,14 +164,14 @@ export default function ParentPayments() {
                         </Text>
                         <Text variant="micro" color="muted">
                           {p.reference || ""}
-                          {p.paid_at ? ` · ${new Date(p.paid_at).toLocaleDateString("en-GB")}` : ""}
+                          {p.paid_at ? ` · ${new Date(p.paid_at).toLocaleDateString()}` : ""}
                         </Text>
                       </View>
                       <View style={{ alignItems: "flex-end" }}>
                         <Text style={{ fontSize: fontSize.sm, fontWeight: fontWeight.bold, color: isSuccess ? colors.status.success : colors.text.secondary }}>
-                          {formatNaira(p.amount)}
+                          {formatMoney(p.amount)}
                         </Text>
-                        <Badge label={p.status} variant={isSuccess ? "green" : "amber"} size="sm" />
+                        <Badge label={PAYMENT_STATUS[p.status]?.label ?? p.status} variant={PAYMENT_STATUS[p.status]?.variant ?? "gray"} size="sm" />
                       </View>
                     </View>
                   );
@@ -170,6 +181,10 @@ export default function ParentPayments() {
           </>
         )}
       </ScrollView>
+      {db && slug && ward ? (
+        <PayFeeSheet db={db} slug={slug} studentId={ward} fee={sheetFee} options={options}
+          onClose={() => setSheetFee(null)} onDone={() => { setSheetFee(null); load(); }} />
+      ) : null}
     </AppShell>
   );
 }

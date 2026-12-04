@@ -21,7 +21,7 @@ Each institution gets an isolated portal (e.g. `estamuniversity.gmis.app`) backe
 | **Lecturer / Teacher** | Dashboard, My Courses, Grade Entry, Attendance (QR + manual), Timetable, Handouts |
 | **Admin** | Dashboard, Approvals, Academic Setup, Sessions, Results, Grading, Fees, Payment Gateways, ID Cards, Elections, News, Bulk Import |
 | **Parent / Guardian** | Dashboard, Child's Results, Fees, Attendance, Calendar |
-| **Platform admin** | `(platform)/dashboard` — applications, categories, templates, provisioning, tenant health |
+| **Platform admin** | `/console/login` → `/console/dashboard` (password + authenticator app) — applications, provisioning, schools, portal access (automatic / always open / locked), subscriptions & plans, features, tenant health |
 
 Terminology adapts per institution (Student ↔ Pupil, Course ↔ Subject, Semester ↔ Term…) via the Phase 2 i18n/terminology layer — don't hard-code tertiary wording in new screens.
 
@@ -33,7 +33,7 @@ Terminology adapts per institution (Student ↔ Pupil, Course ↔ Subject, Semes
 |------|-------|--------|
 | `gmis-app/` | Expo **SDK 58**, React Native 0.88, React 19.3, Expo Router 58, TypeScript 6, NativeWind 4 | **Active** — all new work |
 | `gmis/` | React + Vite + React Router v7 + Tailwind | **Frozen** (`vite-stable`) — reference only, never modify |
-| `supabase/functions/` | Deno Edge Functions | `verify-payment`, `provision-institution`, `keep-alive` |
+| `supabase/functions/` | Deno Edge Functions | `verify-payment`, `create-payment-checkout`, `provision-institution`, `keep-alive`, `ingest-biometric-attendance`, `platform-billing`, `platform-billing-webhook`, `notify-new-application` |
 | `workers/provisioning-worker/` | Node 22 + `pg` | HMAC-authenticated worker that creates/migrates tenant Supabase projects |
 | `scripts/phase0/`, `scripts/integration/` | SQL + PowerShell | Staging harnesses, RLS attack tests, live-upgrade verification |
 | `GMIS_*.md` (root) | Docs | Architecture, DB evolution, roadmap, gap analysis, security review, acceptance criteria |
@@ -80,11 +80,12 @@ Full detail: `GMIS_IMPLEMENTATION_ROADMAP.md`, acceptance criteria: `GMIS_ACCEPT
 | 2 | i18n/terminology/formatters + 5-layer academic structure, School Structure screen, terms, placement | Done (`0003`, `0006`, `lib/i18n`, `lib/terminology.ts`, `components/academic/*`) |
 | 3 | Grading engine (scales, bands, blueprints, distinctions), score entry, report cards + PDFs, promotions | Done (`0007`, `0008`, `lib/grading/*`, `components/grading/*`, `components/reports/*`, `lib/print/*`) |
 | 4 | Primary & secondary operations: allocations, rooms, clash-free timetables, capacity, assignments, staff register | Done (`0009`, `components/assignments/*`) |
-| 5 | Multi-guardian portal, safety profiles, age-safe UI | Planned |
-| 6 | Daily/biometric attendance, multi-gateway billing | Planned |
+| 5 | Multi-guardian portal, safety profiles, age-safe UI, guardian–teacher messages | Done (`0010`, `lib/guardians/api.ts`, `components/guardians/*`) |
+| 6 | Daily/late attendance + biometric bridge (6a: `0011`, `ingest-biometric-attendance`, `components/attendance/*`); multi-gateway billing (6b: `0012`, `create-payment-checkout`, `verify-payment`, `lib/payments/api.ts`, `components/payments/*`) | Done (6b functions to deploy) |
+| 8 | University registration operations: windows, course rules (prerequisites, clashes, places, credits, fee clearance), adviser approval, approval chains, ledger, degree progress, verifiable course form | Done (`0014`, `lib/registration/api.ts`, `components/registration/*`; research in `docs/research/`) |
 | 7 | Multi-school groups (district / group dashboards, shared templates) | Designed — `GMIS_MULTI_SCHOOL_GROUPS.md` |
 
-Phases 2–4 have **not** been applied to the live ESTAM / platform databases yet (staging only). ESTAM keeps working because every new screen detects missing tables and falls back to the legacy screen or an "upgrade" notice.
+Migrations 0001–0011 are applied to the live databases (ESTAM tenant: 0003, 0004, 0006–0011; platform: 0005) as of 2026-12-04; 0012 is staged, with backups taken first. Schools still on older schemas keep working because every new screen detects missing tables and falls back to the legacy screen or an "upgrade" notice. Apply future migrations with `scripts/production/apply_live_migrations.ps1` (dry run, then APPLY).
 
 Migrations are numbered, each with a paired `rollback/` script and a `tests/verify_*.sql`:
 
@@ -99,6 +100,11 @@ Migrations are numbered, each with a paired `rollback/` script and a `tests/veri
 | 0007 | tenant | `migrations/phase3/0007_tenant_grading_engine.sql` (scales, bands, distinctions, blueprints, scores, server-side rollup) |
 | 0008 | tenant | `migrations/phase3/0008_tenant_report_cards_progression.sql` (report cards, promotions + audit log) |
 | 0009 | tenant | `migrations/phase4/0009_tenant_k12_operations.sql` (rooms, timetable conflicts, capacity, assignments, staff attendance) |
+| 0010 | tenant | `migrations/phase5/0010_tenant_guardians_safety.sql` (guardians M:N + permission flags, single-use codes, safety profiles, messages, age-safe RLS) |
+| 0011 | tenant | `migrations/phase6/0011_tenant_daily_attendance_biometric.sql` (daily register, late cutoff + guardian notices, biometric devices/enrollments/logs, server-only HMAC secrets) |
+| 0012 | tenant | `migrations/phase6/0012_tenant_multi_gateway_billing.sql` (Paystack/Flutterwave/Stripe/bank transfer, enabled-gateway + currency check, proof upload → admin review, private `payment-proofs` bucket) |
+| 0014 | tenant | `migrations/phase8/0014_tenant_registration_operations.sql` (academic windows, registration rules, prerequisites, advisers, term registrations + form codes, approval chains/requests/steps, ledger, degree progress, opt-in `enforce_registration_rules` guard) |
+| 0013 | platform | `migrations/phase6/0013_platform_subscriptions_access.sql` (school subscriptions, payment-driven portal access + master override, currency-aware plans/limits, MFA-gated admin RPCs, onboarding rate limits; live schools grandfathered to "always open") |
 
 The provisioning worker applies tenant migrations in order (`workers/provisioning-worker/src/sql/tenantBaselineMigrations.ts` + its `Dockerfile` COPY lines). When adding a tenant migration, register it in both places and add it to `scripts/integration/run_integrated_staging.ps1`.
 
@@ -123,7 +129,7 @@ The provisioning worker applies tenant migrations in order (`workers/provisionin
 app/
 ├── (landing)/     — public marketing site (web)
 ├── (onboarding)/  — native first-launch flow
-├── (platform)/    — platform admin (master DB auth; guarded in _layout.tsx)
+├── console/      — platform admin at /console (master DB auth + TOTP/aal2; guarded in _layout.tsx; never linked from the public site)
 ├── register.tsx   — institution application (Phase 1, global)
 └── (tenant)/      — school portals (auth-gated in _layout.tsx)
     ├── (student)/ (admin)/ (lecturer)/ (parent)/
@@ -148,13 +154,15 @@ SafeAreaProvider → ThemeProvider → TenantProvider → ToastProvider → (ten
 ## Database Facts (verify before writing queries)
 
 - **RLS is ENABLED on every tenant and platform table.** Never assume open access; new tables must ship with RLS + least-privilege grants.
-- Table names: `organizations` (not organisations). Auth UID column: `supabase_uid`. Parent link: `students.parent_supabase_uid` (Phase 5 moves to `guardians`/`student_guardians`).
-- Privileged operations go through hardened `SECURITY DEFINER` RPCs (`SET search_path = public, pg_catalog`, explicit caller check, `REVOKE ALL FROM PUBLIC`, minimal `GRANT EXECUTE`): `register_student`, `lookup_student_by_matric`, `claim_institution_account`, `record_qr_attendance`, `initiate_student_payment`, `check_slug_available`, `submit_institution_application`, Phase 2 `instantiate_academic_template` / `assign_student_enrollment` / `bulk_assign_cohort_units`; Phase 3 `submit_assessment_scores` / `recompute_results` / `get_student_standing` / `seed_grading_preset` / `generate_report_cards` / `update_report_card` / `publish_report_cards` / `preview_promotions` / `commit_promotions`; Phase 4 `bulk_upsert_timetable` / `get_course_roster` / `submit_assignment` / `grade_submission`.
+- Table names: `organizations` (not organisations). Auth UID column: `supabase_uid`. Guardians: `guardians` + `student_guardians` (5 permission flags, verified by single-use code); legacy `students.parent_supabase_uid` still works with full access. Ward checks go through `is_ward_student()` / `is_ward_student_with(id, perm)` — never test `parent_supabase_uid` directly in new SQL. Safety/medical data lives only in `student_safety_profiles`.
+- Privileged operations go through hardened `SECURITY DEFINER` RPCs (`SET search_path = public, pg_catalog`, explicit caller check, `REVOKE ALL FROM PUBLIC`, minimal `GRANT EXECUTE`): `register_student`, `lookup_student_by_matric`, `claim_institution_account`, `record_qr_attendance`, `initiate_student_payment`, `check_slug_available`, `submit_institution_application`, Phase 2 `instantiate_academic_template` / `assign_student_enrollment` / `bulk_assign_cohort_units`; Phase 3 `submit_assessment_scores` / `recompute_results` / `get_student_standing` / `seed_grading_preset` / `generate_report_cards` / `update_report_card` / `publish_report_cards` / `preview_promotions` / `commit_promotions`; Phase 4 `bulk_upsert_timetable` / `get_course_roster` / `submit_assignment` / `grade_submission`; Phase 5 `create_guardian_link` / `claim_guardian_with_token` / `get_my_wards` / `mark_guardian_thread_read`; Phase 6 `mark_daily_attendance` / `register_biometric_device` / `ingest_biometric_event` (service role only) / `submit_bank_transfer_proof` / `review_bank_transfer`; registration (0014) `get_registration_context` / `save_course_registration` / `decide_term_registration` / `verify_course_form` (anon, rate-limited) / `submit_approval_request` / `withdraw_approval_request` / `decide_approval_step` / `get_student_ledger` / `get_degree_progress`. Learners never write `semester_registrations` directly once a school turns on `org_settings.enforce_registration_rules`. Service-only functions must `REVOKE … FROM PUBLIC, anon, authenticated`.
 - **Grades are computed on the server.** Clients never write `grade` / `grade_point` / `assessment_scores`; they call `submit_assessment_scores`. Evaluator rules (band = highest `min_score` ≤ rounded score) are mirrored in `lib/grading/engine.ts` — change both together and keep `lib/grading/engine.test.ts` + `migrations/phase3/tests/verify_0007_grading_engine.sql` in sync.
 - Class positions appear only when `org_settings.enable_rankings` AND the scale's `show_class_rank` are both on (default off).
 - New screens must handle schools without the newer tables (`useGradingEngine()`, `hasReportCards()`, `hasAssignments()`, `tenant.config`) and fall back gracefully.
-- **Payments:** clients may only `SELECT` `student_payments`. Create via `initiate_student_payment` (server derives amount/currency/reference); mark success only via the `verify-payment` Edge Function. Gateway secrets live in server-only tables/Vault — clients read `org_settings_public` / `payment_gateways_public` views.
-- Money is stored in minor units with `currency_minor_units` (XOF = 0, NGN/USD = 2). Use `lib/formatters.ts`, not `amount * 100`.
+- **Payments:** clients may only `SELECT` `student_payments`. Create via `initiate_student_payment` (server derives amount/currency/reference; the gateway must be enabled), open hosted checkout via the `create-payment-checkout` Edge Function, and mark success only via `verify-payment` (Paystack, Flutterwave, Stripe) or `review_bank_transfer` (admin). Shared Edge helpers live in `supabase/functions/_shared/payments.ts`. Gateway secrets live in server-only tables/Vault — clients read `org_settings_public` / `payment_gateways_public` views.
+- **Portal access (0013):** `org_public.portal_access` is `open` or `restricted` and never says why. Payment opens a school automatically (`org_subscriptions` + grace days); a platform admin can override to always-open or locked via `set_org_access` (aal2 only). Restricted portals show students/staff/parents a neutral "temporarily unavailable" notice; only school admins see billing (`/(tenant)/(admin)/billing` → `platform-billing` Edge Function). DAMS bills with its own Paystack account; Paystack stores cards and renews (`platform-billing-webhook`). New signups e-mail `PLATFORM_ADMIN_NOTIFY_EMAILS` (`notify-new-application`). See `supabase/functions/PLATFORM_BILLING.md`.
+- Money is stored in minor units with `currency_minor_units` (XOF = 0, NGN/USD = 2). Use `lib/formatters.ts` / `formatMoney`, not `amount * 100`.
+- **GMIS is international.** Never hard-code a currency symbol or name (no "Naira", "₦") or a country in UI copy; `formatNaira` is a deprecated alias of `formatMoney`.
 - Projects: **platform** `arbgvtpjcvfcckepdhef`; **dev/ESTAM tenant** `lwcwfofplegdgdsvwbus`.
 
 ---
@@ -258,7 +266,6 @@ Unit tests: `node --test --experimental-strip-types lib/grading/engine.test.ts` 
 
 ## Pending (outside the phase plan)
 
-- Apply 0004–0009 to production (ESTAM tenant in order 0003, 0004, 0006–0009; platform 0005) via the runbook, after a UI test on a staging tenant project.
 - Bulk import of students by class/arm code; brief upload at assignment creation; transcript "/ 5.00" label should follow the scale.
 
 - EAS production build: run `eas init`, fill Apple/Google submit credentials in `eas.json`.

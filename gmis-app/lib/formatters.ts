@@ -333,6 +333,6 @@ export function formatPercent(
  * @deprecated Use formatCurrency() with an InstitutionLocaleConfig instead.
  * Kept for backwards-compat with existing NGN-only callsites.
  */
-export function formatNaira(amount: number): string {
+export function formatMoney(amount: number): string {
   return formatCurrency(amount, { currencyCode: 'NGN', locale: 'en-NG', currencyMinorUnits: 2 });
 }

@@ -19,6 +19,7 @@
    GMIS · A product of DAMS Technologies · gmis.app
    · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
+import { AgeGate } from "@/components/guardians/AgeGate";
 import { useState, useEffect, useMemo } from "react";
 import {
   View, ScrollView, TouchableOpacity, StyleSheet,
@@ -185,7 +186,7 @@ function CandidateRow({
 }
 
 // ── Main screen ────────────────────────────────────────────
-export default function Voting() {
+function Voting() {
   const { user, signOut }  = useAuth();
   const { tenant, slug }   = useTenant();
   const router             = useRouter();
@@ -582,3 +583,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
   },
 });
+
+export default function VotingScreen() {
+  return <AgeGate feature="Voting"><Voting /></AgeGate>;
+}

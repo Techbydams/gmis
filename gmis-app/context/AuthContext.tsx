@@ -108,7 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       if (!tenantDb) return;
 
-      const [adminRes, lecturerRes, studentRes, parentRes] = await Promise.all([
+      const [adminRes, lecturerRes, studentRes, parentRes, guardianRes] = await Promise.all([
         tenantDb
           .from("admin_users")
           .select("id, role")
@@ -130,6 +130,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           .select("id")
           .eq("parent_supabase_uid", uid)
           .limit(1),
+        // Phase 5 guardians (table may not exist on older schools → error, ignored)
+        tenantDb
+          .from("guardians")
+          .select("id")
+          .eq("supabase_uid", uid)
+          .eq("is_active", true)
+          .limit(1),
       ]);
 
       if (myCount !== resolveCounterRef.current) return;
@@ -138,6 +145,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const lecData     = lecturerRes.data as any;
       const studentData = studentRes.data  as any;
       const parentData  = parentRes.data   as any[];
+      const guardianData = (guardianRes.error ? [] : guardianRes.data) as any[] | null;
 
       let resolvedRole: AuthUser["role"];
       if (adminData) {
@@ -146,7 +154,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         resolvedRole = "lecturer";
       } else if (studentData) {
         resolvedRole = "student";
-      } else if (parentData && parentData.length > 0) {
+      } else if ((parentData && parentData.length > 0) || (guardianData && guardianData.length > 0)) {
         resolvedRole = "parent";
       } else {
         resolvedRole = ((metadata?.role as string) || "student") as AuthUser["role"];

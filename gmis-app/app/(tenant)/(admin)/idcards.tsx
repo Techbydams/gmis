@@ -1,18 +1,18 @@
 ﻿// ============================================================
-// GMIS â€” Admin ID Card Management
+// GMIS — Admin ID Card Management
 // Route: /(tenant)/(admin)/idcards
 //
 // Features:
-//   â€¢ Student list with search (name / matric)
-//   â€¢ Per-student bottom sheet: ID photo capture/upload,
+//   • Student list with search (name / matric)
+//   • Per-student bottom sheet: ID photo capture/upload,
 //     card preview (template-aware), mark printed, fee status
-//   â€¢ School card template management (upload JSON / sample)
-//   â€¢ Stats bar: Total, Photos captured, Printed, Unpaid
+//   • School card template management (upload JSON / sample)
+//   • Stats bar: Total, Photos captured, Printed, Unpaid
 // ============================================================
 
-/* Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â·
-   GMIS Â· A product of DAMS Technologies Â· gmis.app
-   Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· */
+/* · · · · · · · · · · · · · · · · · · · · · · · · · · · · ·
+   GMIS · A product of DAMS Technologies · gmis.app
+   · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
 import { useState, useEffect, useMemo, useCallback } from "react";
 import {
@@ -51,7 +51,7 @@ import { useResponsive }   from "@/lib/responsive";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
 import { layout }          from "@/styles/shared";
 
-// â”€â”€ Types â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Types ──────────────────────────────────────────────────
 interface Student {
   id:                  string;
   first_name:          string;
@@ -82,7 +82,7 @@ interface CardTemplate {
   fields:     CardTemplateField[];
 }
 
-// â”€â”€ Sample template JSON â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Sample template JSON ───────────────────────────────────
 const SAMPLE_TEMPLATE: CardTemplate = {
   width:      320,
   height:     200,
@@ -97,7 +97,7 @@ const SAMPLE_TEMPLATE: CardTemplate = {
   ],
 };
 
-// â”€â”€ Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Helpers ────────────────────────────────────────────────
 function resolveFieldValue(
   key: string,
   student: Student,
@@ -113,7 +113,7 @@ function resolveFieldValue(
   }
 }
 
-// â”€â”€ ID Card Preview Component â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── ID Card Preview Component ──────────────────────────────
 function IDCardPreview({
   student,
   template,
@@ -200,7 +200,7 @@ function IDCardPreview({
   );
 }
 
-// â”€â”€ Student Detail Bottom Sheet â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Student Detail Bottom Sheet ────────────────────────────
 interface StudentSheetProps {
   visible:    boolean;
   student:    Student | null;
@@ -222,7 +222,7 @@ function StudentSheet({
 
   if (!student) return null;
 
-  // â”€â”€ Photo capture / pick â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Photo capture / pick ─────────────────────────────────
   const capturePhoto = async (fromCamera: boolean) => {
     let result: ImagePicker.ImagePickerResult;
     try {
@@ -297,7 +297,7 @@ function StudentSheet({
     }
   };
 
-  // â”€â”€ Mark printed â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Mark printed ─────────────────────────────────────────
   const markPrinted = async () => {
     if (!db || !student || student.id_card_printed) return;
     setMarking(true);
@@ -340,7 +340,7 @@ function StudentSheet({
           <View>
             <Text variant="subtitle" weight="bold" color="primary">{fullName}</Text>
             <Text variant="caption" color="muted">{student.matric_number}</Text>
-            <Text variant="micro"   color="muted">{student.level} Level Â· {student.department}</Text>
+            <Text variant="micro"   color="muted">{student.level} Level · {student.department}</Text>
           </View>
         </View>
         <TouchableOpacity onPress={onClose} activeOpacity={0.7} style={styles.iconBtn}>
@@ -465,7 +465,7 @@ function StudentSheet({
           />
           {!template && (
             <Text variant="micro" color="muted" style={{ marginTop: spacing[2], textAlign: "center" }}>
-              Using default layout â€” upload a JSON template to customise
+              Using default layout — upload a JSON template to customise
             </Text>
           )}
         </View>
@@ -475,7 +475,7 @@ function StudentSheet({
   );
 }
 
-// â”€â”€ Template Management Card â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Template Management Card ───────────────────────────────
 interface TemplateCardProps {
   template:       CardTemplate | null;
   loading:        boolean;
@@ -500,7 +500,7 @@ function TemplateManagementCard({ template, loading, colors, onUpload, onShowSam
 
       <Text variant="body" color="secondary" style={{ marginBottom: spacing[4] }}>
         {template
-          ? `Custom JSON template active (${template.fields.length} fields, ${template.width}Ã—${template.height})`
+          ? `Custom JSON template active (${template.fields.length} fields, ${template.width}×${template.height})`
           : "Using the built-in default card layout. Upload a JSON template to use your school's branding."}
       </Text>
 
@@ -525,7 +525,7 @@ function TemplateManagementCard({ template, loading, colors, onUpload, onShowSam
   );
 }
 
-// â”€â”€ Sample Template Modal â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Sample Template Modal ──────────────────────────────────
 function SampleTemplateModal({ visible, onClose, colors }: { visible: boolean; onClose: () => void; colors: any }) {
   const json = JSON.stringify(SAMPLE_TEMPLATE, null, 2);
   return (
@@ -557,7 +557,7 @@ function SampleTemplateModal({ visible, onClose, colors }: { visible: boolean; o
   );
 }
 
-// â”€â”€ Main Screen â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Main Screen ────────────────────────────────────────────
 export default function AdminIDCards() {
   const router             = useRouter();
   const { user, signOut }  = useAuth();
@@ -583,7 +583,7 @@ export default function AdminIDCards() {
 
   useEffect(() => { if (db) { load(); loadTemplate(); } }, [db]);
 
-  // â”€â”€ Load students with fee status â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Load students with fee status ──────────────────────────
   const load = useCallback(async (isRefresh = false) => {
     if (!db) return;
     if (!isRefresh) setLoading(true);
@@ -599,7 +599,7 @@ export default function AdminIDCards() {
       const studentList: any[] = studs || [];
 
       // 2. Load successful ID card payments in bulk
-      // fee_structure where fee_type = 'id_card' â†’ join student_payments
+      // fee_structure where fee_type = 'id_card' → join student_payments
       let paidIds = new Set<string>();
       try {
         const { data: fees } = await db
@@ -617,7 +617,7 @@ export default function AdminIDCards() {
           (payments || []).forEach((p: any) => paidIds.add(p.student_id));
         }
       } catch {
-        // fee_structure or student_payments table might not exist yet â€” graceful fallback
+        // fee_structure or student_payments table might not exist yet — graceful fallback
       }
 
       const merged: Student[] = studentList.map((s) => ({
@@ -629,7 +629,7 @@ export default function AdminIDCards() {
       // Sync id_card_paid flag back to DB if it differs (fire-and-forget)
       merged.forEach((s) => {
         const paid = paidIds.has(s.id);
-        // Only update if column exists and differs â€” best-effort
+        // Only update if column exists and differs — best-effort
         db.from("students").update({ id_card_paid: paid } as any).eq("id", s.id).then(() => {});
       });
 
@@ -642,7 +642,7 @@ export default function AdminIDCards() {
     }
   }, [db]);
 
-  // â”€â”€ Load card template from org_settings â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Load card template from org_settings ──────────────────
   const loadTemplate = useCallback(async () => {
     if (!db) return;
     try {
@@ -660,7 +660,7 @@ export default function AdminIDCards() {
     }
   }, [db]);
 
-  // â”€â”€ Upload template JSON â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Upload template JSON ───────────────────────────────────
   const handleUploadTemplate = async () => {
     try {
       const result = await DocumentPicker.getDocumentAsync({
@@ -705,7 +705,7 @@ export default function AdminIDCards() {
     }
   };
 
-  // â”€â”€ Filtered student list â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Filtered student list ──────────────────────────────────
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return students;
@@ -716,7 +716,7 @@ export default function AdminIDCards() {
     );
   }, [students, search]);
 
-  // â”€â”€ Stats â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Stats ──────────────────────────────────────────────────
   const stats = useMemo(() => {
     const total   = students.length;
     const photos  = students.filter((s) => !!s.id_card_photo_url).length;
@@ -866,7 +866,7 @@ export default function AdminIDCards() {
                           {fullName}
                         </Text>
                         <Text variant="micro" color="muted">
-                          {student.matric_number} Â· {student.level} Level
+                          {student.matric_number} · {student.level} Level
                         </Text>
                       </View>
 
@@ -921,7 +921,7 @@ export default function AdminIDCards() {
   );
 }
 
-// â”€â”€ Styles â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Styles ─────────────────────────────────────────────────
 const styles = StyleSheet.create({
   iconBtn: {
     padding: spacing[2],

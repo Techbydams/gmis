@@ -1,12 +1,12 @@
 ﻿// ============================================================
-// GMIS â€” Admin Fee Structure Management
+// GMIS — Admin Fee Structure Management
 // Route: /(tenant)/(admin)/fees
-// Uses: fee_structure (fee_type_id FK â†’ fee_types), student_payments
+// Uses: fee_structure (fee_type_id FK → fee_types), student_payments
 // ============================================================
 
-/* Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â·
-   GMIS Â· A product of DAMS Technologies Â· gmis.app
-   Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· */
+/* · · · · · · · · · · · · · · · · · · · · · · · · · · · · ·
+   GMIS · A product of DAMS Technologies · gmis.app
+   · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
 import { useState, useEffect, useMemo, useCallback } from "react";
 import {
@@ -29,12 +29,12 @@ import { BottomSheet }     from "@/components/ui/BottomSheet";
 import { AppShell }        from "@/components/layout";
 import { useTheme }        from "@/context/ThemeContext";
 import { useResponsive }   from "@/lib/responsive";
-import { formatNaira }     from "@/lib/helpers";
+import { formatMoney }     from "@/lib/helpers";
 import { useAutoLoad }     from "@/lib/useAutoLoad";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 
-// â”€â”€ Types â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Types ──────────────────────────────────────────────────
 
 interface FeeType  { id: string; name: string; description: string | null; }
 interface FeeItem  {
@@ -83,7 +83,7 @@ const SEMESTER_OPTIONS = [
   { key: "third",  label: "Third"  },
 ];
 
-// â”€â”€ Fee Form Sheet â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Fee Form Sheet ─────────────────────────────────────────
 
 interface FeeSheetProps {
   visible:   boolean;
@@ -140,7 +140,7 @@ function FeeSheet({ visible, onClose, onSave, initial, feeTypes, colors, editMod
         />
 
         {/* Amount */}
-        <Text variant="caption" weight="semibold" color="muted" style={[s.fieldLabel, { marginTop: spacing[4] }]}>AMOUNT (â‚¦)</Text>
+        <Text variant="caption" weight="semibold" color="muted" style={[s.fieldLabel, { marginTop: spacing[4] }]}>AMOUNT</Text>
         <TextInput
           style={[s.input, { backgroundColor: colors.bg.input, color: colors.text.primary, borderColor: colors.border.DEFAULT }]}
           placeholder="e.g. 75000"
@@ -257,7 +257,7 @@ function FeeSheet({ visible, onClose, onSave, initial, feeTypes, colors, editMod
   );
 }
 
-// â”€â”€ Main Screen â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Main Screen ────────────────────────────────────────────
 
 export default function AdminFees() {
   const router            = useRouter();
@@ -321,7 +321,7 @@ export default function AdminFees() {
     } finally { setLoading(false); setRefreshing(false); }
   }, [db]);
 
-  // â”€â”€ CRUD â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── CRUD ────────────────────────────────────────────────
 
   const handleSave = async (formData: FeeFormData) => {
     if (!db) throw new Error("No DB");
@@ -363,7 +363,7 @@ export default function AdminFees() {
   };
 
   const openActions = (fee: FeeItem) => {
-    Alert.alert(fee.name, formatNaira(fee.amount), [
+    Alert.alert(fee.name, formatMoney(fee.amount), [
       { text: "Edit",   onPress: () => { setEditTarget(fee); setSheetOpen(true); } },
       { text: "Toggle " + (fee.is_active ? "Inactive" : "Active"), onPress: async () => {
         if (!db) return;
@@ -377,7 +377,7 @@ export default function AdminFees() {
     ]);
   };
 
-  // â”€â”€ Derived stats â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Derived stats ──────────────────────────────────────
   const activeFeeCount  = fees.filter((f) => f.is_active).length;
   const pendingCount    = payments.filter((p) => p.status === "pending").length;
   const totalCollected  = payments.filter((p) => p.status === "success").reduce((s, p) => s + (p.amount || 0), 0);
@@ -420,7 +420,7 @@ export default function AdminFees() {
         <View style={[s.topBar, { backgroundColor: colors.bg.card, borderBottomColor: colors.border.DEFAULT }]}>
           <View>
             <Text variant="heading" color="primary">Fee Structure</Text>
-            <Text variant="caption" color="muted">{fees.length} fee item{fees.length !== 1 ? "s" : ""} Â· {currentSession}</Text>
+            <Text variant="caption" color="muted">{fees.length} fee item{fees.length !== 1 ? "s" : ""} · {currentSession}</Text>
           </View>
           <TouchableOpacity onPress={() => { setEditTarget(null); setSheetOpen(true); }} activeOpacity={0.75}
             style={[s.addBtn, { backgroundColor: brand.blue }]}>
@@ -460,10 +460,10 @@ export default function AdminFees() {
             <>
               {/* Stats row */}
               <View style={[layout.row, { flexWrap: "wrap", gap: spacing[3] }]}>
-                <StatCard icon="nav-payments" label="Collected" value={formatNaira(totalCollected)} color="success" style={{ flex: 1, minWidth: 140 }} />
+                <StatCard icon="nav-payments" label="Collected" value={formatMoney(totalCollected)} color="success" style={{ flex: 1, minWidth: 140 }} />
                 <StatCard icon="status-pending" label="Pending" value={String(pendingCount)} color={pendingCount > 0 ? "warning" : "success"} style={{ flex: 1, minWidth: 140 }} />
                 <StatCard icon="nav-fees" label="Active Fees" value={String(activeFeeCount)} color="brand" style={{ flex: 1, minWidth: 140 }} />
-                <StatCard icon="nav-paystack" label="Expected" value={formatNaira(expectedRevenue)} color="gold" style={{ flex: 1, minWidth: 140 }} />
+                <StatCard icon="nav-paystack" label="Expected" value={formatMoney(expectedRevenue)} color="gold" style={{ flex: 1, minWidth: 140 }} />
               </View>
 
               {/* Fee items list */}
@@ -483,13 +483,13 @@ export default function AdminFees() {
                         </View>
                         <Text variant="micro" color="muted">
                           {fee.level ? `${fee.level}L` : "All levels"}
-                          {fee.session  ? ` Â· ${fee.session}`  : ""}
-                          {fee.semester ? ` Â· ${fee.semester.charAt(0).toUpperCase() + fee.semester.slice(1)} Sem` : ""}
+                          {fee.session  ? ` · ${fee.session}`  : ""}
+                          {fee.semester ? ` · ${fee.semester.charAt(0).toUpperCase() + fee.semester.slice(1)} Sem` : ""}
                         </Text>
                         {fee.description ? <Text variant="micro" color="muted" numberOfLines={1}>{fee.description}</Text> : null}
                       </View>
                       <View style={{ alignItems: "flex-end", gap: spacing[2] }}>
-                        <Text variant="label" weight="bold" color="primary">{formatNaira(fee.amount)}</Text>
+                        <Text variant="label" weight="bold" color="primary">{formatMoney(fee.amount)}</Text>
                         <Badge label={fee.is_active ? "Active" : "Inactive"} variant={fee.is_active ? "green" : "gray"} size="sm" />
                       </View>
                     </TouchableOpacity>
@@ -503,7 +503,7 @@ export default function AdminFees() {
                   <Text variant="label" weight="bold" color="primary" style={{ marginBottom: spacing[3] }}>Payment Summary</Text>
                   <View style={[layout.rowBetween, { paddingVertical: spacing[2] }]}>
                     <Text variant="caption" color="secondary">Total collected</Text>
-                    <Text variant="label" weight="bold" color="success">{formatNaira(totalCollected)}</Text>
+                    <Text variant="label" weight="bold" color="success">{formatMoney(totalCollected)}</Text>
                   </View>
                   <View style={[layout.rowBetween, { paddingVertical: spacing[2] }]}>
                     <Text variant="caption" color="secondary">Pending payments</Text>
@@ -511,7 +511,7 @@ export default function AdminFees() {
                   </View>
                   <View style={[layout.rowBetween, { paddingVertical: spacing[2] }]}>
                     <Text variant="caption" color="secondary">Expected revenue</Text>
-                    <Text variant="label" weight="bold" color="primary">{formatNaira(expectedRevenue)}</Text>
+                    <Text variant="label" weight="bold" color="primary">{formatMoney(expectedRevenue)}</Text>
                   </View>
                 </Card>
               )}

@@ -20,6 +20,7 @@ import { layout } from "@/styles/shared";
 import { EmptyNote } from "@/components/academic/shared";
 import { ReportCardsBoard } from "@/components/reports/ReportCardsBoard";
 import { UpgradeNotice } from "@/components/reports/UpgradeNotice";
+import { DailyRegister } from "@/components/attendance/DailyRegister";
 import { hasReportCards, loadPeriodOptions, loadSectionOptions, type Option } from "@/lib/reports/options";
 
 export default function MyClass() {
@@ -73,6 +74,7 @@ export default function MyClass() {
                 <Text key={r.id} variant="label" color="primary">{r.name} <Text variant="micro" color="muted">{r.identifier}</Text></Text>
               ))}
             </Card>
+            {(() => { const sec = sections.find((s) => s.current) ?? sections[0]; return sec ? <DailyRegister db={db} sectionId={sec.value} roster={roster} /> : null; })()}
             <Text variant="title" color="primary">{terms.resultPlural}</Text>
             <ReportCardsBoard db={db} mode="teacher" sections={sections} periods={periods} />
           </>

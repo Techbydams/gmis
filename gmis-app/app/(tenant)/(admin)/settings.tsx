@@ -1,6 +1,6 @@
-﻿/* Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â·
-   GMIS Â· A product of DAMS Technologies Â· gmis.app
-   Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· */
+﻿/* · · · · · · · · · · · · · · · · · · · · · · · · · · · · ·
+   GMIS · A product of DAMS Technologies · gmis.app
+   · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
 import { useState, useMemo } from "react";
 import { View, ScrollView, TouchableOpacity, StyleSheet, Switch, Image, Alert, ActivityIndicator, TextInput } from "react-native";
@@ -256,7 +256,7 @@ export default function AdminSettings() {
             secureTextEntry={false}
           />
           <Text variant="micro" color="muted" style={{ marginBottom: spacing[3] }}>
-            Get your public key from paystack.com â†’ Settings â†’ API Keys. Never enter your secret key here.
+            Get your public key from paystack.com → Settings → API Keys. Never enter your secret key here.
           </Text>
           <TouchableOpacity
             onPress={savePaystackKey}

@@ -1,20 +1,20 @@
 ﻿// ============================================================
-// GMIS â€” Admin Payment Gateway Settings
+// GMIS — Admin Payment Gateway Settings
 // Route: /(tenant)/(admin)/payment-gateway
 //
 // Features:
-//   â€¢ Support multiple gateways: Paystack, Flutterwave, Remita,
+//   • Support multiple gateways: Paystack, Flutterwave, Remita,
 //     Interswitch, Squad, and custom
-//   â€¢ Per-gateway: public key, secret key, webhook secret, mode
-//   â€¢ Enable / disable each gateway
-//   â€¢ Assign a default gateway for all fees
-//   â€¢ Per-fee gateway override (from fees page)
-//   â€¢ Instructions link per gateway
+//   • Per-gateway: public key, secret key, webhook secret, mode
+//   • Enable / disable each gateway
+//   • Assign a default gateway for all fees
+//   • Per-fee gateway override (from fees page)
+//   • Instructions link per gateway
 // ============================================================
 
-/* Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â·
-   GMIS Â· A product of DAMS Technologies Â· gmis.app
-   Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· */
+/* · · · · · · · · · · · · · · · · · · · · · · · · · · · · ·
+   GMIS · A product of DAMS Technologies · gmis.app
+   · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
 import { useState, useEffect, useMemo, useCallback } from "react";
 import {
@@ -38,50 +38,71 @@ import { useResponsive }   from "@/lib/responsive";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
 import { layout }          from "@/styles/shared";
 
-// â”€â”€ Gateway catalogue â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Gateway catalogue ──────────────────────────────────────
 const GATEWAY_CATALOGUE = [
   {
     key: "paystack",
     name: "Paystack",
-    description: "Most popular in Nigeria. Supports cards, bank transfer, USSD.",
+    description: "Cards, bank transfer, USSD and mobile money in Africa. Webhook: …/functions/v1/verify-payment?org=<your-slug>",
     color: "#00C3F7",
     fields: [
-      { key: "public_key",    label: "Public Key",    placeholder: "pk_live_â€¦",  secret: false },
-      { key: "secret_key",    label: "Secret Key",    placeholder: "sk_live_â€¦",  secret: true  },
+      { key: "public_key",    label: "Public Key",    placeholder: "pk_live_…",  secret: false },
+      { key: "secret_key",    label: "Secret Key",    placeholder: "sk_live_…",  secret: true  },
       { key: "webhook_secret", label: "Webhook Secret", placeholder: "Optional", secret: true  },
     ],
   },
   {
     key: "flutterwave",
     name: "Flutterwave",
-    description: "Pan-African gateway. Supports mobile money, cards, USSD.",
+    description: "Cards, mobile money, USSD and bank transfer across many countries. Webhook: …/functions/v1/verify-payment?org=<your-slug>",
     color: "#F5A623",
     fields: [
-      { key: "public_key",    label: "Public Key",    placeholder: "FLWPUBK-â€¦", secret: false },
-      { key: "secret_key",    label: "Secret Key",    placeholder: "FLWSECK-â€¦", secret: true  },
-      { key: "encryption_key", label: "Encryption Key", placeholder: "â€¦",      secret: true  },
+      { key: "public_key",    label: "Public Key",    placeholder: "FLWPUBK-…", secret: false },
+      { key: "secret_key",    label: "Secret Key",    placeholder: "FLWSECK-…", secret: true  },
+      { key: "webhook_secret", label: "Secret hash (webhook)", placeholder: "Same value as in your Flutterwave dashboard", secret: true },
+    ],
+  },
+  {
+    key: "stripe",
+    name: "Stripe",
+    description: "International cards, Apple Pay and Google Pay. Webhook event: checkout.session.completed → …/functions/v1/verify-payment?org=<your-slug>",
+    color: "#635BFF",
+    fields: [
+      { key: "public_key",     label: "Publishable Key", placeholder: "pk_live_…", secret: false },
+      { key: "secret_key",     label: "Secret Key",      placeholder: "sk_live_…", secret: true  },
+      { key: "webhook_secret", label: "Webhook signing secret", placeholder: "whsec_…", secret: true },
+    ],
+  },
+  {
+    key: "bank_transfer",
+    name: "Bank transfer",
+    description: "Payers transfer to your account and upload a receipt. Your bursary approves each one under Transfers.",
+    color: "#0F766E",
+    fields: [
+      { key: "display_name", label: "Name shown to payers", placeholder: "Bank transfer", secret: false },
+      { key: "instructions", label: "Payment instructions", placeholder: "Bank name, account name, account number, reference to use", secret: false, multiline: true },
     ],
   },
   {
     key: "remita",
     name: "Remita",
-    description: "Government-approved. Used widely in public universities.",
+    description: "Government and public-institution collections.",
     color: "#003E91",
     fields: [
-      { key: "merchant_id",  label: "Merchant ID",   placeholder: "â€¦",          secret: false },
-      { key: "service_type_id", label: "Service Type ID", placeholder: "â€¦",     secret: false },
-      { key: "api_key",      label: "API Key",        placeholder: "â€¦",          secret: true  },
+      { key: "merchant_id",  label: "Merchant ID",   placeholder: "…",          secret: false },
+      { key: "service_type_id", label: "Service Type ID", placeholder: "…",     secret: false },
+      { key: "api_key",      label: "API Key",        placeholder: "…",          secret: true  },
     ],
   },
   {
     key: "interswitch",
     name: "Interswitch",
-    description: "QuickTeller / Webpay for Nigerian institutions.",
+    description: "QuickTeller / Webpay collections.",
     color: "#E31837",
     fields: [
-      { key: "merchant_code", label: "Merchant Code", placeholder: "â€¦", secret: false },
-      { key: "pay_item_id",   label: "Pay Item ID",   placeholder: "â€¦", secret: false },
-      { key: "mac_key",       label: "MAC Key",       placeholder: "â€¦", secret: true  },
+      { key: "merchant_code", label: "Merchant Code", placeholder: "…", secret: false },
+      { key: "pay_item_id",   label: "Pay Item ID",   placeholder: "…", secret: false },
+      { key: "mac_key",       label: "MAC Key",       placeholder: "…", secret: true  },
     ],
   },
   {
@@ -90,8 +111,8 @@ const GATEWAY_CATALOGUE = [
     description: "GTBank's payment gateway with instant settlement.",
     color: "#F68B1E",
     fields: [
-      { key: "public_key",  label: "Public Key",  placeholder: "sandbox_pk_â€¦", secret: false },
-      { key: "secret_key",  label: "Secret Key",  placeholder: "sandbox_sk_â€¦", secret: true  },
+      { key: "public_key",  label: "Public Key",  placeholder: "sandbox_pk_…", secret: false },
+      { key: "secret_key",  label: "Secret Key",  placeholder: "sandbox_sk_…", secret: true  },
     ],
   },
   {
@@ -101,8 +122,8 @@ const GATEWAY_CATALOGUE = [
     color: "#6b7280",
     fields: [
       { key: "gateway_name", label: "Gateway Name", placeholder: "e.g. MyPay",  secret: false },
-      { key: "api_key",      label: "API Key",       placeholder: "â€¦",          secret: true  },
-      { key: "base_url",     label: "API Base URL",  placeholder: "https://â€¦",  secret: false },
+      { key: "api_key",      label: "API Key",       placeholder: "…",          secret: true  },
+      { key: "base_url",     label: "API Base URL",  placeholder: "https://…",  secret: false },
     ],
   },
 ] as const;
@@ -118,7 +139,7 @@ interface GatewayConfig {
   credentials: Record<string, string>;
 }
 
-// â”€â”€ Gateway Config Sheet â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Gateway Config Sheet ───────────────────────────────────
 function GatewaySheet({ visible, onClose, gatewayKey, config, onSave, colors }: {
   visible: boolean; onClose: () => void; gatewayKey: GatewayKey;
   config: GatewayConfig | null; onSave: (data: Partial<GatewayConfig>) => Promise<void>; colors: any;
@@ -184,6 +205,8 @@ function GatewaySheet({ visible, onClose, gatewayKey, config, onSave, colors }: 
               }
               placeholderTextColor={colors.text.muted}
               secureTextEntry={field.secret && !showSecrets[field.key]}
+              multiline={!!field.multiline}
+              numberOfLines={field.multiline ? 4 : 1}
               autoCapitalize="none"
               autoCorrect={false}
             />
@@ -227,7 +250,7 @@ function GatewaySheet({ visible, onClose, gatewayKey, config, onSave, colors }: 
   );
 }
 
-// â”€â”€ Main Screen â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Main Screen ────────────────────────────────────────────
 export default function AdminPaymentGateway() {
   const router             = useRouter();
   const { user, signOut }  = useAuth();
@@ -443,7 +466,7 @@ export default function AdminPaymentGateway() {
   );
 }
 
-// â”€â”€ Styles â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Styles ─────────────────────────────────────────────────
 const styles = StyleSheet.create({
   infoBanner:  { flexDirection: "row", alignItems: "flex-start", gap: spacing[3], padding: spacing[4], borderRadius: radius.xl, borderWidth: 1 },
   gatewayIcon: { width: 44, height: 44, borderRadius: radius.lg, alignItems: "center", justifyContent: "center" },

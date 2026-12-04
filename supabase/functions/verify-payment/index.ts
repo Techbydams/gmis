@@ -3,395 +3,234 @@
 // Path: supabase/functions/verify-payment/index.ts
 // Deployed on Platform Master Project (arbgvtpjcvfcckepdhef)
 //
-// TRUST MODEL (see migrations/phase0/PAYMENT_ARCHITECTURE.md):
-//   * The browser only sends an institution SLUG (a public identifier),
-//     a transaction REFERENCE and a JWT / signed Paystack webhook.
-//   * The institution is resolved SERVER-SIDE from the master
-//     `organizations` table. The tenant URL and service-role key are
-//     read from that trusted mapping (plaintext column or Vault), never
-//     from the request.
-//   * Gateway secrets are read from the tenant's server-only
-//     `payment_gateway_secrets` table with the tenant SERVICE ROLE key.
-//   * Amount, currency, gateway and payment ownership are derived from
-//     tenant DB rows + a direct Paystack API verification. No browser-
-//     supplied price, status or ownership is ever trusted.
+// Gateways: Paystack, Flutterwave, Stripe (Phase 6b). Bank transfers are
+// approved by an admin in the app (review_bank_transfer), never here.
+//
+// Callers:
+//   * App (JWT):  POST ?org=<slug>  body { reference }   Authorization: Bearer <tenant JWT>
+//   * Webhooks:   POST ?org=<slug>  signed by the gateway:
+//       Paystack    x-paystack-signature = HMAC-SHA512(webhook_secret || secret_key, rawBody)
+//       Flutterwave verif-hash           = the school's configured secret hash (webhook_secret)
+//       Stripe      stripe-signature     = t=<ts>,v1=HMAC-SHA256(webhook_secret, "<ts>.<rawBody>"), 5 min tolerance
+//
+// TRUST MODEL (see migrations/phase0/PAYMENT_ARCHITECTURE.md): the tenant
+// is resolved server-side from the slug; secrets come from the tenant's
+// server-only payment_gateway_secrets; amount, currency, gateway and owner
+// come from the student_payments invoice; every success is re-confirmed
+// with the gateway's own API before the atomic pending → success update.
 // ============================================================
 
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import {
+  CORS_HEADERS, type Gateway, callerOwnsPayment, gatewayAmount, hmacHex, json, loadGateway, tenantFromSlug,
+  timingSafeEqual, writeAudit,
+} from "../_shared/payments.ts";
 
-const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-paystack-signature",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+const STRIPE_TOLERANCE_SECONDS = 300;
 
-function json(status: number, body: Record<string, unknown>) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
-  });
+interface Confirmed {
+  ok: boolean;              // gateway says paid
+  failed: boolean;          // gateway says definitively failed/abandoned
+  status: string;
+  amount: number;           // in the gateway's own unit (see gatewayAmount)
+  currency: string;
+  reference: string;        // our reference as the gateway reports it
+  gatewayId: string;
+  email: string;
+  raw: unknown;
 }
 
-async function hmacSha512Hex(secret: string, payload: string): Promise<string> {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(secret),
-    { name: "HMAC", hash: "SHA-512" },
-    false,
-    ["sign"],
-  );
-  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload));
-  return Array.from(new Uint8Array(sig))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-}
-
-function timingSafeEqualHex(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) {
-    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+async function confirmWithGateway(gateway: Gateway, secret: string, reference: string, checkoutRef: string | null): Promise<Confirmed | null> {
+  if (gateway === "paystack") {
+    const r = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`,
+      { headers: { Authorization: `Bearer ${secret}` } });
+    const j = await r.json().catch(() => null);
+    const tx = j?.data;
+    if (!r.ok || !j?.status || !tx) return null;
+    return {
+      ok: tx.status === "success", failed: tx.status === "failed" || tx.status === "abandoned", status: String(tx.status),
+      amount: Number(tx.amount || 0), currency: String(tx.currency || "").toUpperCase(),
+      reference: String(tx.reference || ""), gatewayId: String(tx.id || tx.reference || reference),
+      email: String(tx.customer?.email ?? "").trim().toLowerCase(), raw: tx,
+    };
   }
-  return diff === 0;
+  if (gateway === "flutterwave") {
+    const r = await fetch(`https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=${encodeURIComponent(reference)}`,
+      { headers: { Authorization: `Bearer ${secret}` } });
+    const j = await r.json().catch(() => null);
+    const tx = j?.data;
+    if (!r.ok || j?.status !== "success" || !tx) return null;
+    return {
+      ok: tx.status === "successful", failed: tx.status === "failed" || tx.status === "cancelled", status: String(tx.status),
+      amount: Math.round(Number(tx.amount || 0) * 100) / 100, currency: String(tx.currency || "").toUpperCase(),
+      reference: String(tx.tx_ref || ""), gatewayId: String(tx.id || reference),
+      email: String(tx.customer?.email ?? "").trim().toLowerCase(), raw: tx,
+    };
+  }
+  // Stripe Checkout
+  if (!checkoutRef) return null;
+  const r = await fetch(`https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(checkoutRef)}`,
+    { headers: { Authorization: `Bearer ${secret}` } });
+  const s = await r.json().catch(() => null);
+  if (!r.ok || !s?.id) return null;
+  return {
+    ok: s.payment_status === "paid" && s.status === "complete", failed: s.status === "expired", status: `${s.status}/${s.payment_status}`,
+    amount: Number(s.amount_total || 0), currency: String(s.currency || "").toUpperCase(),
+    reference: String(s.client_reference_id || ""), gatewayId: String(s.payment_intent || s.id),
+    email: String(s.customer_details?.email ?? "").trim().toLowerCase(), raw: s,
+  };
 }
 
-type AuditInput = {
-  tenantAdmin: any;
-  paymentId?: string | null;
-  reference: string;
-  callerKind: "jwt" | "webhook";
-  outcome: "verified" | "rejected" | "already_verified";
-  detail: string;
-  gateway?: string;
-  gatewayStatus?: string | null;
-  amountMinor?: number | null;
-  currencyCode?: string | null;
-};
+/** Identify a webhook, check its signature, and return the reference it is about. */
+async function readWebhook(req: Request, rawBody: string, body: any, secrets: (g: Gateway) => Promise<Record<string, string> | null>):
+  Promise<{ gateway: Gateway; reference: string; checkoutRef: string | null; ignore?: string } | { error: Response } | null> {
+  const paystackSig = req.headers.get("x-paystack-signature");
+  const flwHash = req.headers.get("verif-hash");
+  const stripeSig = req.headers.get("stripe-signature");
 
-async function writeAudit({
-  tenantAdmin, paymentId, reference, callerKind, outcome, detail,
-  gateway = "paystack", gatewayStatus = null, amountMinor = null, currencyCode = null,
-}: AuditInput) {
-  try {
-    await tenantAdmin.from("payment_verification_logs").insert({
-      payment_id: paymentId ?? null,
-      reference,
-      gateway,
-      gateway_status: gatewayStatus,
-      amount_minor: amountMinor,
-      currency_code: currencyCode,
-      caller_kind: callerKind,
-      outcome,
-      detail: String(detail).slice(0, 500),
-    });
-  } catch {
-    // Auditing must never turn a successful verification into a failure;
-    // the atomic payment UPDATE remains the authoritative result.
+  if (paystackSig) {
+    const s = await secrets("paystack");
+    const key = String(s?.webhook_secret || s?.secret_key || "").trim();
+    if (!key || !timingSafeEqual((await hmacHex("SHA-512", key, rawBody)).toLowerCase(), paystackSig.toLowerCase())) {
+      return { error: json(401, { error: "Invalid webhook signature" }) };
+    }
+    return { gateway: "paystack", reference: String(body?.data?.reference ?? ""), checkoutRef: null,
+             ignore: body?.event !== "charge.success" ? String(body?.event) : undefined };
   }
+  if (flwHash) {
+    const s = await secrets("flutterwave");
+    const key = String(s?.webhook_secret ?? "").trim();
+    if (!key || !timingSafeEqual(key, flwHash.trim())) return { error: json(401, { error: "Invalid webhook signature" }) };
+    return { gateway: "flutterwave", reference: String(body?.data?.tx_ref ?? body?.txRef ?? ""), checkoutRef: null,
+             ignore: body?.event && body.event !== "charge.completed" ? String(body.event) : undefined };
+  }
+  if (stripeSig) {
+    const s = await secrets("stripe");
+    const key = String(s?.webhook_secret ?? "").trim();
+    const parts = Object.fromEntries(stripeSig.split(",").map((kv) => kv.split("=") as [string, string]));
+    const ts = Number(parts.t);
+    const v1s = stripeSig.split(",").filter((kv) => kv.startsWith("v1=")).map((kv) => kv.slice(3));
+    if (!key || !ts || !v1s.length) return { error: json(401, { error: "Invalid webhook signature" }) };
+    if (Math.abs(Date.now() / 1000 - ts) > STRIPE_TOLERANCE_SECONDS) return { error: json(401, { error: "Stale webhook" }) };
+    const expected = await hmacHex("SHA-256", key, `${parts.t}.${rawBody}`);
+    if (!v1s.some((v) => timingSafeEqual(expected, v.toLowerCase()))) return { error: json(401, { error: "Invalid webhook signature" }) };
+    const obj = body?.data?.object ?? {};
+    const handled = ["checkout.session.completed", "checkout.session.async_payment_succeeded"];
+    return { gateway: "stripe", reference: String(obj.client_reference_id ?? ""), checkoutRef: obj.id ? String(obj.id) : null,
+             ignore: handled.includes(body?.type) ? undefined : String(body?.type) };
+  }
+  return null;
 }
 
 serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   if (req.method !== "POST") return json(405, { error: "Method not allowed" });
 
-  const masterUrl = Deno.env.get("PLATFORM_SUPABASE_URL") || Deno.env.get("SUPABASE_URL");
-  const masterKey = Deno.env.get("PLATFORM_SERVICE_ROLE_KEY") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if (!masterUrl || !masterKey) return json(500, { error: "Missing platform configuration" });
-
-  const masterDb = createClient(masterUrl, masterKey, { auth: { persistSession: false } });
   const rawBody = await req.text();
-  let body: Record<string, unknown> = {};
-  try {
-    body = JSON.parse(rawBody || "{}");
-  } catch {
-    return json(400, { error: "Invalid JSON payload" });
-  }
+  let body: any = {};
+  try { body = JSON.parse(rawBody || "{}"); } catch { return json(400, { error: "Invalid JSON payload" }); }
 
-  const reqUrl = new URL(req.url);
-  // Slug is a PUBLIC identifier. It is resolved server-side against the
-  // trusted master mapping; the caller cannot supply a tenant URL or key.
-  const orgSlug = String(
-    reqUrl.searchParams.get("org") || body.orgSlug || body.slug || "",
-  ).trim().toLowerCase();
+  const slug = String(new URL(req.url).searchParams.get("org") || body.orgSlug || body.slug || "").trim().toLowerCase();
+  if (!slug) return json(400, { error: "orgSlug is required" });
+  const t = await tenantFromSlug(slug);
+  if ("error" in t) return t.error;
+  const db = t.db;
 
-  const paystackSig = req.headers.get("x-paystack-signature") || "";
-  const isWebhook = Boolean(paystackSig);
+  // ── 1. Authenticate: gateway webhook signature, or tenant user JWT ──
+  const hook = await readWebhook(req, rawBody, body, async (g) => (await loadGateway(db, g))?.secrets ?? null);
+  if (hook && "error" in hook) return hook.error;
+  if (hook?.ignore) return json(200, { ignored: true, event: hook.ignore });
 
-  const reference = String(
-    isWebhook
-      ? ((body.data as Record<string, unknown> | undefined)?.reference ?? "")
-      : (body.reference ?? ""),
-  ).trim();
-
-  if (!orgSlug || !reference) {
-    return json(400, { error: "orgSlug and reference are required" });
-  }
-
-  // ── 1. Resolve organization + tenant service credentials ──
-  const { data: org, error: orgErr } = await masterDb
-    .from("organizations")
-    .select("id, slug, status, supabase_url, supabase_service_key, vault_service_key_id")
-    .eq("slug", orgSlug)
-    .maybeSingle();
-
-  if (orgErr || !org || org.status !== "approved" || !org.supabase_url) {
-    return json(404, { error: "Approved organization portal not found" });
-  }
-
-  let tenantServiceKey = (org as any).supabase_service_key as string | null;
-  if (!tenantServiceKey && (org as any).vault_service_key_id) {
-    const { data: vaultRow } = await masterDb
-      .from("vault.decrypted_secrets" as any)
-      .select("decrypted_secret")
-      .eq("id", (org as any).vault_service_key_id)
-      .maybeSingle();
-    tenantServiceKey = (vaultRow as any)?.decrypted_secret ?? null;
-
-    if (!tenantServiceKey) {
-      const { data: rpcSecret } = await masterDb.rpc("read_vault_secret", {
-        p_secret_id: (org as any).vault_service_key_id,
-      });
-      tenantServiceKey = typeof rpcSecret === "string" ? rpcSecret : null;
-    }
-  }
-
-  if (!tenantServiceKey) {
-    return json(500, { error: "Tenant service credentials are not configured on master Vault" });
-  }
-
-  const tenantAdmin = createClient(org.supabase_url, tenantServiceKey, {
-    auth: { persistSession: false },
-  });
-
-  // ── 2. Load server-only gateway configuration ────────────
-  const { data: gwRow } = await tenantAdmin
-    .from("payment_gateways")
-    .select("id, gateway, is_enabled")
-    .eq("gateway", "paystack")
-    .maybeSingle();
-
-  if (!gwRow?.id || !gwRow.is_enabled) {
-    return json(409, { error: "Paystack is not enabled for this institution" });
-  }
-
-  const { data: secRow } = await tenantAdmin
-    .from("payment_gateway_secrets")
-    .select("credentials")
-    .eq("gateway_id", gwRow.id)
-    .maybeSingle();
-
-  const credentials = ((secRow as any)?.credentials ?? {}) as Record<string, unknown>;
-  const secretKey = String(credentials.secret_key ?? "").trim();
-  // Paystack signs webhooks with the webhook secret when configured,
-  // otherwise with the secret key. Never exposed to clients.
-  const webhookSecret = String(credentials.webhook_secret ?? "").trim() || secretKey;
-
-  if (!secretKey) {
-    // Plaintext org_settings.paystack_secret_key is deliberately NOT read
-    // here: the Phase 0 migration scrubs it into payment_gateway_secrets.
-    return json(500, { error: "Paystack secret key is not configured for this institution" });
-  }
-
-  // ── 3. Authenticate BEFORE exposing any payment data ─────
-  // Webhook: constant-time HMAC-SHA512 verification of the raw body.
-  // JWT: verify the bearer token against the TENANT auth project.
+  const isWebhook = !!hook;
+  const callerKind = isWebhook ? "webhook" : "jwt";
   let callerUid: string | null = null;
-  if (isWebhook) {
-    const expectedSig = await hmacSha512Hex(webhookSecret, rawBody);
-    if (!timingSafeEqualHex(expectedSig.toLowerCase(), paystackSig.toLowerCase())) {
-      return json(401, { error: "Invalid webhook signature" });
-    }
-    if (body.event !== "charge.success") {
-      return json(200, { ignored: true, event: body.event });
-    }
-  } else {
-    const authHeader = req.headers.get("authorization") || "";
-    const token = authHeader.replace(/^Bearer\s+/i, "").trim();
+  if (!isWebhook) {
+    const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
     if (!token) return json(401, { error: "Missing authorization bearer token" });
-
-    const { data: authData, error: userErr } = await tenantAdmin.auth.getUser(token);
+    const { data: authData, error } = await db.auth.getUser(token);
     callerUid = authData?.user?.id ?? null;
-    if (userErr || !callerUid) return json(401, { error: "Invalid user session" });
+    if (error || !callerUid) return json(401, { error: "Invalid user session" });
   }
 
-  // ── 4. Load the pending payment ───────────────────────────
-  const { data: payment, error: payErr } = await tenantAdmin
-    .from("student_payments")
-    .select("id, student_id, amount, reference, status, gateway, currency_code")
-    .eq("reference", reference)
-    .maybeSingle();
+  const reference = String(isWebhook ? hook!.reference : body.reference ?? "").trim();
+  if (!reference) return json(400, { error: "reference is required" });
 
-  if (payErr || !payment) {
-    return json(404, { error: "Payment reference not found" });
-  }
+  // ── 2. Load the server-side invoice ──
+  const { data: payment } = await db.from("student_payments")
+    .select("id, student_id, amount, reference, status, gateway, currency_code, checkout_ref")
+    .eq("reference", reference).maybeSingle();
+  if (!payment) return json(404, { error: "Payment reference not found" });
+  const gateway = String(payment.gateway ?? "paystack").toLowerCase() as Gateway;
 
-  if (payment.status === "success") {
-    return json(200, { success: true, status: "success", already_verified: true, reference });
+  if (callerUid && !(await callerOwnsPayment(db, callerUid, payment.student_id))) {
+    await writeAudit(db, { paymentId: payment.id, reference, gateway, callerKind, outcome: "rejected", detail: "Caller does not own this payment record" });
+    return json(403, { error: "Forbidden: caller does not own this payment record" });
   }
-  if (payment.status !== "pending") {
-    return json(409, { error: `Cannot verify payment in state '${payment.status}'` });
-  }
-
-  // Gateway & currency are authoritative server-side values written by
-  // initiate_student_payment(). A browser-supplied gateway is ignored.
-  if (String(payment.gateway ?? "paystack").toLowerCase() !== "paystack") {
-    await writeAudit({
-      tenantAdmin, paymentId: payment.id, reference,
-      callerKind: isWebhook ? "webhook" : "jwt", outcome: "rejected",
-      detail: "Payment was not initiated through Paystack",
-      gateway: String(payment.gateway ?? "unknown"),
-    });
+  if (payment.status === "success") return json(200, { success: true, status: "success", already_verified: true, reference });
+  if (payment.status !== "pending") return json(409, { error: `Cannot verify payment in state '${payment.status}'` });
+  if (!["paystack", "flutterwave", "stripe"].includes(gateway) || (isWebhook && hook!.gateway !== gateway)) {
+    await writeAudit(db, { paymentId: payment.id, reference, gateway, callerKind, outcome: "rejected", detail: "Payment gateway mismatch" });
     return json(409, { error: "Payment gateway mismatch" });
   }
-
-  // ── 5. Verify payment ownership (JWT callers) ─────────────
-  // Webhooks are authenticated by Paystack HMAC; ownership is instead
-  // confirmed below by matching the verified customer email to the
-  // student record of the server-loaded payment.
-  if (!isWebhook && callerUid) {
-    const { data: studentOwner } = await tenantAdmin
-      .from("students")
-      .select("id")
-      .eq("id", payment.student_id)
-      .or(`supabase_uid.eq.${callerUid},parent_supabase_uid.eq.${callerUid}`)
-      .maybeSingle();
-
-    const { data: adminOwner } = !studentOwner
-      ? await tenantAdmin
-          .from("admin_users")
-          .select("id")
-          .eq("supabase_uid", callerUid)
-          .eq("is_active", true)
-          .maybeSingle()
-      : { data: null };
-
-    if (!studentOwner && !adminOwner) {
-      await writeAudit({
-        tenantAdmin, paymentId: payment.id, reference, callerKind: "jwt",
-        outcome: "rejected", detail: "Caller does not own this payment record",
-      });
-      return json(403, { error: "Forbidden: caller does not own this payment record" });
-    }
+  const checkoutRef = payment.checkout_ref ?? hook?.checkoutRef ?? null;
+  if (gateway === "stripe" && hook?.checkoutRef && payment.checkout_ref && hook.checkoutRef !== payment.checkout_ref) {
+    return json(409, { error: "Checkout session mismatch" });
   }
 
-  // ── 6. Direct server-side verification against Paystack ───
-  const verifyRes = await fetch(
-    `https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`,
-    {
-      headers: {
-        Authorization: `Bearer ${secretKey}`,
-        "Content-Type": "application/json",
-      },
-    },
-  );
+  // ── 3. Re-confirm with the gateway's own API ──
+  const cfg = await loadGateway(db, gateway);
+  const secret = String(cfg?.secrets.secret_key ?? "").trim();
+  if (!cfg?.enabled || !secret) return json(409, { error: `${gateway} is not enabled for this institution` });
 
-  const verifyJson = await verifyRes.json().catch(() => null);
-  const tx = verifyJson?.data;
-  if (!verifyRes.ok || !verifyJson?.status || !tx) {
-    await writeAudit({
-      tenantAdmin, paymentId: payment.id, reference,
-      callerKind: isWebhook ? "webhook" : "jwt", outcome: "rejected",
-      detail: "Gateway verification request failed",
-    });
-    return json(502, { error: verifyJson?.message || "Gateway verification failed" });
+  const tx = await confirmWithGateway(gateway, secret, reference, checkoutRef);
+  if (!tx) {
+    await writeAudit(db, { paymentId: payment.id, reference, gateway, callerKind, outcome: "rejected", detail: "Gateway verification request failed" });
+    return json(502, { error: "Gateway verification failed" });
   }
-
-  const actualMinorUnits = Number(tx.amount || 0);
-  const actualCurrency = String(tx.currency || "").toUpperCase();
-  const expectedMinorUnits = Math.round(Number(payment.amount) * 100);
-  const expectedCurrency = String(payment.currency_code ?? "NGN").toUpperCase();
-  const txReference = String(tx.reference || "").trim();
-
-  if (tx.status !== "success") {
-    if (tx.status === "failed" || tx.status === "abandoned") {
-      await tenantAdmin
-        .from("student_payments")
-        .update({ status: "failed" })
-        .eq("id", payment.id)
-        .eq("status", "pending");
-    }
-    await writeAudit({
-      tenantAdmin, paymentId: payment.id, reference,
-      callerKind: isWebhook ? "webhook" : "jwt", outcome: "rejected",
-      detail: `Gateway status ${tx.status}`, gatewayStatus: String(tx.status),
-      amountMinor: actualMinorUnits, currencyCode: actualCurrency,
-    });
+  if (!tx.ok) {
+    if (tx.failed) await db.from("student_payments").update({ status: "failed" }).eq("id", payment.id).eq("status", "pending");
+    await writeAudit(db, { paymentId: payment.id, reference, gateway, callerKind, outcome: "rejected",
+      detail: `Gateway status ${tx.status}`, gatewayStatus: tx.status, amountMinor: tx.amount, currencyCode: tx.currency });
     return json(400, { error: `Transaction not successful (${tx.status})`, status: tx.status });
   }
 
-  if (
-    txReference !== reference ||
-    actualMinorUnits !== expectedMinorUnits ||
-    actualCurrency !== expectedCurrency
-  ) {
-    await writeAudit({
-      tenantAdmin, paymentId: payment.id, reference,
-      callerKind: isWebhook ? "webhook" : "jwt", outcome: "rejected",
+  const expectedCurrency = String(payment.currency_code ?? "").toUpperCase();
+  const expectedAmount = gatewayAmount(gateway, Number(payment.amount), expectedCurrency);
+  if (tx.reference !== reference || tx.amount !== expectedAmount || tx.currency !== expectedCurrency) {
+    await writeAudit(db, { paymentId: payment.id, reference, gateway, callerKind, outcome: "rejected",
       detail: "Gateway reference/amount/currency mismatch against server invoice",
-      gatewayStatus: String(tx.status), amountMinor: actualMinorUnits, currencyCode: actualCurrency,
-    });
-    return json(400, {
-      error: "Payment reference, amount or currency mismatch against server invoice",
-      expected_minor_units: expectedMinorUnits,
-      actual_minor_units: actualMinorUnits,
-      expected_currency: expectedCurrency,
-      actual_currency: actualCurrency,
-    });
+      gatewayStatus: tx.status, amountMinor: tx.amount, currencyCode: tx.currency });
+    return json(400, { error: "Payment reference, amount or currency mismatch against server invoice" });
   }
 
-  // Webhook ownership: verified Paystack customer email must match the
-  // server-loaded student record. Prevents applying a valid transaction
-  // for one student to another student's pending reference.
-  if (isWebhook) {
-    const { data: student } = await tenantAdmin
-      .from("students")
-      .select("email")
-      .eq("id", payment.student_id)
-      .maybeSingle();
-    const customerEmail = String((tx.customer as Record<string, unknown> | undefined)?.email ?? "")
-      .trim().toLowerCase();
-    const studentEmail = String((student as any)?.email ?? "").trim().toLowerCase();
-    if (!studentEmail || !customerEmail || customerEmail !== studentEmail) {
-      await writeAudit({
-        tenantAdmin, paymentId: payment.id, reference, callerKind: "webhook",
-        outcome: "rejected", detail: "Verified customer email does not match payment owner",
-        gatewayStatus: String(tx.status), amountMinor: actualMinorUnits, currencyCode: actualCurrency,
-      });
+  // Paystack webhooks additionally match the verified customer email to the learner (Phase 0 rule).
+  if (isWebhook && gateway === "paystack") {
+    const { data: student } = await db.from("students").select("email").eq("id", payment.student_id).maybeSingle();
+    const studentEmail = String(student?.email ?? "").trim().toLowerCase();
+    if (!studentEmail || studentEmail !== tx.email) {
+      await writeAudit(db, { paymentId: payment.id, reference, gateway, callerKind: "webhook", outcome: "rejected",
+        detail: "Verified customer email does not match payment owner", gatewayStatus: tx.status });
       return json(403, { error: "Verified transaction owner does not match payment record" });
     }
   }
 
-  // ── 7. Atomic transition pending -> success ───────────────
-  const { data: updated, error: updErr } = await tenantAdmin
-    .from("student_payments")
+  // ── 4. Atomic pending → success ──
+  const { data: updated, error: updErr } = await db.from("student_payments")
     .update({
       status: "success",
-      paystack_ref: String(tx.id || tx.reference || reference),
-      paid_at: tx.paid_at || new Date().toISOString(),
+      paystack_ref: tx.gatewayId,           // legacy column name: holds any gateway's transaction id
+      paid_at: new Date().toISOString(),
       verified_at: new Date().toISOString(),
-      gateway_payload_hash: await hmacSha512Hex(webhookSecret, JSON.stringify(tx)),
+      gateway_payload_hash: await hmacHex("SHA-512", secret, JSON.stringify(tx.raw)),
     })
-    .eq("id", payment.id)
-    .eq("status", "pending")
-    .select("id, reference, status, paid_at")
-    .maybeSingle();
+    .eq("id", payment.id).eq("status", "pending")
+    .select("id, reference, status, paid_at").maybeSingle();
 
   if (updErr || !updated) {
-    await writeAudit({
-      tenantAdmin, paymentId: payment.id, reference,
-      callerKind: isWebhook ? "webhook" : "jwt", outcome: "rejected",
-      detail: "Concurrent finalization conflict",
-    });
-    return json(409, { error: updErr?.message || "Payment already finalized concurrently" });
+    await writeAudit(db, { paymentId: payment.id, reference, gateway, callerKind, outcome: "rejected", detail: "Concurrent finalization conflict" });
+    return json(409, { error: "Payment already finalized concurrently" });
   }
-
-  await writeAudit({
-    tenantAdmin, paymentId: payment.id, reference,
-    callerKind: isWebhook ? "webhook" : "jwt", outcome: "verified",
-    detail: "Verified and finalized", gatewayStatus: String(tx.status),
-    amountMinor: actualMinorUnits, currencyCode: actualCurrency,
-  });
-
+  await writeAudit(db, { paymentId: payment.id, reference, gateway, callerKind, outcome: "verified",
+    detail: "Verified and finalized", gatewayStatus: tx.status, amountMinor: tx.amount, currencyCode: tx.currency });
   return json(200, { success: true, payment: updated });
 });

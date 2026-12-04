@@ -82,6 +82,7 @@ export default function SetupAccount() {
   const [password, setPassword] = useState("");
   const [confirm,  setConfirm]  = useState("");
   const [fullName, setFullName] = useState("");
+  const [guardianCode, setGuardianCode] = useState("");
   const [showPass, setShowPass] = useState(false);
   const [showConf, setShowConf] = useState(false);
   const [loading,  setLoading]  = useState(false);
@@ -106,6 +107,19 @@ export default function SetupAccount() {
   };
 
   const claimProfile = async (db: ReturnType<typeof getTenantClient>, setupRole: SetupRole) => {
+    // Phase 5: a guardian invited with a code (no parent email on file) redeems it instead.
+    if (setupRole === "parent" && guardianCode.trim()) {
+      const { data: g, error: gErr } = await db.rpc("claim_guardian_with_token", { p_token: guardianCode.trim() });
+      if (gErr) {
+        await db.auth.signOut().catch(() => {});
+        showToast(gErr.message.startsWith("rate_limited") ? "Too many attempts. Please wait and try again."
+          : gErr.message.includes("invalid_or_expired") ? "That guardian code is invalid or has expired." : gErr.message);
+        return false;
+      }
+      showToast(`Account activated! Linked to ${(g as any)?.student_name || "your child"}.`, "success");
+      setTimeout(() => router.replace("/(tenant)/login"), 1400);
+      return true;
+    }
     const { data, error: rpcErr } = await db.rpc("claim_institution_account", {
       p_role: setupRole,
     });
@@ -332,6 +346,17 @@ export default function SetupAccount() {
                   error={errors.email}
                   hint={config.hint}
                 />
+
+                {role === "parent" ? (
+                  <Input
+                    label="Guardian code (if the school gave you one)"
+                    value={guardianCode}
+                    onChangeText={setGuardianCode}
+                    placeholder="e.g. 7F3A9C…"
+                    autoCapitalize="characters"
+                    hint="Leave empty if the school registered your email as the parent email."
+                  />
+                ) : null}
 
                 <Input
                   label="Create password *"

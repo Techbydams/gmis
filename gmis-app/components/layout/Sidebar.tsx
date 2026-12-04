@@ -44,6 +44,9 @@ export const studentNav: NavItem[] = [
   { label: "Results",      icon: "nav-results",   href: "/(tenant)/(student)/results"      },
   { label: "Timetable",    icon: "nav-timetable", href: "/(tenant)/(student)/timetable"    },
   { label: "Payments",     icon: "nav-payments",  href: "/(tenant)/(student)/payments"     },
+  { label: "Registration", icon: "nav-courses",   href: "/(tenant)/(student)/registration" },
+  { label: "Requests",     icon: "nav-approvals", href: "/(tenant)/(student)/requests"     },
+  { label: "Progress",     icon: "nav-gpa",       href: "/(tenant)/(student)/progress"     },
   { label: "Courses",      icon: "nav-courses",   href: "/(tenant)/(student)/courses"      },
   { label: "GPA Calc",     icon: "nav-gpa",       href: "/(tenant)/(student)/gpa"          },
   { label: "Clearance",    icon: "nav-clearance", href: "/(tenant)/(student)/clearance"    },
@@ -57,6 +60,8 @@ export const studentNav: NavItem[] = [
 export const adminNav: NavItem[] = [
   { label: "Dashboard",  icon: "nav-dashboard",  href: "/(tenant)/(admin)/dashboard"  },
   { label: "Approvals",  icon: "nav-approvals",  href: "/(tenant)/(admin)/approvals"  },
+  { label: "Registration", icon: "nav-courses",  href: "/(tenant)/(admin)/registration-approvals" },
+  { label: "Reg. setup", icon: "nav-settings",   href: "/(tenant)/(admin)/registration-setup" },
   { label: "Students",   icon: "nav-students",   href: "/(tenant)/(admin)/students"   },
   { label: "Academic",   icon: "nav-academic",   href: "/(tenant)/(admin)/academic"   },
   { label: "Results",    icon: "nav-results",    href: "/(tenant)/(admin)/results"    },
@@ -65,7 +70,9 @@ export const adminNav: NavItem[] = [
   { label: "ID Cards",   icon: "nav-idcards",    href: "/(tenant)/(admin)/idcards"    },
   { label: "Elections",  icon: "nav-elections",  href: "/(tenant)/(admin)/elections"  },
   { label: "News",       icon: "nav-news",       href: "/(tenant)/(admin)/news"       },
-  { label: "Paystack",   icon: "nav-paystack",   href: "/(tenant)/(admin)/paystack"   },
+  { label: "Payments",   icon: "nav-paystack",   href: "/(tenant)/(admin)/paystack"   },
+  { label: "Gateways",   icon: "nav-settings",   href: "/(tenant)/(admin)/payment-gateway" },
+  { label: "Transfers",  icon: "nav-payments",   href: "/(tenant)/(admin)/transfers"  },
   { label: "Subscription", icon: "mk-wallet",    href: "/(tenant)/(admin)/billing"    },
   { label: "Settings",   icon: "nav-settings",   href: "/(tenant)/(admin)/settings"   },
 ];
@@ -73,6 +80,7 @@ export const adminNav: NavItem[] = [
 export const lecturerNav: NavItem[] = [
   { label: "Dashboard",  icon: "nav-dashboard",  href: "/(tenant)/(lecturer)/dashboard"  },
   { label: "My Courses", icon: "nav-courses",    href: "/(tenant)/(lecturer)/courses"    },
+  { label: "Advising",   icon: "nav-approvals",  href: "/(tenant)/(lecturer)/advising"   },
   { label: "Students",   icon: "nav-students",   href: "/(tenant)/(lecturer)/students"   },
   { label: "Results",    icon: "nav-results",    href: "/(tenant)/(lecturer)/results"    },
   { label: "Attendance", icon: "nav-attendance", href: "/(tenant)/(lecturer)/attendance" },
@@ -86,6 +94,7 @@ export const parentNav: NavItem[] = [
   { label: "Payments",   icon: "nav-payments",   href: "/(tenant)/(parent)/payments"   },
   { label: "Attendance", icon: "nav-attendance", href: "/(tenant)/(parent)/attendance" },
   { label: "Calendar",   icon: "nav-calendar",   href: "/(tenant)/(parent)/calendar"   },
+  { label: "Messages",   icon: "nav-chat",       href: "/(tenant)/(parent)/messages"   },
 ];
 
 // ── Nav Row ────────────────────────────────────────────────

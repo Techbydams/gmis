@@ -61,9 +61,9 @@ export function formatNumber(n: number): string {
   return String(n);
 }
 
-// Legacy name kept for existing call sites: formats in the active institution's
-// currency (registered by TenantContext). NGN schools keep the exact old output.
-export function formatNaira(amount: number): string {
+// Formats money in the active institution's currency (registered by
+// TenantContext). Schools without a currency set keep the original output.
+export function formatMoney(amount: number): string {
   const cfg = getActiveLocaleConfig();
   if (cfg?.currencyCode && cfg.currencyCode.toUpperCase() !== "NGN") {
     return formatCurrency(amount, cfg);
@@ -74,6 +74,9 @@ export function formatNaira(amount: number): string {
     minimumFractionDigits: 0,
   }).format(amount);
 }
+
+/** @deprecated Use formatMoney. Kept so older imports keep compiling. */
+export const formatNaira = formatMoney;
 
 export function formatDate(dateStr: string): string {
   if (!dateStr) return "—";

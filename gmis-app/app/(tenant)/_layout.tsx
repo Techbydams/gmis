@@ -43,7 +43,9 @@ import { useT }                         from "@/lib/i18n";
 
 // ── Constants ──────────────────────────────────────────────
 // Pages inside /(tenant)/ that don't require auth
-const PUBLIC_SEGMENTS = new Set(["login", "admin-login", "signup", "setup", "forgot-password"]);
+const PUBLIC_SEGMENTS = new Set(["login", "admin-login", "signup", "setup", "forgot-password", "verify-form"]);
+// Public pages a signed-in user may also open without being sent to their dashboard.
+const OPEN_TO_ALL = new Set(["verify-form"]);
 
 // Where each role goes after login
 const ROLE_DASHBOARDS: Record<string, string> = {
@@ -123,7 +125,7 @@ function AuthGate() {
 
     // ── LOGGED IN on a public/login page ──────────────────
     // e.g. user is already signed in but hits /login again
-    if (onPublicPage) {
+    if (onPublicPage && !OPEN_TO_ALL.has(afterTenant ?? "")) {
       const dashboard = ROLE_DASHBOARDS[user.role] ?? ROLE_DASHBOARDS.student;
       router.replace(dashboard as any);
       return;

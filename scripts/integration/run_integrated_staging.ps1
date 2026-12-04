@@ -162,6 +162,14 @@ Invoke-Sql 'gmis_tenant_stage' "$p6/tests/verify_0012_multi_gateway_billing.sql"
 Invoke-Sql 'gmis_tenant_stage' "$p6/rollback/0012_tenant_multi_gateway_billing_rollback.sql" '0012 rollback'
 Invoke-Sql 'gmis_tenant_stage' "$p6/0012_tenant_multi_gateway_billing.sql" '0012 reapply'
 
+Write-Host '=== 8i. 0014 REGISTRATION OPERATIONS (TENANT) ==='
+$p8 = 'gmis-app/supabase/migrations/phase8'
+Invoke-Sql 'gmis_tenant_stage' "$p8/0014_tenant_registration_operations.sql" '0014 registration operations'
+Invoke-Sql 'gmis_tenant_stage' "$p8/0014_tenant_registration_operations.sql" '0014 idempotency'
+Invoke-Sql 'gmis_tenant_stage' "$p8/tests/verify_0014_registration_operations.sql" '0014 verification (windows, rules, approvals, ledger)'
+Invoke-Sql 'gmis_tenant_stage' "$p8/rollback/0014_tenant_registration_operations_rollback.sql" '0014 rollback'
+Invoke-Sql 'gmis_tenant_stage' "$p8/0014_tenant_registration_operations.sql" '0014 reapply'
+
 Write-Host '=== 9. 0005 PLATFORM SECURITY HARDENING ==='
 Invoke-Sql 'gmis_platform_stage' "$sec/0005_platform_security_hardening.sql" '0005 platform hardening'
 Invoke-Sql 'gmis_platform_stage' "$sec/0005_platform_security_hardening.sql" '0005 platform hardening idempotency'

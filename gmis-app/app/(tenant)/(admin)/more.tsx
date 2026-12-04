@@ -30,6 +30,8 @@ const MORE_ITEMS: { label: string; icon: IconName; href: string; description: st
   { label: "Elections",     icon: "nav-elections", href: "/(tenant)/(admin)/elections",     description: "SUG elections setup"               },
   { label: "News",          icon: "nav-news",      href: "/(tenant)/(admin)/news",          description: "Announcements & notifications"     },
   { label: "Transactions",  icon: "nav-paystack",  href: "/(tenant)/(admin)/paystack",      description: "Online payment transactions"       },
+  { label: "Registration approvals", icon: "nav-courses", href: "/(tenant)/(admin)/registration-approvals", description: "Course registrations & requests to decide" },
+  { label: "Registration setup", icon: "nav-settings", href: "/(tenant)/(admin)/registration-setup", description: "Windows, credit rules, advisers, prerequisites" },
   { label: "Bank transfers", icon: "nav-payments", href: "/(tenant)/(admin)/transfers",     description: "Approve uploaded payment receipts" },
   { label: "Payment gateways", icon: "nav-settings", href: "/(tenant)/(admin)/payment-gateway", description: "Paystack, Flutterwave, Stripe, bank transfer" },
   { label: "Notifications", icon: "ui-bell",       href: "/(tenant)/(admin)/notifications", description: "All system notifications"          },

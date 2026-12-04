@@ -16,6 +16,7 @@ import { marketing as m } from "@/theme/tokens";
 import { SITE_CSS, FONT_HREF } from "./styles";
 import { initMotion } from "./motion";
 import { NAV, CONTACT, type Tone } from "./content";
+import type { Media } from "./media";
 
 const LOGO = require("@/assets/gmis_logo_light.png");
 
@@ -105,11 +106,36 @@ export function Aurora() {
   return <div className="gm-aurora" aria-hidden><b /><b /><b /></div>;
 }
 
-export function PageHero({ crumbs, eyebrow, title, lead, children }: {
-  crumbs?: { href: string; label: string }[]; eyebrow?: string; title: string; lead?: ReactNode; children?: ReactNode;
-}) {
+/** A photo slot: shows public/<media.src> once it exists, a calm illustrated placeholder until then. */
+export function Photo({ media, tone = "blue", ratio = "4 / 3", reveal = true }: { media: Media; tone?: Tone; ratio?: string; reveal?: boolean }) {
+  const ref = useRef<HTMLImageElement>(null);
+  const [ok, setOk] = useState(false);
+  useEffect(() => { const i = ref.current; if (i?.complete && i.naturalWidth > 0) setOk(true); }, []);
   return (
-    <section className="gm-phero">
+    <figure className={`gm-photo ${tone} ${ok ? "ok" : ""}`} style={{ aspectRatio: ratio }} title={ok ? undefined : media.alt} {...(reveal ? { "data-reveal": "zoom" } : {})}>
+      <div className="gm-photo-ph" aria-hidden>
+        <b /><b />
+        <span className="gm-photo-ico"><Icon name={media.icon} size={34} color={toneColor[tone]} /></span>
+      </div>
+      <img ref={ref} src={media.src} alt={media.alt} loading="lazy" decoding="async" onLoad={() => setOk(true)} onError={() => setOk(false)} />
+    </figure>
+  );
+}
+
+export function PageHero({ crumbs, eyebrow, title, lead, children, media, tone }: {
+  crumbs?: { href: string; label: string }[]; eyebrow?: string; title: string; lead?: ReactNode; children?: ReactNode;
+  media?: Media; tone?: Tone;
+}) {
+  const copy = (
+    <>
+      {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
+      <h1 className="gm-display" style={{ marginTop: 20, maxWidth: 900 }}><SplitWords text={title} /></h1>
+      {lead && <p className="gm-lead" data-reveal>{lead}</p>}
+      {children}
+    </>
+  );
+  return (
+    <section className={`gm-phero ${media ? "has-media" : ""}`}>
       <Aurora /><div className="gm-gridbg" />
       <div className="gm-wrap gm-rel">
         {crumbs && (
@@ -118,10 +144,12 @@ export function PageHero({ crumbs, eyebrow, title, lead, children }: {
             {crumbs.map((c) => (<span key={c.href} style={{ display: "contents" }}><span>/</span><A href={c.href}>{c.label}</A></span>))}
           </nav>
         )}
-        {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
-        <h1 className="gm-display" style={{ marginTop: 20, maxWidth: 900 }}><SplitWords text={title} /></h1>
-        {lead && <p className="gm-lead" data-reveal>{lead}</p>}
-        {children}
+        {media ? (
+          <div className="gm-phero-grid">
+            <div>{copy}</div>
+            <Photo media={media} tone={tone} />
+          </div>
+        ) : copy}
       </div>
     </section>
   );
@@ -176,58 +204,87 @@ const MENU: { label: string; href: string; mega?: MegaItem[]; narrow?: boolean }
 
 function Nav({ stuck, path }: { stuck: boolean; path: string }) {
   const [open, setOpen] = useState(false);
-  useEffect(() => setOpen(false), [path]);
+  const [group, setGroup] = useState<string | null>(null);
+  useEffect(() => { setOpen(false); setGroup(null); }, [path]);
+  useEffect(() => {
+    if (!open) return;
+    const html = document.documentElement;
+    const prev = html.style.overflow;
+    html.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => { html.style.overflow = prev; window.removeEventListener("keydown", onKey); };
+  }, [open]);
   const isOn = (href: string) => href !== "/" && path.startsWith(href.split("/").slice(0, 2).join("/"));
+  let i = 0;
   return (
     <>
-      <header className={`gm-nav ${stuck ? "stuck" : ""}`}>
+      <header className={`gm-nav ${stuck ? "stuck" : ""} ${open ? "menu-open" : ""}`}>
         <div className="gm-wrap">
-          <div className="gm-nav-in">
-            <A href="/" className="gm-logo" aria-label="GMIS home">
-              <span style={{ width: 36, height: 36, overflow: "hidden", display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
-                <Image source={LOGO} style={{ width: 54, height: 54 }} resizeMode="contain" accessibilityIgnoresInvertColors />
-              </span>
-              GMIS
-            </A>
-            <ul className="gm-menu">
-              {MENU.map((it) => (
-                <li key={it.label} className={isOn(it.href) ? "on" : ""}>
-                  <A href={it.href}>
-                    {it.label}
-                    {it.mega && <span className="caret"><Icon name="ui-down" size={14} color={m.muted} /></span>}
-                  </A>
-                  {it.mega && <Mega items={it.mega} narrow={it.narrow} />}
-                </li>
-              ))}
-            </ul>
-            <div className="gm-nav-cta">
-              <A href="/find-school" className="gm-btn ghost sm hide-m">Sign in</A>
-              <A href="/contact" className="gm-btn primary sm">Book a demo</A>
-              <button className="gm-burger" aria-label="Open menu" onClick={() => setOpen(true)}>
-                <Icon name="ui-menu" size={20} color={m.ink} />
-              </button>
+          <div className="gm-navring">
+            <span className="gm-navring-glow" aria-hidden />
+            <span className="gm-navring-line" aria-hidden />
+            <div className="gm-nav-in">
+              <A href="/" className="gm-logo" aria-label="GMIS home">
+                <span style={{ width: 36, height: 36, overflow: "hidden", display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+                  <Image source={LOGO} style={{ width: 54, height: 54 }} resizeMode="contain" accessibilityIgnoresInvertColors />
+                </span>
+                GMIS
+              </A>
+              <ul className="gm-menu">
+                {MENU.map((it) => (
+                  <li key={it.label} className={isOn(it.href) ? "on" : ""}>
+                    <A href={it.href}>
+                      {it.label}
+                      {it.mega && <span className="caret"><Icon name="ui-down" size={14} color={m.muted} /></span>}
+                    </A>
+                    {it.mega && <Mega items={it.mega} narrow={it.narrow} />}
+                  </li>
+                ))}
+              </ul>
+              <div className="gm-nav-cta">
+                <A href="/find-school" className="gm-btn ghost sm hide-m">Sign in</A>
+                <A href="/contact" className="gm-btn primary sm">Book a demo</A>
+                <button className={`gm-burger ${open ? "x" : ""}`} aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+                  <i /><i />
+                </button>
+              </div>
             </div>
           </div>
         </div>
       </header>
 
-      <div className={`gm-sheet ${open ? "open" : ""}`} role="dialog" aria-modal="true" aria-hidden={!open}>
-        <div className="gm-sheet-top">
-          <A href="/" className="gm-logo">GMIS</A>
-          <button className="gm-burger" style={{ display: "inline-flex" }} aria-label="Close menu" onClick={() => setOpen(false)}>
-            <Icon name="ui-close" size={20} color={m.ink} />
-          </button>
-        </div>
-        {MENU.map((it, i) => (
-          <A key={it.label} href={it.href} className="big" style={{ transitionDelay: `${i * 40}ms` }}>{it.label}</A>
+      <div className={`gm-mnav-bg ${open ? "open" : ""}`} onClick={() => setOpen(false)} aria-hidden />
+      <nav className={`gm-mnav gm-glass ${open ? "open" : ""}`} aria-label="Menu" aria-hidden={!open}>
+        {MENU.map((it) => it.mega ? (
+          <div key={it.label} className={`gm-mnav-group ${group === it.label ? "on" : ""}`} style={{ ["--i" as any]: i++ }}>
+            <button className="gm-mnav-row" aria-expanded={group === it.label} onClick={() => setGroup((g) => (g === it.label ? null : it.label))}>
+              <span>{it.label}</span>
+              <span className="caret"><Icon name="ui-down" size={16} color={m.muted} /></span>
+            </button>
+            <div className="gm-mnav-sub">
+              <div>
+                {it.mega.map((x) => (
+                  <A key={x.href} href={x.href}>
+                    <Ico name={x.icon} tone={x.tone} size={16} />
+                    <span>{x.title}</span>
+                  </A>
+                ))}
+                <A href={it.href} className="all">View all <Arrow /></A>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <A key={it.label} href={it.href} className={`gm-mnav-row ${isOn(it.href) ? "on" : ""}`} style={{ ["--i" as any]: i++ }}>
+            <span>{it.label}</span>
+            <Icon name="ui-forward" size={16} color={m.muted} />
+          </A>
         ))}
-        <h4>Institution types</h4>
-        {NAV.solutions.map((s) => <A key={s.href} href={s.href} className="big" style={{ fontSize: 17 }}>{s.title}</A>)}
-        <div className="gm-hero-ctas">
-          <A href="/contact" className="gm-btn primary">Book a demo</A>
+        <div className="gm-mnav-cta" style={{ ["--i" as any]: i++ }}>
           <A href="/find-school" className="gm-btn ghost">Sign in</A>
+          <A href="/contact" className="gm-btn primary">Book a demo</A>
         </div>
-      </div>
+      </nav>
     </>
   );
 }
@@ -279,22 +336,23 @@ export function SiteShell({ children }: { children: ReactNode }) {
   useEffect(() => { setJs(true); }, []);
 
   useEffect(() => {
-    const el = rootRef.current;
-    if (!el) return;
-    const onScroll = () => setStuck(el.scrollTop > 12);
-    el.addEventListener("scroll", onScroll, { passive: true });
-    return () => el.removeEventListener("scroll", onScroll);
+    // The page scrolls the document (not an inner box) so mobile
+    // browsers can shrink their address bar while scrolling.
+    const onScroll = () => setStuck(window.scrollY > 12);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
   // Re-wire motion on every route change; reset scroll unless jumping to an anchor.
   useEffect(() => {
     const root = rootRef.current, page = pageRef.current;
     if (!root || !page || !js) return;
-    if (!window.location.hash) root.scrollTop = 0;
+    if (!window.location.hash) window.scrollTo(0, 0);
     else setTimeout(() => document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ behavior: "smooth" }), 300);
     let cleanup: (() => void) | undefined;
     let alive = true;
-    initMotion(page, root).then((fn) => { if (alive) cleanup = fn; else fn(); });
+    initMotion(page, window).then((fn) => { if (alive) cleanup = fn; else fn(); });
     return () => { alive = false; cleanup?.(); };
   }, [path, js]);
 

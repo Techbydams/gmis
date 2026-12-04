@@ -158,9 +158,9 @@ export function Hero3D() {
           target.y = (e.clientY / window.innerHeight - 0.5) * 0.4;
         };
         window.addEventListener("pointermove", onPointer);
-        const scroller = el.closest(".gm-root") as HTMLElement | null;
+        const scroller = window;
         let scrollT = 0;
-        const onScroll = () => { scrollT = Math.min(1, (scroller?.scrollTop || 0) / 700); };
+        const onScroll = () => { scrollT = Math.min(1, (window.scrollY || 0) / 700); };
         scroller?.addEventListener("scroll", onScroll, { passive: true });
 
         let visible = true;

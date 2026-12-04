@@ -29,7 +29,8 @@ import { SchoolLogo } from "@/components/ui/SchoolLogo";
 import { useTenant } from "@/context/TenantContext";
 import { useTheme } from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
-import { brand, marketing, spacing, radius } from "@/theme/tokens";
+import { marketing, spacing, radius } from "@/theme/tokens";
+import { AuthBackdrop } from "./AuthBackdrop";
 
 interface AuthShellProps {
   children:  ReactNode;
@@ -65,11 +66,19 @@ export function AuthShell({
   const { tenant, slug }  = useTenant();
   const { colors, isDark } = useTheme();
   const { width: winW }   = useResponsive();
-  const split             = Platform.OS === "web" && winW >= SPLIT_AT;
+  const web               = Platform.OS === "web";
+  const split             = web && winW >= SPLIT_AT;
+  const glass             = web && {
+    backgroundColor: isDark ? marketing.glassDark : marketing.glassLight,
+    borderColor:     isDark ? marketing.glassEdgeDark : marketing.glassEdge,
+    backdropFilter:  "blur(28px) saturate(160%)",
+    WebkitBackdropFilter: "blur(28px) saturate(160%)",
+    boxShadow:       `0 30px 80px ${marketing.sceneDeep}`,
+  } as any;
   const schoolName        = tenant?.name || (slug ? `${slug}.gmis.app` : "GMIS");
 
   const form = (
-    <View style={[styles.form, { maxWidth: width }]}>
+    <View style={[styles.form, { maxWidth: split ? width : width + spacing[12] }, web && !split && [styles.card, glass]]}>
       {!split && platform && (
         <View style={styles.schoolRow}>
           <Image source={isDark ? GMIS_LOGO_DARK : GMIS_LOGO_LIGHT} style={styles.gmisLogo} resizeMode="contain" />
@@ -111,7 +120,8 @@ export function AuthShell({
   );
 
   return (
-    <SafeAreaView style={[styles.fill, { backgroundColor: colors.bg.primary }]} edges={["top", "bottom"]}>
+    <SafeAreaView style={[styles.fill, { backgroundColor: web ? marketing.sceneDeep : colors.bg.primary }]} edges={["top", "bottom"]}>
+      <AuthBackdrop />
       <KeyboardAvoidingView
         style={styles.fill}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -121,7 +131,6 @@ export function AuthShell({
             <View
               style={[
                 styles.panel,
-                { backgroundImage: `linear-gradient(150deg, ${brand.blue} 0%, ${brand.indigo} 100%)` } as any,
               ]}
             >
               {platform ? (
@@ -149,7 +158,7 @@ export function AuthShell({
                 )}
               </View>
             </View>
-            {scroller}
+            <View style={[styles.fill, styles.side, glass]}>{scroller}</View>
           </View>
         ) : (
           scroller
@@ -178,7 +187,11 @@ const styles = StyleSheet.create({
     width: "42%", maxWidth: 620,
     padding: spacing[12],
     justifyContent: "space-between",
-    backgroundColor: brand.blue,
+    zIndex: 1,
+  },
+  side:        { borderLeftWidth: 1, zIndex: 1 },
+  card: {
+    padding: spacing[6], borderRadius: radius["2xl"], borderWidth: 1,
   },
   panelTop:    { flexDirection: "row", alignItems: "center", gap: spacing[4] },
   panelLogo: {

@@ -34,7 +34,7 @@ export const prefersReducedMotion = () =>
   typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Wire every declarative animation inside `root`. Returns a cleanup fn. */
-export async function initMotion(root: HTMLElement, scroller: HTMLElement): Promise<() => void> {
+export async function initMotion(root: HTMLElement, scroller: HTMLElement | Window = window): Promise<() => void> {
   const { gsap, ScrollTrigger } = await loadGSAP();
   const reduced = prefersReducedMotion();
   const ctx = gsap.context(() => {

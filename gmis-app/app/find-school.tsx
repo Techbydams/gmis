@@ -38,7 +38,8 @@ import { Icon }       from "@/components/ui/Icon";
 import { useTheme }   from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
 import type { Organization } from "@/types";
-import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
+import { brand, marketing, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
+import { AuthBackdrop } from "@/components/auth/AuthBackdrop";
 import { layout } from "@/styles/shared";
 
 type FindAction = "login" | "signup";
@@ -226,11 +227,12 @@ export default function FindSchool() {
   return (
     <SafeAreaView
       style={[
-        { flex: 1, backgroundColor: colors.bg.primary },
+        { flex: 1, backgroundColor: Platform.OS === "web" ? marketing.sceneDeep : colors.bg.primary },
         Platform.OS === "web" && { overflow: "hidden" } as any,
       ]}
       edges={["top", "bottom"]}
     >
+      <AuthBackdrop />
       <KeyboardAvoidingView
         style={layout.fill}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
@@ -248,8 +250,15 @@ export default function FindSchool() {
         >
           <View style={[
             styles.inner,
-            { maxWidth: Math.min(460, windowWidth - pagePadding * 2) },
+            { maxWidth: Math.min(Platform.OS === "web" ? 500 : 460, windowWidth - pagePadding * 2) },
             Platform.OS === "web" && { width: "100%", boxSizing: "border-box" } as any,
+            Platform.OS === "web" && {
+              padding: spacing[6], borderRadius: radius["2xl"], borderWidth: 1,
+              backgroundColor: isDark ? marketing.glassDark : marketing.glassLight,
+              borderColor: isDark ? marketing.glassEdgeDark : marketing.glassEdge,
+              backdropFilter: "blur(28px) saturate(160%)", WebkitBackdropFilter: "blur(28px) saturate(160%)",
+              boxShadow: `0 30px 80px ${marketing.sceneDeep}`,
+            } as any,
           ]}>
 
             {/* Logo + title — entrance animation */}

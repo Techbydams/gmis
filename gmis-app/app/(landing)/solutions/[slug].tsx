@@ -13,6 +13,7 @@ import { marketing as m } from "@/theme/tokens";
 import { A, Arrow, CTA, Head as SectionHead, Ico, PageHero, toneColor } from "@/components/marketing/Site";
 import { ModuleGrid } from "@/components/marketing/Sections";
 import { MODULES, ROLES, SOLUTIONS, solutionBySlug } from "@/components/marketing/content";
+import { SOLUTION_MEDIA } from "@/components/marketing/media";
 
 export function generateStaticParams() {
   return SOLUTIONS.map((s) => ({ slug: s.slug }));
@@ -32,7 +33,7 @@ export default function SolutionDetail() {
         <meta name="description" content={sol.intro} />
       </>
       <PageHero crumbs={[{ href: "/solutions", label: "Solutions" }, { href: `/solutions/${sol.slug}`, label: sol.name }]}
-        eyebrow={`For ${sol.name}`} title={sol.headline} lead={sol.intro}>
+        eyebrow={`For ${sol.name}`} title={sol.headline} lead={sol.intro} media={SOLUTION_MEDIA[sol.slug]} tone={sol.tone}>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 32 }} data-reveal>
           {sol.vocabulary.map((v) => (
             <div key={v.label} className="gm-card glass" style={{ padding: "14px 20px" }}>

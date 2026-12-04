@@ -58,7 +58,8 @@
       "Bash(ls \"C:\\\\Users\\\\DAMS TECHNOLOGIES\\\\Documents\\\\GMIS\\\\gmis-app\\\\assets\\\\gmis\"*)",
       "Bash(grep -rn --include=\"*.tsx\" --include=\"*.ts\" \"color.*['\\\\\"]#[0-9a-fA-F]\\\\{3,8\\\\}['\\\\\"]\" app/)",
       "Bash(grep -v \"//.*color\")",
-      "Bash(grep -rn --include=\"*.tsx\" \"color.*['\\\\\"]#[0-9a-fA-F]\\\\{3,8\\\\}['\\\\\"]\" \"app/\\(tenant\\)/\\(student\\)/dashboard.tsx\" \"app/\\(tenant\\)/login.tsx\" \"app/\\(tenant\\)/signup.tsx\")"
+      "Bash(grep -rn --include=\"*.tsx\" \"color.*['\\\\\"]#[0-9a-fA-F]\\\\{3,8\\\\}['\\\\\"]\" \"app/\\(tenant\\)/\\(student\\)/dashboard.tsx\" \"app/\\(tenant\\)/login.tsx\" \"app/\\(tenant\\)/signup.tsx\")",
+      "Bash(supabase login *)"
     ]
   }
 }

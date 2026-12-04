@@ -20,6 +20,7 @@ import {
   Platform,
   TouchableOpacity,
   StyleSheet,
+  Image,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -40,9 +41,15 @@ interface AuthShellProps {
   width?:    number;
   /** Line shown on the brand panel. */
   tagline?:  string;
+  /** GMIS-branded (no school yet), e.g. the institution application. */
+  platform?: boolean;
+  /** Change it (e.g. the step number) to scroll back to the top. */
+  scrollKey?: string | number;
 }
 
 const SPLIT_AT = 960;
+const GMIS_LOGO_LIGHT = require("@/assets/gmis_logo_light.png");
+const GMIS_LOGO_DARK  = require("@/assets/gmis_logo_dark.png");
 
 export function AuthShell({
   children,
@@ -51,17 +58,24 @@ export function AuthShell({
   footer,
   width = 400,
   tagline = "Results, courses, fees and announcements, all in one place.",
+  platform = false,
+  scrollKey,
 }: AuthShellProps) {
   const router            = useRouter();
   const { tenant, slug }  = useTenant();
-  const { colors }        = useTheme();
+  const { colors, isDark } = useTheme();
   const { width: winW }   = useResponsive();
   const split             = Platform.OS === "web" && winW >= SPLIT_AT;
   const schoolName        = tenant?.name || (slug ? `${slug}.gmis.app` : "GMIS");
 
   const form = (
     <View style={[styles.form, { maxWidth: width }]}>
-      {!split && (
+      {!split && platform && (
+        <View style={styles.schoolRow}>
+          <Image source={isDark ? GMIS_LOGO_DARK : GMIS_LOGO_LIGHT} style={styles.gmisLogo} resizeMode="contain" />
+        </View>
+      )}
+      {!split && !platform && (
         <View style={styles.schoolRow}>
           <SchoolLogo name={schoolName} logoUrl={tenant?.logo_url} size={40} />
           <View style={{ flexShrink: 1 }}>
@@ -86,6 +100,7 @@ export function AuthShell({
 
   const scroller = (
     <ScrollView
+      key={scrollKey}
       style={styles.fill}
       contentContainerStyle={[styles.scroll, split && styles.scrollSplit]}
       keyboardShouldPersistTaps="handled"
@@ -109,6 +124,9 @@ export function AuthShell({
                 { backgroundImage: `linear-gradient(150deg, ${brand.blue} 0%, ${brand.indigo} 100%)` } as any,
               ]}
             >
+              {platform ? (
+                <Image source={GMIS_LOGO_DARK} style={styles.gmisLogo} resizeMode="contain" />
+              ) : (
               <View style={styles.panelTop}>
                 <View style={styles.panelLogo}>
                   <SchoolLogo name={schoolName} logoUrl={tenant?.logo_url} size={44} />
@@ -118,14 +136,17 @@ export function AuthShell({
                   {!!slug && <Text variant="caption" style={{ color: marketing.onBrandSoft }}>{slug}.gmis.app</Text>}
                 </View>
               </View>
+              )}
 
               <Text variant="display" style={[styles.tagline, { color: marketing.onBrand }]}>{tagline}</Text>
 
               <View style={styles.panelBottom}>
-                <Text variant="caption" style={{ color: marketing.onBrandSoft }}>Powered by GMIS</Text>
-                <TouchableOpacity onPress={() => router.push("/find-school" as any)} hitSlop={8} activeOpacity={0.7}>
-                  <Text variant="caption" style={{ color: marketing.onBrandSoft }}>Not your school?</Text>
-                </TouchableOpacity>
+                <Text variant="caption" style={{ color: marketing.onBrandSoft }}>{platform ? "A product of DAMS Technologies" : "Powered by GMIS"}</Text>
+                {!platform && (
+                  <TouchableOpacity onPress={() => router.push("/find-school" as any)} hitSlop={8} activeOpacity={0.7}>
+                    <Text variant="caption" style={{ color: marketing.onBrandSoft }}>Not your school?</Text>
+                  </TouchableOpacity>
+                )}
               </View>
             </View>
             {scroller}
@@ -165,5 +186,6 @@ const styles = StyleSheet.create({
     backgroundColor: marketing.onBrandFaint, borderWidth: 1, borderColor: marketing.onBrandLine,
   },
   tagline:     { maxWidth: 460 },
+  gmisLogo:    { width: 110, height: 38 },
   panelBottom: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
 });

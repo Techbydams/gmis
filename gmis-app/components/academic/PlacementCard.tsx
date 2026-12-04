@@ -7,7 +7,7 @@
 // without the Phase 2 schema.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { View } from "react-native";
+import { View, Alert } from "react-native";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Text, Card, Badge, Button, Input, useToast } from "@/components/ui";
 import { SelectModal } from "@/components/ui/SelectModal";
@@ -81,7 +81,7 @@ export function PlacementCard({ db, studentId, onChanged }: { db: SupabaseClient
 
   if (available !== true) return null;
 
-  const save = async () => {
+  const save = async (overrideCapacity = false) => {
     if (!form.sessionId || !form.levelId) { showToast({ message: `Choose a ${terms.cycle.toLowerCase()} and ${terms.cohort.toLowerCase()}`, variant: "warning" }); return; }
     setSaving(true);
     const { error } = await db.rpc("assign_student_enrollment", {
@@ -90,8 +90,16 @@ export function PlacementCard({ db, studentId, onChanged }: { db: SupabaseClient
       p_level_id: form.levelId,
       p_class_section_id: form.sectionId || null,
       p_roll_number: form.roll || null,
+      ...(overrideCapacity ? { p_override_capacity: true } : {}),
     });
     setSaving(false);
+    if (error?.message?.startsWith("capacity_exceeded")) {
+      Alert.alert(`${terms.section} is full`, `${error.message.replace("capacity_exceeded: ", "")}. Place this ${terms.learner.toLowerCase()} anyway?`, [
+        { text: "Cancel", style: "cancel" },
+        { text: "Place anyway", style: "destructive", onPress: () => save(true) },
+      ]);
+      return;
+    }
     if (error) { showToast({ message: describeDbError(error), variant: "error" }); return; }
     showToast({ message: "Placement saved", variant: "success" });
     await load();
@@ -118,7 +126,7 @@ export function PlacementCard({ db, studentId, onChanged }: { db: SupabaseClient
         <SelectModal label={terms.section} value={form.sectionId} options={sectionOptions} onChange={(v) => setForm({ ...form, sectionId: v })} />
         <Input label="Roll / register number (optional)" value={form.roll} onChangeText={(v) => setForm({ ...form, roll: v })} placeholder="e.g. 07" />
         <View style={{ alignSelf: "flex-start" }}>
-          <Button label="Save placement" variant="primary" size="sm" loading={saving} onPress={save} />
+          <Button label="Save placement" variant="primary" size="sm" loading={saving} onPress={() => save()} />
         </View>
       </View>
     </Card>

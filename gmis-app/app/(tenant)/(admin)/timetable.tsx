@@ -28,6 +28,17 @@ import { useAutoLoad }    from "@/lib/useAutoLoad";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 
+/** DB conflict / validation errors (migration 0009) → plain language. */
+function friendlyTimetableError(msg: string): string {
+  const m = /timetable_conflict: (room|teacher|class) already booked (w+) (.*) (([d:]+)-([d:]+))/.exec(msg);
+  if (m) {
+    const who = m[1] === "room" ? "That room" : m[1] === "teacher" ? "That teacher" : "That class";
+    return `${who} is already booked on ${m[2]} ${m[4]}–${m[5]}${m[3].trim() ? ` (${m[3].trim()})` : ""}.`;
+  }
+  if (msg.startsWith("timetable_invalid")) return "The end time must be after the start time.";
+  return msg;
+}
+
 type Day = "monday"|"tuesday"|"wednesday"|"thursday"|"friday"|"saturday";
 
 interface TTEntry {
@@ -48,6 +59,7 @@ interface BulkRow {
   venue: string;
   session: string;
   semester: string;
+  room_code?: string;
   // resolved
   course_id?: string;
   error?: string;
@@ -79,8 +91,8 @@ function parseCsv(raw: string, courses: Course[]): BulkRow[] {
 
   return dataLines.map((line) => {
     const cols = line.split(",").map((c) => c.trim());
-    const [course_code = "", day = "", start_time = "", end_time = "", venue = "", session = "", semester = ""] = cols;
-    const row: BulkRow = { course_code, day: day.toLowerCase(), start_time, end_time, venue, session, semester: semester.toLowerCase() };
+    const [course_code = "", day = "", start_time = "", end_time = "", venue = "", session = "", semester = "", room_code = ""] = cols;
+    const row: BulkRow = { course_code, day: day.toLowerCase(), start_time, end_time, venue, session, semester: semester.toLowerCase(), room_code };
     const matched = courseMap[course_code.toLowerCase()];
     if (!course_code) {
       row.error = "Missing course_code";
@@ -119,11 +131,14 @@ export default function AdminTimetable() {
   const [bulkRows,      setBulkRows]      = useState<BulkRow[]>([]);
   const [bulkParsed,    setBulkParsed]    = useState(false);
   const [bulkImporting, setBulkImporting] = useState(false);
-  const [bulkResult,    setBulkResult]    = useState<{ imported: number; skipped: number } | null>(null);
+  const [bulkResult,    setBulkResult]    = useState<{ imported: number; skipped: number; errors?: { row: number; error: string }[] } | null>(null);
+  // Phase 4 schools (0009): rooms, class sections, server-side conflict checks.
+  const [rooms,      setRooms]      = useState<{ id: string; code: string; name: string }[] | null>(null);
+  const [sectionsTT, setSectionsTT] = useState<{ id: string; name: string }[]>([]);
 
   const [form, setForm] = useState({
     course_id: "", day_of_week: activeDay as string, start_time: "08:00",
-    end_time: "10:00", venue: "", session: "", semester: "first",
+    end_time: "10:00", venue: "", session: "", semester: "first", room_id: "", class_section_id: "",
   });
   const setF = (k: string, v: any) => setForm((p) => ({ ...p, [k]: v }));
 
@@ -139,7 +154,7 @@ export default function AdminTimetable() {
     if (!isRefresh) setLoading(true);
 
     const [ttRes, crsRes, deptRes, lecRes] = await Promise.allSettled([
-      db.from("timetable").select("id, course_id, lecturer_id, day_of_week, start_time, end_time, venue, session, semester").order("day_of_week").order("start_time"),
+      db.from("timetable").select("*").order("day_of_week").order("start_time"),
       db.from("courses").select("id, course_code, course_name, level, department_id, lecturer_id").eq("is_active", true).order("course_code"),
       db.from("departments").select("id, name").eq("is_active", true).order("name"),
       db.from("lecturers").select("id, full_name").eq("is_active", true).order("full_name"),
@@ -149,6 +164,12 @@ export default function AdminTimetable() {
     if (crsRes.status === "fulfilled" && crsRes.value.data) setCourses(crsRes.value.data as Course[]);
     if (deptRes.status=== "fulfilled" && deptRes.value.data)setDepts(deptRes.value.data as Dept[]);
     if (lecRes.status === "fulfilled" && lecRes.value.data) setLecturers(lecRes.value.data as Lecturer[]);
+    const rm = await db.from("rooms").select("id, code, name").eq("is_active", true).order("code");
+    if (!rm.error) {
+      setRooms((rm.data ?? []) as any);
+      const cs = await db.from("class_sections").select("id, name").eq("is_active", true).order("name");
+      setSectionsTT((cs.data ?? []) as any);
+    } else setRooms(null);
 
     setLoading(false);
     setRefreshing(false);
@@ -160,7 +181,8 @@ export default function AdminTimetable() {
       start_time: entry.start_time, end_time: entry.end_time,
       venue: entry.venue || "", session: entry.session || "",
       semester: entry.semester || "first",
-    } : { course_id: "", day_of_week: activeDay, start_time: "08:00", end_time: "10:00", venue: "", session: "", semester: "first" });
+      room_id: (entry as any).room_id || "", class_section_id: (entry as any).class_section_id || "",
+    } : { course_id: "", day_of_week: activeDay, start_time: "08:00", end_time: "10:00", venue: "", session: "", semester: "first", room_id: "", class_section_id: "" });
     setEditId(entry?.id || null);
     setShowForm(true);
   };
@@ -179,12 +201,13 @@ export default function AdminTimetable() {
       session:     form.session || null,
       semester:    form.semester,
       lecturer_id: courses.find((c) => c.id === form.course_id)?.lecturer_id || null,
+      ...(rooms ? { room_id: form.room_id || null, class_section_id: form.class_section_id || null } : {}),
     };
     const { error } = editId
       ? await db!.from("timetable").update(payload as any).eq("id", editId)
       : await db!.from("timetable").insert(payload as any);
     setSaving(false);
-    if (error) { Alert.alert("Error", error.message); return; }
+    if (error) { Alert.alert("Can't save this slot", friendlyTimetableError(error.message)); return; }
     setShowForm(false); setEditId(null);
     loadAll(true);
   };
@@ -213,6 +236,19 @@ export default function AdminTimetable() {
     let imported = 0;
     let skipped  = bulkRows.length - valid.length;
     try {
+      if (rooms) {
+        // Server import: conflicts and unknown rooms are reported per row; valid rows are kept.
+        const { data, error } = await db.rpc("bulk_upsert_timetable", { p_rows: valid.map((r) => ({
+          course_id: r.course_id, day: r.day, start_time: r.start_time, end_time: r.end_time,
+          venue: r.venue, session: r.session, semester: r.semester || "first", room_code: r.room_code || null,
+        })) });
+        if (error) { Alert.alert("Import error", error.message); return; }
+        const res = data as { inserted: number; errors: { row: number; error: string }[] };
+        setBulkResult({ imported: res.inserted, skipped, errors: res.errors.map((e) => ({ row: e.row, error: friendlyTimetableError(e.error) })) });
+        if (res.errors.length === 0) { setCsvText(""); setBulkRows([]); setBulkParsed(false); }
+        loadAll(true);
+        return;
+      }
       const payloads = valid.map((r) => ({
         course_id:   r.course_id!,
         day_of_week: r.day as Day,
@@ -373,6 +409,13 @@ export default function AdminTimetable() {
                 <TextInput value={form.venue} onChangeText={(v) => setF("venue", v)} placeholder="e.g. LT1, Room 204" placeholderTextColor={colors.text.muted}
                   style={{ backgroundColor: colors.bg.input, borderWidth: 1, borderColor: colors.border.DEFAULT, borderRadius: radius.lg, paddingHorizontal: spacing[3], paddingVertical: spacing[2], color: colors.text.primary, fontSize: fontSize.md, marginBottom: spacing[4] }} />
 
+                {rooms && (
+                  <View style={{ gap: spacing[3], marginBottom: spacing[4] }}>
+                    <SelectModal label="Room" placeholder="No room" value={form.room_id} options={[{ label: "No room", value: "" }, ...rooms.map((r) => ({ label: `${r.code} · ${r.name}`, value: r.id }))]} onChange={(v) => setF("room_id", v)} />
+                    <SelectModal label="Class" placeholder="Whole course" value={form.class_section_id} options={[{ label: "Whole course", value: "" }, ...sectionsTT.map((c) => ({ label: c.name, value: c.id }))]} onChange={(v) => setF("class_section_id", v)} />
+                  </View>
+                )}
+
                 <View style={[layout.row, { gap: spacing[3] }]}>
                   <Button label={saving ? "Saving..." : editId ? "Update" : "Add slot"} variant="primary" size="md" loading={saving} onPress={save} />
                   <Button label="Cancel" variant="secondary" size="md" onPress={() => { setShowForm(false); setEditId(null); }} />
@@ -441,7 +484,11 @@ export default function AdminTimetable() {
                     <Text variant="label" weight="bold" color="primary">Import complete</Text>
                     <Text variant="caption" color="muted">
                       {bulkResult.imported} imported, {bulkResult.skipped} skipped (unknown courses)
+                      {bulkResult.errors?.length ? `, ${bulkResult.errors.length} rejected` : ""}
                     </Text>
+                    {bulkResult.errors?.map((e) => (
+                      <Text key={e.row} variant="micro" color="error">Row {e.row}: {e.error}</Text>
+                    ))}
                   </View>
                   <TouchableOpacity onPress={() => setBulkResult(null)} activeOpacity={0.7} style={{ padding: spacing[2] }}>
                     <Icon name="ui-close" size="sm" color={colors.text.muted} />

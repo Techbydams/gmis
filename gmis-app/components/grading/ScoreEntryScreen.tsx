@@ -97,9 +97,18 @@ export function ScoreEntryScreen({ db }: { db: SupabaseClient }) {
       setComponents(((comps.data ?? []) as any[]).map((c) => ({ ...c, weight: Number(c.weight), max_score: Number(c.max_score) })));
       setScale(scales.find((s) => s.id === scaleId) ?? null);
 
+      // Prefer the server roster (0009): works for section-allocated teachers too.
+      const rosterRpc = await db.rpc("get_course_roster", { p_course_id: course.id, p_section_id: course.sectionId });
       const seen = new Set<string>();
       const roster: StudentRow[] = [];
-      for (const r of (regs.data ?? []) as any[]) {
+      if (!rosterRpc.error && Array.isArray(rosterRpc.data)) {
+        for (const r of rosterRpc.data as any[]) {
+          if (seen.has(r.student_id)) continue;
+          seen.add(r.student_id);
+          roster.push({ id: r.student_id, name: `${r.first_name ?? ""} ${r.last_name ?? ""}`.trim(), identifier: r.identifier ?? "" });
+        }
+      }
+      for (const r of rosterRpc.error ? ((regs.data ?? []) as any[]) : []) {
         const s = r.students;
         if (!s || seen.has(s.id)) continue;
         if (course.sectionId && s.class_section_id !== course.sectionId) continue;

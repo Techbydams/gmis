@@ -18,6 +18,7 @@ import { LocalizationProvider }    from "@/lib/i18n";
 import type { ReactNode }          from "react";
 import { useFonts }                from "expo-font";
 import { Ionicons }                from "@expo/vector-icons";
+import { BootIntro }               from "@/components/boot/BootIntro";
 
 // Language: institution default (org_settings.default_language) → English.
 // A per-user preference can override via useT().changeLanguage().
@@ -32,11 +33,14 @@ function InstitutionLocalization({ children }: { children: ReactNode }) {
 
 function AppContent() {
   const { isDark } = useTheme();
+  const { loading } = useTenant();
   return (
     <>
       {/* SDK 58: expo-status-bar no longer accepts backgroundColor (edge-to-edge is default) */}
       <StatusBar style={isDark ? "light" : "dark"} />
       <Stack id={undefined} screenOptions={{ headerShown: false }} />
+      {/* iOS/Android: native splash → animated hand-off once the school is resolved. Renders nothing on web. */}
+      <BootIntro ready={!loading} />
     </>
   );
 }

@@ -1,231 +1,203 @@
-﻿// ============================================================
-// GMIS — Lecturer Dashboard
-// Route: /(tenant)/(lecturer)/dashboard
-// Tables: lecturers, courses, semester_registrations, results
-// ============================================================
-
-/* · · · · · · · · · · · · · · · · · · · · · · · · · · · · ·
+﻿/* · · · · · · · · · · · · · · · · · · · · · · · · · · · · ·
    GMIS · A product of DAMS Technologies · gmis.app
    · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
-import { useState, useEffect, useMemo } from "react";
-import { View, ScrollView, TouchableOpacity, StyleSheet, RefreshControl, Image } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+// Route: /(tenant)/(lecturer)/dashboard — teacher/lecturer home.
+// Leads with what needs doing (results, advisees, marking, today's register),
+// then today's classes. Every query tolerates older schemas (missing tables → hidden).
+
+import { useMemo, useState } from "react";
+import { RefreshControl, ScrollView, View } from "react-native";
 import { useRouter } from "expo-router";
-import { useAuth }   from "@/context/AuthContext";
+import { useAuth } from "@/context/AuthContext";
 import { useTenant } from "@/context/TenantContext";
-import { useDrawer } from "@/context/DrawerContext";
-import { getTenantClient } from "@/lib/supabase";
-import { Text, Card, StatCard, Badge, Spinner } from "@/components/ui";
-import { Icon } from "@/components/ui/Icon";
-import { AppShell } from "@/components/layout";
-import { useTheme }      from "@/context/ThemeContext";
+import { useTheme } from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
-import { useAutoLoad }   from "@/lib/useAutoLoad";
-import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
+import { useAutoLoad } from "@/lib/useAutoLoad";
+import { useTerminology } from "@/hooks/useTerminology";
+import { isFeatureEnabledForTenant, ROUTE_FEATURE_MAP } from "@/lib/features";
+import { AppShell } from "@/components/layout";
+import { SkeletonDashboard, Text } from "@/components/ui";
+import { ActionGrid, DashHero, DashList, DashRow, DashSection, DashTopBar, Reveal, StatTiles, TaskRow, type QuickAction, type Tile } from "@/components/dashboard/Kit";
+import { spacing } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
-import { greeting, getInitials } from "@/lib/helpers";
 
-const GMIS_LOGO_LIGHT = require("@/assets/gmis_logo_light.png");
-const GMIS_LOGO_DARK  = require("@/assets/gmis_logo_dark.png");
+const L = "/(tenant)/(lecturer)";
+const DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+const hhmm = (t?: string | null) => (t || "").slice(0, 5);
+const mins = (t?: string | null) => { const [h, m] = (t || "00:00").split(":").map(Number); return h * 60 + (m || 0); };
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
-const LECTURER_ACTIONS = [
-  { label: "My courses",        icon: "nav-courses"    as const, path: "/(tenant)/(lecturer)/courses"     },
-  { label: "Upload results",    icon: "action-upload"  as const, path: "/(tenant)/(lecturer)/results"     },
-  { label: "QR Attendance",     icon: "nav-attendance" as const, path: "/(tenant)/(lecturer)/attendance"  },
-  { label: "Student list",      icon: "nav-students"   as const, path: "/(tenant)/(lecturer)/students"    },
-  { label: "Timetable",         icon: "nav-timetable"  as const, path: "/(tenant)/(lecturer)/timetable"   },
-] as const;
+interface Slot { id: string; start_time: string; end_time: string; venue: string | null; courses: { course_code: string; course_name: string } | null }
 
 export default function LecturerDashboard() {
-  const { openDrawer } = useDrawer();
-  const insets         = useSafeAreaInsets();
-  const router             = useRouter();
-  const { user, signOut }  = useAuth();
-  const { tenant, slug }   = useTenant();
-  const { colors, isDark } = useTheme();
-  const GMIS_LOGO          = isDark ? GMIS_LOGO_DARK : GMIS_LOGO_LIGHT;
-  const { pagePadding }    = useResponsive();
+  const router = useRouter();
+  const { user, signOut } = useAuth();
+  const { tenant, tenantDb: db } = useTenant();
+  const { colors } = useTheme();
+  const { pagePadding, isMobile } = useResponsive();
+  const { terms, k12 } = useTerminology();
 
-  const [lecturer,  setLecturer]  = useState<any>(null);
-  const [courses,   setCourses]   = useState<any[]>([]);
-  const [stats,     setStats]     = useState({ courses: 0, students: 0, pendingResults: 0 });
-  const [loading,   setLoading]   = useState(true);
-  const [refreshing,setRefreshing]= useState(false);
+  const [me, setMe] = useState<{ id: string; full_name: string; staff_id: string | null; profile_picture_url: string | null } | null>(null);
+  const [courses, setCourses] = useState<{ id: string; course_code: string; course_name: string }[]>([]);
+  const [slots, setSlots] = useState<Slot[]>([]);
+  const [period, setPeriod] = useState("");
+  const [n, setN] = useState({ students: 0, resultsDue: 0, regs: 0, requests: 0, ungraded: 0, register: -1, unread: 0 });
+  const [isAdviser, setIsAdviser] = useState(false);
+  const [homeroom, setHomeroom] = useState<{ id: string; name: string } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const db = useMemo(() => {
-    if (!tenant) return null;
-    return getTenantClient(tenant.supabase_url, tenant.supabase_anon_key, slug!);
-  }, [tenant, slug]);
+  const can = (href: string) => isFeatureEnabledForTenant(tenant, ROUTE_FEATURE_MAP[href]);
+  const go = (href: string) => router.push(href as any);
+  useAutoLoad(() => { if (db && user) load(); }, [db, user], { hasData: !!me });
 
-  useAutoLoad(() => { if (db && user) load(); }, [db, user], { hasData: !!lecturer });
-
-  const load = async (isRefresh = false) => {
+  const load = async (refresh = false) => {
     if (!db || !user) return;
-    if (!isRefresh) setLoading(true);
-
+    if (!refresh) setLoading(true);
     try {
-      // Get lecturer profile — confirmed columns from schema
-      const { data: lec } = await db
-        .from("lecturers")
-        .select("id, full_name, email, staff_id, department_id, specialization, profile_picture_url")
-        .eq("supabase_uid", user.id)
-        .maybeSingle();
-
+      const { data: lec } = await db.from("lecturers").select("id, full_name, staff_id, profile_picture_url").eq("supabase_uid", user.id).maybeSingle();
       if (!lec) return;
-      setLecturer(lec);
-      const lecAny = lec as any;
+      setMe(lec as any);
+      const lid = (lec as any).id as string;
+      const [cRes, pRes] = await Promise.all([
+        db.from("courses").select("id, course_code, course_name").eq("lecturer_id", lid).eq("is_active", true).order("course_code"),
+        db.from("org_settings_public").select("current_session, current_semester").limit(1).maybeSingle(),
+      ]);
+      const list = (cRes.data ?? []) as any[];
+      const ids = list.map((c) => c.id);
+      const session = (pRes.data as any)?.current_session ?? null;
+      setCourses(list);
+      setPeriod([(pRes.data as any)?.current_semester, session].filter(Boolean).join(" · "));
 
-      // Get courses assigned to this lecturer
-      const { data: courseData } = await db
-        .from("courses")
-        .select("id, course_code, course_name, level, semester, credit_units")
-        .eq("lecturer_id", lecAny.id)
-        .eq("is_active", true)
-        .order("course_code");
+      const none = Promise.resolve({ data: null, count: 0, error: null } as any);
+      const [slotRes, stuRes, resRes, advRes, regRes, reqRes, subRes, homeRes, unreadRes] = await Promise.allSettled([
+        db.from("timetable").select("id, start_time, end_time, venue, courses(course_code, course_name)")
+          .or(ids.length ? `lecturer_id.eq.${lid},course_id.in.(${ids.join(",")})` : `lecturer_id.eq.${lid}`)
+          .eq("day_of_week", DAYS[new Date().getDay()]).order("start_time"),
+        ids.length ? db.from("semester_registrations").select("student_id", { count: "exact", head: true }).in("course_id", ids).eq("status", "registered") : none,
+        ids.length && session ? db.from("results").select("course_id, is_submitted").in("course_id", ids).eq("session", session) : none,
+        db.from("academic_advisers").select("id", { count: "exact", head: true }).eq("lecturer_id", lid),
+        db.from("student_term_registrations").select("id", { count: "exact", head: true }).eq("status", "submitted"),
+        db.from("approval_requests").select("id, current_step, approval_steps(step_no, approver)").eq("status", "pending").limit(200),
+        db.from("assignment_submissions").select("id", { count: "exact", head: true }).is("score", null),
+        db.from("class_sections").select("id, name").eq("homeroom_teacher_id", lid).limit(1).maybeSingle(),
+        db.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", user.id).eq("is_read", false),
+      ]);
+      const ok = (r: PromiseSettledResult<any>) => r.status === "fulfilled" && !r.value.error ? r.value : null;
 
-      const courseList = courseData || [];
-      setCourses(courseList);
-
-      // Count total enrolled students across all courses
-      let studentCount = 0;
-      if (courseList.length > 0) {
-        const { count } = await db
-          .from("semester_registrations")
-          .select("*", { count: "exact", head: true })
-          .in("course_id", courseList.map((c: any) => c.id))
-          .eq("status", "registered");
-        studentCount = count ?? 0;
+      setSlots(((ok(slotRes)?.data ?? []) as Slot[]));
+      const results = (ok(resRes)?.data ?? []) as { course_id: string; is_submitted: boolean }[];
+      const submitted = new Set(results.filter((r) => r.is_submitted).map((r) => r.course_id));
+      const adviser = (ok(advRes)?.count ?? 0) > 0;
+      setIsAdviser(adviser);
+      const reqs = ((ok(reqRes)?.data ?? []) as any[]).filter((r) => (r.approval_steps ?? []).find((s: any) => s.step_no === r.current_step)?.approver === "adviser");
+      const home = ok(homeRes)?.data as { id: string; name: string } | null;
+      setHomeroom(home);
+      let register = -1;
+      if (home) {
+        const { count, error } = await db.from("attendance_records").select("id", { count: "exact", head: true })
+          .eq("class_section_id", home.id).eq("class_date", today()).eq("attendance_scope", "daily");
+        register = error ? -1 : (count ?? 0);
       }
-
-      setStats({ courses: courseList.length, students: studentCount, pendingResults: 0 });
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
+      setN({
+        students: ok(stuRes)?.count ?? 0,
+        resultsDue: session ? ids.filter((id) => !submitted.has(id)).length : 0,
+        regs: adviser ? ok(regRes)?.count ?? 0 : 0,
+        requests: adviser ? reqs.length : 0,
+        ungraded: ok(subRes)?.count ?? 0,
+        register,
+        unread: ok(unreadRes)?.count ?? 0,
+      });
+    } finally { setLoading(false); setRefreshing(false); }
   };
 
-  const shellUser = {
-    name: lecturer?.full_name || user?.email || "Lecturer",
-    role: "lecturer" as const,
-    sub:  lecturer?.staff_id || undefined,
-  };
-
-  if (loading) {
-    return (
-      <AppShell role="lecturer" user={shellUser} schoolName={tenant?.name || ""} pageTitle="Dashboard">
-        <View style={[layout.fill, layout.centred]}><Spinner size="lg" label="Loading..." /></View>
-      </AppShell>
-    );
-  }
-
-  const firstName = lecturer?.full_name?.split(" ")[0] || "Lecturer";
-
-  return (
-    <AppShell role="lecturer" user={shellUser} schoolName={tenant?.name || ""}
-      onLogout={async () => { await signOut(); router.replace("/(tenant)/login"); }}>
-      {/* Native top bar */}
-      <View style={[styles.topBar, { backgroundColor:colors.bg.card, borderBottomColor:colors.border.DEFAULT, paddingTop:insets.top + spacing[2] }]}>
-        <TouchableOpacity onPress={openDrawer} activeOpacity={0.7} hitSlop={{top:10,bottom:10,left:10,right:10}}>
-          <Icon name="ui-menu" size="md" color={colors.text.secondary} />
-        </TouchableOpacity>
-        {/* Institution logo + name */}
-        <View style={layout.row}>
-          {(tenant as any)?.logo_url ? (
-            <Image source={{ uri: (tenant as any).logo_url }} style={styles.schoolLogo} resizeMode="contain" />
-          ) : (
-            <Image source={GMIS_LOGO} style={{ width:80, height:28 }} resizeMode="contain" />
-          )}
-          {(tenant as any)?.logo_url && (
-            <Text style={{ fontSize: fontSize.sm, fontWeight: fontWeight.bold, color: colors.text.primary, marginLeft: spacing[2] }} numberOfLines={1}>{tenant?.name}</Text>
-          )}
-        </View>
-        {/* Lecturer avatar → tap to edit profile */}
-        <TouchableOpacity onPress={() => router.push("/(tenant)/(lecturer)/more" as any)} activeOpacity={0.7}>
-          {(lecturer as any)?.profile_picture_url ? (
-            <Image source={{ uri: (lecturer as any).profile_picture_url }} style={styles.avatarSmall} />
-          ) : (
-            <View style={[styles.avatarSmall, styles.avatarFallback, { backgroundColor: brand.blueAlpha15 }]}>
-              <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.black, color: brand.blue }}>
-                {getInitials(lecturer?.full_name || "L")}
-              </Text>
-            </View>
-          )}
-        </TouchableOpacity>
-      </View>
-      <ScrollView
-        style={[layout.fill, { backgroundColor: colors.bg.primary }]}
-        contentContainerStyle={{ padding: pagePadding, gap: spacing[4] }}
-        showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} tintColor={brand.blue} />}
-      >
-        <Text variant="heading" color="primary">{greeting()}, {firstName} ðŸ‘‹</Text>
-        <Text variant="caption" color="muted">{tenant?.name} · Lecturer Portal</Text>
-
-        {/* Stats */}
-        <View style={[layout.rowWrap, { gap: spacing[3] }]}>
-          <StatCard icon="nav-courses"  label="My courses"       value={String(stats.courses)}  color="brand" />
-          <StatCard icon="user-student" label="Total students"   value={String(stats.students)} color="info" />
-        </View>
-
-        {/* My courses */}
-        <Card>
-          <Text variant="label" weight="bold" color="primary" style={{ marginBottom: spacing[3] }}>My courses this semester</Text>
-          {courses.length === 0 ? (
-            <View style={[layout.centredH, { paddingVertical: spacing[5] }]}>
-              <Icon name="nav-courses" size="2xl" color={colors.text.muted} />
-              <Text variant="body" color="muted" align="center" style={{ marginTop: spacing[2] }}>No courses assigned yet.</Text>
-            </View>
-          ) : (
-            courses.map((c, i) => (
-              <TouchableOpacity
-                key={c.id}
-                onPress={() => router.push(`/(tenant)/(lecturer)/course-detail?id=${c.id}` as any)}
-                activeOpacity={0.75}
-                style={[styles.courseRow, { borderBottomWidth: i < courses.length - 1 ? 1 : 0, borderBottomColor: colors.border.subtle }]}
-              >
-                <View style={[styles.courseCode, { backgroundColor: brand.blueAlpha15 }]}>
-                  <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.bold, color: brand.blue }}>{c.course_code}</Text>
-                </View>
-                <View style={layout.fill}>
-                  <Text variant="label" weight="semibold" color="primary">{c.course_name}</Text>
-                  <Text variant="micro" color="muted">{c.level} Level · {c.semester} · {c.credit_units} units</Text>
-                </View>
-                <Icon name="ui-forward" size="sm" color={colors.text.muted} />
-              </TouchableOpacity>
-            ))
-          )}
-        </Card>
-
-        {/* Quick actions */}
-        <View style={[layout.rowWrap, { gap: spacing[3] }]}>
-          {LECTURER_ACTIONS.map(({ label, icon, path }) => (
-            <TouchableOpacity
-              key={path}
-              onPress={() => router.push(path as any)}
-              activeOpacity={0.75}
-              style={[styles.actionCard, { backgroundColor: colors.bg.card, borderColor: colors.border.DEFAULT }]}
-            >
-              <Icon name={icon} size="lg" color={brand.blue} />
-              <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: colors.text.primary, marginTop: spacing[2], textAlign: "center" }}>{label}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
-        <Text variant="micro" color="muted" align="center" style={{ marginBottom: spacing[4] }}>
-          GMIS Lecturer Portal · DAMS Technologies
-        </Text>
-      </ScrollView>
+  const name = me?.full_name || user?.email?.split("@")[0] || terms.educator;
+  const shell = (body: React.ReactNode) => (
+    <AppShell role="lecturer" user={{ name, role: "lecturer", sub: me?.staff_id ?? undefined, avatarUrl: me?.profile_picture_url ?? null }}
+      schoolName={tenant?.name || ""} schoolLogoUrl={tenant?.logo_url} onLogout={async () => { await signOut(); router.replace("/(tenant)/login"); }}>
+      {body}
     </AppShell>
   );
-}
+  if (loading) return shell(<ScrollView style={[layout.fill, { backgroundColor: colors.bg.primary }]}><SkeletonDashboard /></ScrollView>);
 
-const styles = StyleSheet.create({
-  topBar:        { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: spacing[4], paddingBottom: spacing[3], borderBottomWidth: 1 },
-  schoolLogo:    { width: 32, height: 32, borderRadius: radius.sm },
-  avatarSmall:   { width: 34, height: 34, borderRadius: radius.full },
-  avatarFallback:{ alignItems: "center", justifyContent: "center" },
-  courseRow:     { flexDirection: "row", alignItems: "center", gap: spacing[3], paddingVertical: spacing[3] },
-  courseCode:    { paddingHorizontal: spacing[3], paddingVertical: spacing[1], borderRadius: radius.lg },
-  actionCard:    { flex: 1, minWidth: 80, aspectRatio: 1, borderRadius: radius.xl, borderWidth: 1, alignItems: "center", justifyContent: "center", padding: spacing[3] },
-});
+  const now = new Date().getHours() * 60 + new Date().getMinutes();
+  const upcoming = slots.filter((s) => mins(s.end_time) > now);
+  const next = upcoming[0] ?? null;
+  const inClass = next ? mins(next.start_time) <= now : false;
+
+  const tiles: Tile[] = [
+    { key: "units", label: `My ${terms.unitPlural.toLowerCase()}`, value: String(courses.length), hint: period || undefined, onPress: can(`${L}/courses`) ? () => go(`${L}/courses`) : undefined },
+    { key: "learners", label: terms.learnerPlural, value: String(n.students), hint: "Registered", onPress: can(`${L}/students`) ? () => go(`${L}/students`) : undefined },
+    { key: "results", label: `${terms.resultPlural} to submit`, value: String(n.resultsDue), tone: n.resultsDue > 0 ? "warn" : "good",
+      hint: n.resultsDue > 0 ? `This ${terms.period.toLowerCase()}` : "All submitted", onPress: can(`${L}/results`) ? () => go(`${L}/results`) : undefined },
+  ];
+  if (isAdviser) tiles.push({ key: "advising", label: "Advisees waiting", value: String(n.regs + n.requests), tone: n.regs + n.requests > 0 ? "warn" : "good", onPress: () => go(`${L}/advising`) });
+  else tiles.push({ key: "marking", label: "To mark", value: String(n.ungraded), tone: n.ungraded > 0 ? "warn" : undefined, hint: "Submissions", onPress: can(`${L}/assignments`) ? () => go(`${L}/assignments`) : undefined });
+
+  const tasks: { key: string; count: number; label: string; hint?: string; href: string }[] = [];
+  if (homeroom && n.register >= 0) tasks.push({ key: "reg", count: n.register === 0 ? 1 : 0, label: n.register === 0 ? `Mark today's register · ${homeroom.name}` : `Register marked · ${homeroom.name}`, href: `${L}/my-class` });
+  if (n.resultsDue > 0 && can(`${L}/results`)) tasks.push({ key: "res", count: n.resultsDue, label: `${terms.unitPlural} with ${terms.resultPlural.toLowerCase()} not submitted`, href: `${L}/results` });
+  if (isAdviser) {
+    tasks.push({ key: "regs", count: n.regs, label: "Course registrations to approve", href: `${L}/advising` });
+    tasks.push({ key: "reqs", count: n.requests, label: "Requests waiting at your step", hint: "Add/drop, extra credit, suspension…", href: `${L}/advising` });
+  }
+  if (n.ungraded > 0 && can(`${L}/assignments`)) tasks.push({ key: "mark", count: n.ungraded, label: "Assignment submissions to mark", href: `${L}/assignments` });
+
+  const actions: QuickAction[] = ([
+    { key: "results", label: `Enter ${terms.resultPlural.toLowerCase()}`, icon: "action-upload", href: `${L}/results` },
+    { key: "attendance", label: "Attendance", icon: "nav-attendance", href: `${L}/attendance` },
+    k12 && homeroom ? { key: "class", label: "My class", icon: "nav-students", href: `${L}/my-class` } : null,
+    { key: "assignments", label: "Assignments", icon: "content-file", href: `${L}/assignments` },
+    { key: "timetable", label: "Timetable", icon: "nav-timetable", href: `${L}/timetable` },
+    { key: "handouts", label: "Handouts", icon: "nav-handouts", href: `${L}/handouts` },
+    { key: "messages", label: "Messages", icon: "nav-chat", href: `${L}/messages` },
+    isAdviser ? { key: "advising", label: "Advising", icon: "nav-approvals", href: `${L}/advising` } : null,
+  ].filter(Boolean) as any[]).filter((a) => can(a.href)).slice(0, 8).map((a) => ({ key: a.key, label: a.label, icon: a.icon, onPress: () => go(a.href) }));
+
+  return shell(
+    <>
+      <DashTopBar name={name} subLine={[me?.staff_id, period].filter(Boolean).join(" · ")} photoUrl={me?.profile_picture_url}
+        onAction={() => go(`${L}/more`)} actionIcon="ui-menu" actionLabel="More" dot={n.unread > 0} />
+      <ScrollView style={[layout.fill, { backgroundColor: colors.bg.primary }]} showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ padding: pagePadding, paddingTop: spacing[2], gap: spacing[5], paddingBottom: spacing[12] }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} />}>
+        <Reveal index={0}>
+          <DashHero eyebrow={inClass ? "Teaching now" : next ? "Next class" : "Today"} chip={period || null}
+            title={next ? (next.courses?.course_name || next.courses?.course_code || terms.unit) : upcoming.length === 0 && slots.length ? "Done for today" : "No classes today"}
+            lines={next ? [`${hhmm(next.start_time)}–${hhmm(next.end_time)}${next.venue ? ` · ${next.venue}` : ""}`, upcoming.length > 1 ? `${upcoming.length - 1} more after this` : null] : [courses.length ? `${courses.length} ${terms.unitPlural.toLowerCase()} this ${terms.period.toLowerCase()}` : null]}
+            onPress={can(`${L}/timetable`) ? () => go(`${L}/timetable`) : undefined} />
+        </Reveal>
+        <Reveal index={1}><StatTiles tiles={tiles} columns={isMobile ? 2 : 4} /></Reveal>
+        {tasks.length ? (
+          <Reveal index={2}>
+            <DashSection title="Needs you">
+              <DashList>{tasks.map((t) => <TaskRow key={t.key} count={t.count} label={t.label} hint={t.hint} onPress={() => go(t.href)} />)}</DashList>
+            </DashSection>
+          </Reveal>
+        ) : null}
+        <Reveal index={3}>
+          <DashSection title="Today" action={can(`${L}/timetable`) ? "Full timetable" : undefined} onAction={() => go(`${L}/timetable`)}>
+            <DashList empty="Nothing on your timetable today">
+              {slots.map((s) => {
+                const done = mins(s.end_time) <= now;
+                return <DashRow key={s.id} title={s.courses?.course_name || s.courses?.course_code || terms.unit}
+                  subtitle={`${hhmm(s.start_time)}–${hhmm(s.end_time)}${s.venue ? ` · ${s.venue}` : ""}`} accent={s.id === next?.id} muted={done} />;
+              })}
+            </DashList>
+          </DashSection>
+        </Reveal>
+        {actions.length ? <Reveal index={4}><DashSection title="Quick actions"><ActionGrid actions={actions} perRow={isMobile ? 4 : 8} /></DashSection></Reveal> : null}
+        {courses.length ? (
+          <Reveal index={5}>
+            <DashSection title={`My ${terms.unitPlural.toLowerCase()}`} action={can(`${L}/courses`) ? "All" : undefined} onAction={() => go(`${L}/courses`)}>
+              <DashList>{courses.slice(0, 6).map((c) => <DashRow key={c.id} title={c.course_code} subtitle={c.course_name} onPress={() => go(`${L}/course-detail?id=${c.id}`)} />)}</DashList>
+            </DashSection>
+          </Reveal>
+        ) : (
+          <Text variant="caption" color="muted" align="center">No {terms.unitPlural.toLowerCase()} are assigned to you yet. Your school admin assigns them.</Text>
+        )}
+      </ScrollView>
+    </>,
+  );
+}

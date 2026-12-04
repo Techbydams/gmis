@@ -1,269 +1,194 @@
-﻿// ============================================================
-// GMIS — Parent Portal Dashboard
-// Route: /(tenant)/(parent)/dashboard
-// Parent sees all wards linked to their supabase_uid
-// (students.parent_supabase_uid = auth user's id)
-// Tables: students, results, student_payments, attendance_records
-// ============================================================
-
-/* · · · · · · · · · · · · · · · · · · · · · · · · · · · · ·
+﻿/* · · · · · · · · · · · · · · · · · · · · · · · · · · · · ·
    GMIS · A product of DAMS Technologies · gmis.app
    · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
-import { useState, useEffect, useMemo } from "react";
-import { View, ScrollView, TouchableOpacity, StyleSheet, RefreshControl } from "react-native";
+// Route: /(tenant)/(parent)/dashboard — guardian home.
+// One child at a time (switcher when there are several): today's arrival,
+// fees, attendance and latest results — each shown only if this guardian's
+// link allows it (academics / attendance / fees / payments / messages).
+
+import { useState } from "react";
+import { RefreshControl, ScrollView, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
-import { useAuth }   from "@/context/AuthContext";
+import { useAuth } from "@/context/AuthContext";
 import { useTenant } from "@/context/TenantContext";
-import { getTenantClient } from "@/lib/supabase";
-import { formatGPA, getHonourClass, formatMoney } from "@/lib/helpers";
-import { Text, Card, Badge, Spinner } from "@/components/ui";
-import { Icon } from "@/components/ui/Icon";
-import { AppShell } from "@/components/layout";
-import { useTheme }      from "@/context/ThemeContext";
+import { useTheme } from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
-import { loadMyWards } from "@/lib/guardians/api";
+import { useAutoLoad } from "@/lib/useAutoLoad";
+import { useTerminology } from "@/hooks/useTerminology";
+import { isFeatureEnabledForTenant, ROUTE_FEATURE_MAP } from "@/lib/features";
+import { formatGPA, formatMoney } from "@/lib/helpers";
+import { loadMyWards, type WardLink } from "@/lib/guardians/api";
+import { AppShell } from "@/components/layout";
+import { SkeletonDashboard, Text } from "@/components/ui";
 import { LinkChildCard } from "@/components/guardians/LinkChildCard";
-import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
+import { ACCENT, ACCENT_SOFT, ActionGrid, DashHero, DashList, DashRow, DashSection, DashTopBar, Reveal, StatTiles, TaskRow, type QuickAction, type Tile } from "@/components/dashboard/Kit";
+import { radius, spacing } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 
-interface Ward {
-  id:            string;
-  first_name:    string;
-  last_name:     string;
-  matric_number: string;
-  level:         string;
-  status:        string;
-  gpa:           number;
-  cgpa:          number;
-  department_id: string | null;
-  dept_name?:    string;
+const P = "/(tenant)/(parent)";
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const ARRIVAL: Record<string, string> = { present: "Arrived on time", late: "Arrived late", absent: "Marked absent", excused: "Excused today" };
+
+interface WardData {
+  arrival: { status: string; at: string | null } | null;
+  attendancePct: number | null;
+  balance: number | null; charged: number;
+  latest: { label: string; value: string } | null;
+  unreadMessages: number;
 }
 
 export default function ParentDashboard() {
-  const router             = useRouter();
-  const { user, signOut }  = useAuth();
-  const { tenant, slug }   = useTenant();
-  const { colors }         = useTheme();
-  const { pagePadding }    = useResponsive();
+  const router = useRouter();
+  const { user, signOut } = useAuth();
+  const { tenant, tenantDb: db } = useTenant();
+  const { colors } = useTheme();
+  const { pagePadding, isMobile } = useResponsive();
+  const { terms, k12 } = useTerminology();
 
-  const [wards,      setWards]      = useState<Ward[]>([]);
-  const [activeWard, setActiveWard] = useState<Ward | null>(null);
-  const [wardStats,  setWardStats]  = useState<Record<string, { paid: number; total: number; attendance: number }>>({});
-  const [loading,    setLoading]    = useState(true);
+  const [wards, setWards] = useState<WardLink[]>([]);
+  const [active, setActive] = useState<string | null>(null);
+  const [data, setData] = useState<Record<string, WardData>>({});
+  const [notices, setNotices] = useState<{ id: string; title: string; message: string; created_at: string; is_read: boolean }[]>([]);
+  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  const db = useMemo(() => {
-    if (!tenant) return null;
-    return getTenantClient(tenant.supabase_url, tenant.supabase_anon_key, slug!);
-  }, [tenant, slug]);
+  const can = (href: string) => isFeatureEnabledForTenant(tenant, ROUTE_FEATURE_MAP[href]);
+  const go = (href: string) => router.push(href as any);
+  useAutoLoad(() => { if (db && user) load(); }, [db, user], { hasData: wards.length > 0 });
 
-  useEffect(() => { if (db && user) load(); }, [db, user]);
-
-  const load = async (isRefresh = false) => {
-    if (!db || !user) return;
-    if (!isRefresh) setLoading(true);
-
-    try {
-      // Wards: verified guardian links (Phase 5) or the legacy parent link
-      const links = await loadMyWards(db, user.id).catch(() => []);
-      const ids   = links.map((l) => l.student_id);
-      const { data: wardsData } = ids.length
-        ? await db.from("students")
-            .select("id, first_name, last_name, matric_number, level, status, gpa, cgpa, department_id")
-            .in("id", ids)
-        : { data: [] as any[] };
-
-      if (!wardsData?.length) {
-        setLoading(false);
-        return;
-      }
-
-      // Fetch dept names for all wards
-      const deptIds = [...new Set(wardsData.map((w: any) => w.department_id).filter(Boolean))];
-      let deptMap: Record<string, string> = {};
-      if (deptIds.length) {
-        const { data: depts } = await db.from("departments").select("id, name").in("id", deptIds);
-        (depts || []).forEach((d: any) => { deptMap[d.id] = d.name; });
-      }
-
-      const wardList: Ward[] = wardsData.map((w: any) => ({
-        ...w,
-        dept_name: w.department_id ? deptMap[w.department_id] || "" : "",
-      }));
-
-      setWards(wardList);
-      setActiveWard(wardList[0]);
-
-      // Load stats for each ward
-      for (const ward of wardList) {
-        const [paidRes, feeRes, attRes] = await Promise.allSettled([
-          db.from("student_payments").select("*", { count: "exact", head: true }).eq("student_id", ward.id).eq("status", "success"),
-          db.from("fee_structure").select("*", { count: "exact", head: true }).eq("is_active", true),
-          db.from("attendance_records").select("status").eq("student_id", ward.id),
-        ]);
-
-        const paid  = paidRes.status === "fulfilled" ? (paidRes.value.count ?? 0) : 0;
-        const total = feeRes.status  === "fulfilled" ? (feeRes.value.count  ?? 0) : 0;
-        let attendance = 0;
-        if (attRes.status === "fulfilled" && attRes.value.data) {
-          const records = attRes.value.data as any[];
-          if (records.length > 0) {
-            attendance = Math.round((records.filter((r) => (r.status || "").toLowerCase() === "present").length / records.length) * 100);
-          }
-        }
-        setWardStats((prev) => ({ ...prev, [ward.id]: { paid, total, attendance } }));
-      }
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
+  const loadWard = async (w: WardLink): Promise<WardData> => {
+    const ok = (x: PromiseSettledResult<any>) => x.status === "fulfilled" && !x.value.error ? x.value : null;
+    const r = await Promise.allSettled([
+      w.can_view_attendance ? db!.from("attendance_records").select("status, checked_in_at").eq("student_id", w.student_id).eq("attendance_scope", "daily").eq("class_date", today()).maybeSingle() : Promise.resolve(null as any),
+      w.can_view_attendance ? db!.from("attendance_records").select("status").eq("student_id", w.student_id).limit(2000) : Promise.resolve(null as any),
+      w.can_view_fees ? db!.rpc("get_student_ledger", { p_student_id: w.student_id }) : Promise.resolve(null as any),
+      w.can_view_academics ? db!.from("report_cards").select("average, semesters(name)").eq("student_id", w.student_id).eq("status", "published").order("published_at", { ascending: false }).limit(1).maybeSingle() : Promise.resolve(null as any),
+      w.can_view_academics ? db!.from("students").select("cgpa, gpa").eq("id", w.student_id).maybeSingle() : Promise.resolve(null as any),
+      w.can_message_teachers ? db!.from("guardian_teacher_messages").select("id", { count: "exact", head: true }).eq("student_id", w.student_id).is("read_at", null).neq("sender_role", "guardian") : Promise.resolve(null as any),
+    ]);
+    const arr = ok(r[0])?.data as any;
+    const all = (ok(r[1])?.data ?? null) as { status: string }[] | null;
+    const ledger = ok(r[2])?.data as any;
+    const rc = ok(r[3])?.data as any;
+    const st = ok(r[4])?.data as any;
+    const gpa = Number(st?.cgpa || st?.gpa || 0);
+    return {
+      arrival: arr ? { status: arr.status, at: arr.checked_in_at } : null,
+      attendancePct: all && all.length ? Math.round((all.filter((a) => a.status === "present" || a.status === "late").length / all.length) * 100) : null,
+      charged: Number(ledger?.total_charged ?? 0),
+      balance: ledger ? Math.max(0, Number(ledger.total_charged ?? 0) - Number(ledger.total_paid ?? 0)) : null,
+      latest: rc?.average != null ? { label: rc.semesters?.name ?? terms.result, value: `${Math.round(rc.average * 10) / 10}%` }
+        : gpa > 0 ? { label: `C${terms.average}`, value: formatGPA(gpa) } : null,
+      unreadMessages: ok(r[5])?.count ?? 0,
+    };
   };
 
-  const shellUser = { name: user?.email || "Parent", role: "parent" as const };
+  const load = async (refresh = false) => {
+    if (!db || !user) return;
+    if (!refresh) setLoading(true);
+    try {
+      const links = await loadMyWards(db, user.id).catch(() => [] as WardLink[]);
+      setWards(links);
+      if (!links.length) return;
+      setActive((a) => a && links.some((l) => l.student_id === a) ? a : links[0].student_id);
+      const [entries, nRes] = await Promise.all([
+        Promise.all(links.map(async (w) => [w.student_id, await loadWard(w)] as const)),
+        db.from("notifications").select("id, title, message, created_at, is_read").or(`user_id.eq.${user.id},user_id.is.null`).order("created_at", { ascending: false }).limit(5),
+      ]);
+      setData(Object.fromEntries(entries));
+      setNotices((nRes.data ?? []) as any);
+    } finally { setLoading(false); setRefreshing(false); }
+  };
 
-  if (loading) {
-    return (
-      <AppShell role="parent" user={shellUser} schoolName={tenant?.name || ""} pageTitle="Parent Portal">
-        <View style={[layout.fill, layout.centred]}><Spinner size="lg" label="Loading..." /></View>
-      </AppShell>
+  const name = user?.email?.split("@")[0] || "Parent";
+  const shell = (body: React.ReactNode) => (
+    <AppShell role="parent" user={{ name, role: "parent" }} schoolName={tenant?.name || ""} schoolLogoUrl={tenant?.logo_url}
+      onLogout={async () => { await signOut(); router.replace("/(tenant)/login"); }}>{body}</AppShell>
+  );
+  if (loading) return shell(<ScrollView style={[layout.fill, { backgroundColor: colors.bg.primary }]}><SkeletonDashboard /></ScrollView>);
+
+  if (!wards.length) {
+    return shell(
+      <ScrollView style={[layout.fill, { backgroundColor: colors.bg.primary }]} contentContainerStyle={{ padding: pagePadding, gap: spacing[4] }}>
+        <Text variant="title" color="primary">Welcome</Text>
+        <Text variant="body" color="secondary">Link your child with the code from the school to see their attendance, {terms.resultPlural.toLowerCase()} and fees.</Text>
+        {db ? <LinkChildCard db={db} onLinked={() => load()} /> : null}
+      </ScrollView>,
     );
   }
 
-  if (wards.length === 0) {
-    return (
-      <AppShell role="parent" user={shellUser} schoolName={tenant?.name || ""} pageTitle="Parent Portal">
-        <View style={[layout.fill, layout.centred, { padding: spacing[6] }]}>
-          <Icon name="user-parent" size="3xl" color={colors.text.muted} />
-          <Text variant="title" color="primary" align="center" style={{ marginTop: spacing[4], marginBottom: spacing[2] }}>No wards found</Text>
-          <Text variant="body" color="secondary" align="center" style={{ maxWidth: 320 }}>
-            No learners are linked to your account yet. If the school gave you a guardian code, enter it below.
-          </Text>
-          {db ? <View style={{ width: "100%", maxWidth: 420, marginTop: spacing[5] }}><LinkChildCard db={db} onLinked={() => load()} /></View> : null}
-        </View>
-      </AppShell>
-    );
-  }
+  const w = wards.find((x) => x.student_id === active) ?? wards[0];
+  const d = data[w.student_id];
+  const child = `${w.first_name ?? ""} ${w.last_name ?? ""}`.trim() || terms.learner;
+  const q = `?ward=${w.student_id}`;
+  const unreadNotices = notices.filter((n) => !n.is_read).length;
 
-  const ws = activeWard ? wardStats[activeWard.id] : null;
+  const tiles: Tile[] = [];
+  if (w.can_view_attendance) tiles.push({ key: "att", label: "Attendance", value: d?.attendancePct != null ? `${d.attendancePct}%` : "—",
+    tone: d?.attendancePct == null ? undefined : d.attendancePct >= 85 ? "good" : "warn", hint: "So far", onPress: () => go(`${P}/attendance${q}`) });
+  if (w.can_view_fees && can(`${P}/payments`)) tiles.push({ key: "fees", label: "Fee balance", value: d?.balance == null ? "—" : d.balance > 0 ? formatMoney(d.balance) : "Cleared",
+    tone: d?.balance == null || d.charged === 0 ? undefined : d.balance > 0 ? "warn" : "good", onPress: () => go(`${P}/payments${q}`) });
+  if (w.can_view_academics) tiles.push({ key: "res", label: d?.latest?.label ?? terms.average, value: d?.latest?.value ?? "—",
+    hint: d?.latest ? "Latest" : `No ${terms.resultPlural.toLowerCase()} yet`, onPress: () => go(k12 ? `${P}/report-cards${q}` : `${P}/results${q}`) });
+  if (w.can_message_teachers && can(`${P}/messages`)) tiles.push({ key: "msg", label: "Messages", value: String(d?.unreadMessages ?? 0), hint: "Unread", onPress: () => go(`${P}/messages${q}`) });
 
-  return (
-    <AppShell role="parent" user={shellUser} schoolName={tenant?.name || ""} pageTitle="Parent Portal" showLogo
-      onLogout={async () => { await signOut(); router.replace("/(tenant)/login"); }}>
-      <ScrollView
-        style={[layout.fill, { backgroundColor: colors.bg.primary }]}
-        contentContainerStyle={{ padding: pagePadding, gap: spacing[4] }}
-        showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} tintColor={brand.blue} />}
-      >
-        <Text variant="heading" color="primary">Parent Dashboard</Text>
-        <Text variant="caption" color="muted">{tenant?.name} · {wards.length} ward{wards.length > 1 ? "s" : ""} linked</Text>
+  const tasks: { key: string; count: number; label: string; href: string }[] = [];
+  if (w.can_make_payments && (d?.balance ?? 0) > 0 && can(`${P}/payments`)) tasks.push({ key: "pay", count: 1, label: `Pay ${formatMoney(d!.balance!)} outstanding`, href: `${P}/payments${q}` });
+  if ((d?.unreadMessages ?? 0) > 0) tasks.push({ key: "msg", count: d!.unreadMessages, label: "Unread messages from teachers", href: `${P}/messages${q}` });
 
-        {/* Ward selector — if multiple wards */}
-        {wards.length > 1 && (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            <View style={[layout.row, { gap: spacing[3] }]}>
-              {wards.map((w) => (
-                <TouchableOpacity
-                  key={w.id}
-                  onPress={() => setActiveWard(w)}
-                  activeOpacity={0.75}
-                  style={[
-                    styles.wardTab,
-                    {
-                      backgroundColor: activeWard?.id === w.id ? brand.blueAlpha15 : colors.bg.card,
-                      borderColor:     activeWard?.id === w.id ? brand.blue : colors.border.DEFAULT,
-                    },
-                  ]}
-                >
-                  <Text style={{ fontSize: fontSize.sm, fontWeight: activeWard?.id === w.id ? fontWeight.bold : fontWeight.normal, color: activeWard?.id === w.id ? brand.blue : colors.text.secondary }}>
-                    {w.first_name} {w.last_name}
-                  </Text>
+  const actions: QuickAction[] = ([
+    w.can_view_academics ? { key: "res", label: k12 ? terms.resultPlural : terms.resultPlural, icon: "nav-results", href: k12 ? `${P}/report-cards` : `${P}/results` } : null,
+    w.can_view_fees ? { key: "fees", label: "Fees", icon: "nav-payments", href: `${P}/payments` } : null,
+    w.can_view_attendance ? { key: "att", label: "Attendance", icon: "nav-attendance", href: `${P}/attendance` } : null,
+    w.can_view_academics ? { key: "asg", label: "Assignments", icon: "content-file", href: `${P}/assignments` } : null,
+    w.can_message_teachers ? { key: "msg", label: "Messages", icon: "nav-chat", href: `${P}/messages` } : null,
+    { key: "cal", label: "Calendar", icon: "nav-calendar", href: `${P}/calendar` },
+  ].filter(Boolean) as any[]).filter((a) => can(a.href)).map((a) => ({ key: a.key, label: a.label, icon: a.icon, onPress: () => go(`${a.href}${q}`) }));
+
+  return shell(
+    <>
+      <DashTopBar name={name} subLine={tenant?.name} onAction={() => go(`${P}/more`)} actionIcon="ui-bell" actionLabel="Notices" dot={unreadNotices > 0} />
+      <ScrollView style={[layout.fill, { backgroundColor: colors.bg.primary }]} showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ padding: pagePadding, paddingTop: spacing[2], gap: spacing[5], paddingBottom: spacing[12] }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} />}>
+        {wards.length > 1 ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing[2] }}>
+            {wards.map((x) => {
+              const on = x.student_id === w.student_id;
+              return (
+                <TouchableOpacity key={x.student_id} onPress={() => setActive(x.student_id)} activeOpacity={0.8} accessibilityRole="tab" accessibilityState={{ selected: on }}
+                  style={{ paddingHorizontal: spacing[4], paddingVertical: spacing[2], borderRadius: radius.full, borderWidth: 1,
+                    borderColor: on ? ACCENT : colors.border.DEFAULT, backgroundColor: on ? ACCENT_SOFT : colors.bg.card }}>
+                  <Text variant="label" weight={on ? "bold" : "medium"} style={{ color: on ? ACCENT : colors.text.secondary }}>{x.first_name ?? terms.learner}</Text>
                 </TouchableOpacity>
-              ))}
-            </View>
+              );
+            })}
           </ScrollView>
-        )}
-
-        {/* Active ward info */}
-        {activeWard && (
-          <>
-            <Card>
-              <View style={[layout.row, { gap: spacing[3] }]}>
-                <View style={[styles.wardAvatar, { backgroundColor: brand.blueAlpha15 }]}>
-                  <Text style={{ fontSize: fontSize.xl, fontWeight: fontWeight.black, color: brand.blue }}>
-                    {activeWard.first_name[0]}{activeWard.last_name[0]}
-                  </Text>
-                </View>
-                <View style={layout.fill}>
-                  <Text variant="subtitle" weight="bold" color="primary">{activeWard.first_name} {activeWard.last_name}</Text>
-                  <Text variant="caption" color="muted">{activeWard.matric_number}</Text>
-                  {activeWard.dept_name && <Text variant="caption" color="muted">{activeWard.dept_name} · {activeWard.level} Level</Text>}
-                  <Badge
-                    label={activeWard.status.charAt(0).toUpperCase() + activeWard.status.slice(1)}
-                    variant={activeWard.status === "active" ? "green" : "amber"}
-                    size="sm"
-                    style={{ marginTop: spacing[1] }}
-                  />
-                </View>
-              </View>
-            </Card>
-
-            {/* Ward stats */}
-            <View style={[layout.rowWrap, { gap: spacing[3] }]}>
-              <Card style={[layout.fill, { alignItems: "center", padding: spacing[4] }]}>
-                <Text variant="micro" color="muted" style={{ textTransform: "uppercase", letterSpacing: 1 }}>GPA</Text>
-                <Text style={{ fontSize: fontSize["3xl"], fontWeight: fontWeight.black, color: brand.blue, marginTop: spacing[1] }}>
-                  {formatGPA(activeWard.gpa)}
-                </Text>
-                <Text variant="micro" color="muted">{getHonourClass(activeWard.gpa)}</Text>
-              </Card>
-              <Card style={[layout.fill, { alignItems: "center", padding: spacing[4] }]}>
-                <Text variant="micro" color="muted" style={{ textTransform: "uppercase", letterSpacing: 1 }}>Fees</Text>
-                <Text style={{ fontSize: fontSize["2xl"], fontWeight: fontWeight.black, color: ws?.paid === ws?.total && (ws?.total ?? 0) > 0 ? colors.status.success : colors.status.warning, marginTop: spacing[1] }}>
-                  {ws ? `${ws.paid}/${ws.total}` : "—"}
-                </Text>
-                <Text variant="micro" color="muted">Items paid</Text>
-              </Card>
-              <Card style={[layout.fill, { alignItems: "center", padding: spacing[4] }]}>
-                <Text variant="micro" color="muted" style={{ textTransform: "uppercase", letterSpacing: 1 }}>Attendance</Text>
-                <Text style={{ fontSize: fontSize["2xl"], fontWeight: fontWeight.black, color: (ws?.attendance ?? 0) >= 75 ? colors.status.success : colors.status.warning, marginTop: spacing[1] }}>
-                  {ws?.attendance ? `${ws.attendance}%` : "—"}
-                </Text>
-                <Text variant="micro" color="muted">This semester</Text>
-              </Card>
-            </View>
-
-            {/* Quick links */}
-            <Card>
-              <Text variant="label" weight="bold" color="primary" style={{ marginBottom: spacing[3] }}>View details</Text>
-              {[
-                { label: "View results",     icon: "nav-results"    as const, path: `/(tenant)/(parent)/results?ward=${activeWard.id}`    },
-                { label: "Payment history",  icon: "nav-payments"   as const, path: `/(tenant)/(parent)/payments?ward=${activeWard.id}`   },
-                { label: "Attendance record",icon: "nav-attendance" as const, path: `/(tenant)/(parent)/attendance?ward=${activeWard.id}` },
-                { label: "Academic calendar",icon: "nav-calendar"   as const, path: "/(tenant)/(parent)/calendar"                         },
-              ].map(({ label, icon, path }) => (
-                <TouchableOpacity
-                  key={label}
-                  onPress={() => router.push(path as any)}
-                  activeOpacity={0.75}
-                  style={[styles.linkRow, { borderBottomColor: colors.border.subtle }]}
-                >
-                  <Icon name={icon} size="md" color={colors.text.secondary} />
-                  <Text variant="label" color="primary" style={layout.fill}>{label}</Text>
-                  <Icon name="ui-forward" size="sm" color={colors.text.muted} />
-                </TouchableOpacity>
-              ))}
-            </Card>
-          </>
-        )}
+        ) : null}
+        <Reveal index={0}>
+          <DashHero eyebrow={w.relationship ? `Your ${w.relationship}` : "Your child"} chip={w.level ? `${terms.cohort} ${w.level}` : null} title={child}
+            lines={[
+              w.can_view_attendance ? (d?.arrival ? `${ARRIVAL[d.arrival.status] ?? d.arrival.status}${d.arrival.at ? ` · ${new Date(d.arrival.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}` : "Not marked in yet today") : null,
+              w.matric_number,
+            ]} />
+        </Reveal>
+        {tiles.length ? <Reveal index={1}><StatTiles tiles={tiles} columns={isMobile ? 2 : 4} /></Reveal> : null}
+        {tasks.length ? (
+          <Reveal index={2}>
+            <DashSection title="Needs you"><DashList>{tasks.map((t) => <TaskRow key={t.key} count={t.count} label={t.label} onPress={() => go(t.href)} />)}</DashList></DashSection>
+          </Reveal>
+        ) : null}
+        {actions.length ? <Reveal index={3}><DashSection title="For you"><ActionGrid actions={actions} perRow={isMobile ? 3 : 6} /></DashSection></Reveal> : null}
+        <Reveal index={4}>
+          <DashSection title="School notices">
+            <DashList empty="No notices yet">{notices.map((n) => (
+              <DashRow key={n.id} title={n.title} subtitle={`${new Date(n.created_at).toLocaleDateString()} · ${n.message}`} accent={!n.is_read} />
+            ))}</DashList>
+          </DashSection>
+        </Reveal>
+        <View style={{ height: spacing[4] }} />
       </ScrollView>
-    </AppShell>
+    </>,
   );
 }
-
-const styles = StyleSheet.create({
-  wardTab:   { paddingHorizontal: spacing[4], paddingVertical: spacing[2], borderRadius: radius.xl, borderWidth: 1 },
-  wardAvatar:{ width: spacing[14], height: spacing[14], borderRadius: radius.full, alignItems: "center", justifyContent: "center" },
-  linkRow:   { flexDirection: "row", alignItems: "center", gap: spacing[3], paddingVertical: spacing[3], borderBottomWidth: 1 },
-});

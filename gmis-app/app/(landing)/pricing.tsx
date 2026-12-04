@@ -34,6 +34,11 @@ const TIERS = [
 
 const tierOf = (p: Plan) => p.name.split(" ")[0];
 const cap = (n: number) => (n >= 9999 ? "Unlimited*" : n.toLocaleString("en-NG"));
+// "Up to 500 students", but "Unlimited* students" (never "Up to Unlimited*").
+const limit = (n: number, what: string) =>
+  n >= 9999
+    ? <><strong>Unlimited*</strong> {what}</>
+    : <>Up to <strong>{cap(n)}</strong> {what}</>;
 
 export default function Pricing() {
   const { plans, live } = usePlans();
@@ -99,8 +104,8 @@ export default function Pricing() {
                   </div>
                   {fallback && <div className="per" style={{ marginTop: 6 }}>Billed {p.billing_cycle} on this plan</div>}
                   <Checks tone={popular ? "gold" : "emerald"} items={[
-                    <span key="s">Up to <strong>{cap(p.max_students)}</strong> students</span>,
-                    <span key="l">Up to <strong>{cap(p.max_lecturers)}</strong> lecturers and staff</span>,
+                    <span key="s">{limit(p.max_students, "students")}</span>,
+                    <span key="l">{limit(p.max_lecturers, "lecturers and staff")}</span>,
                     "Own portal address and dedicated database",
                     "Student, lecturer, admin and parent portals",
                     "Online fee collection to your own account",

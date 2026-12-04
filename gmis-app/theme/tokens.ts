@@ -305,6 +305,11 @@ export const marketing = {
   coralInk:     "#b23a17",
   inkDeep:      "#18234a",
   phoneEdge:    "#e9eef8",
+  // Text and lines on a brand-blue surface (auth side panel)
+  onBrand:      "#ffffff",
+  onBrandSoft:  "rgba(255,255,255,0.74)",
+  onBrandFaint: "rgba(255,255,255,0.14)",
+  onBrandLine:  "rgba(255,255,255,0.22)",
 } as const;
 
 // ── Gradients ──────────────────────────────────────────────

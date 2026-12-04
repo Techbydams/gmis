@@ -238,7 +238,8 @@ export const SITE_CSS = `
 .gm-role-tab.on{background:var(--c-white);border-color:var(--c-line);box-shadow:var(--shadow-md)}
 .gm-role-tab strong{display:block;font:600 16px/1.3 var(--font-display);color:var(--c-ink)}
 .gm-role-tab span{display:block;font-size:14px;color:var(--c-muted);margin-top:2px}
-.gm-prism-wrap{perspective:1600px;height:480px;position:relative}
+.gm-role-tab:not(.on) span span{display:none}
+.gm-prism-wrap{perspective:1600px;height:500px;position:relative}
 .gm-prism{position:absolute;inset:0;transform-style:preserve-3d;transition:transform 1.1s var(--ease-out)}
 .gm-face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:var(--r-3xl);padding:var(--s-6);overflow:hidden}
 @media (max-width:1024px){.gm-roles{grid-template-columns:1fr}.gm-role-tabs{grid-template-columns:repeat(2,1fr)}}

@@ -32,6 +32,7 @@ import {
   brand, spacing, radius, fontSize, fontWeight, sizes,
 } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
+import { AuthShell } from "@/components/auth/AuthShell";
 
 type SetupRole = "admin" | "lecturer" | "parent" | "student";
 
@@ -253,9 +254,15 @@ export default function SetupAccount() {
   const config = ROLE_CONFIG[role];
 
   return (
-    <KeyboardAvoidingView
-      style={[layout.fill, { backgroundColor: colors.bg.primary }]}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    <AuthShell
+      title={config.title}
+      subtitle={config.subtitle}
+      footer={
+        <Text variant="body" color="secondary" align="center">
+          Already set up?{" "}
+          <Text variant="body" color="link" weight="semibold" onPress={() => router.push("/(tenant)/login")}>Sign in</Text>
+        </Text>
+      }
     >
       {toast && (
         <View
@@ -277,44 +284,7 @@ export default function SetupAccount() {
           </Text>
         </View>
       )}
-
-      <ScrollView
-        contentContainerStyle={[styles.scroll, layout.centredH]}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.inner}>
-          {tenant && (
-            <View style={[styles.schoolBanner, { backgroundColor: brand.blue }]}>
-              <View style={styles.schoolLogo}>
-                <Text style={{ fontWeight: fontWeight.black, fontSize: fontSize.sm, color: "#fff" }}>
-                  {(tenant.name || slug || "G").slice(0, 2).toUpperCase()}
-                </Text>
-              </View>
-              <View style={layout.fill}>
-                <Text style={{ fontWeight: fontWeight.bold, color: "#fff", fontSize: fontSize.base }}>
-                  {tenant.name}
-                </Text>
-                <Text style={{ fontSize: fontSize.xs, color: "rgba(255,255,255,0.65)" }}>
-                  {slug}.gmis.app
-                </Text>
-              </View>
-            </View>
-          )}
-
-          <View style={[layout.centredH, { marginBottom: spacing[6] }]}>
-            <View style={[styles.roleIcon, { backgroundColor: colors.bg.hover, borderColor: colors.border.DEFAULT }]}>
-              <Icon name={config.icon} size="2xl" color={brand.blue} />
-            </View>
-            <Text variant="title" color="primary" align="center" style={{ marginBottom: spacing[2] }}>
-              {config.title}
-            </Text>
-            <Text variant="body" color="secondary" align="center" style={{ maxWidth: 360 }}>
-              {config.subtitle}
-            </Text>
-          </View>
-
-          <Card padding="none" style={styles.card}>
+          <View>
             {awaitingVerify ? (
               <View style={{ gap: spacing[4] }}>
                 <View style={[styles.infoBanner, { backgroundColor: colors.status.infoBg, borderColor: colors.status.infoBorder, marginBottom: 0 }]}>
@@ -359,8 +329,8 @@ export default function SetupAccount() {
                   placeholder="you@institution.edu"
                   keyboardType="email-address"
                   autoCapitalize="none"
-                  iconLeft="nav-chat"
                   error={errors.email}
+                  hint={config.hint}
                 />
 
                 <Input
@@ -389,13 +359,6 @@ export default function SetupAccount() {
                   error={errors.confirm}
                 />
 
-                <View style={[styles.infoBanner, { backgroundColor: colors.status.infoBg, borderColor: colors.status.infoBorder }]}>
-                  <Icon name="status-info" size="sm" color={colors.status.info} filled />
-                  <Text style={{ flex: 1, fontSize: fontSize.xs, color: colors.status.info, marginLeft: spacing[2], lineHeight: 18 }}>
-                    {config.hint}
-                  </Text>
-                </View>
-
                 <Button
                   label={loading ? "Activating..." : `Activate ${role} account`}
                   variant="primary"
@@ -406,19 +369,8 @@ export default function SetupAccount() {
                 />
               </>
             )}
-          </Card>
-
-          <View style={[layout.row, { justifyContent: "center", marginTop: spacing[4] }]}>
-            <Text variant="caption" color="muted">
-              Already set up?{" "}
-              <Text variant="caption" color="link" weight="bold" onPress={() => router.push("/(tenant)/login")}>
-                Sign in →
-              </Text>
-            </Text>
           </View>
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+    </AuthShell>
   );
 }
 

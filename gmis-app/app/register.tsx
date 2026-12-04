@@ -39,6 +39,7 @@ import {
 import { useTheme } from "@/context/ThemeContext";
 import { brand, fontSize, fontWeight, radius, spacing } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
+import { AuthShell } from "@/components/auth/AuthShell";
 import {
   COUNTRY_PRESETS,
   FALLBACK_CATEGORIES,
@@ -73,8 +74,8 @@ function isValidSlug(slug: string): boolean {
 }
 
 const STEPS = [
-  "Institution & Scope",
-  "Localization & Admin",
+  "Institution",
+  "Location & contact",
   "Documents",
   "Review",
 ] as const;
@@ -204,10 +205,10 @@ function DocUploadBox({
             color={file ? "brand" : "secondary"}
             numberOfLines={1}
           >
-            {file ? file.name : "Tap to select PDF, JPG, or PNG"}
+            {file ? file.name : "Choose a PDF, JPG or PNG"}
           </Text>
           <Text variant="caption" color="muted">
-            {file ? sizeLabel : "Max 5 MB · Stored in org-documents"}
+            {file ? sizeLabel : "Up to 5 MB"}
           </Text>
         </View>
         {file && <Icon name="status-success" size="sm" color={colors.status.success} filled />}
@@ -240,6 +241,9 @@ export default function RegisterPage() {
   const [checkingSlug, setCheckingSlug] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [docsByKey, setDocsByKey] = useState<Record<string, DocFile | null>>({});
+  const [showAllStages, setShowAllStages] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [editLocale, setEditLocale] = useState(false);
 
   const [form, setForm] = useState<RegisterFormState>({
     name: "",
@@ -558,46 +562,65 @@ export default function RegisterPage() {
     }
   };
 
+  // Stage chips: the category's usual stages first; the rest on request.
+  const usualStages = new Set([...(selectedCategory?.default_stages ?? []), ...form.selected_stages]);
+  const visibleStages =
+    showAllStages || usualStages.size === 0
+      ? activeStageChoices
+      : activeStageChoices.filter((s) => usualStages.has(s.key));
+  const hiddenStageCount = activeStageChoices.length - visibleStages.length;
+  const langLabel = LANGUAGE_OPTIONS.find((l) => l.key === form.default_language)?.label ?? form.default_language;
+
+  const STEP_COPY: Record<number, { title: string; subtitle: string }> = {
+    1: { title: "Apply for your portal", subtitle: "Tell us about your institution. It takes about five minutes." },
+    2: { title: "Location and contact", subtitle: "Where you are, and who will run the portal." },
+    3: { title: "Verification documents", subtitle: "We check these before your portal goes live." },
+    4: { title: "Review and submit", subtitle: "Check the details below, then send your application." },
+  };
+
   if (catalogLoading) {
     return (
       <View style={[layout.fill, layout.centred, { backgroundColor: colors.bg.primary }]}>
-        <Spinner size="lg" label="Loading global institution catalog..." />
+        <Spinner size="lg" label="Loading..." />
       </View>
     );
   }
 
   if (submittedRef) {
     return (
-      <View style={[layout.fill, layout.centred, { backgroundColor: colors.bg.primary, padding: spacing[6] }]}>
-        <Card padding="lg" style={{ maxWidth: 520, width: "100%", alignItems: "center", gap: spacing[4] }}>
-          <View style={[styles.doneCircle, { backgroundColor: colors.status.successBg, borderColor: colors.status.successBorder }]}>
-            <Icon name="status-success" size="2xl" color={colors.status.success} filled />
-          </View>
-          <Text variant="heading" color="primary" align="center">
-            Application Submitted
-          </Text>
-          <Text variant="body" color="secondary" align="center">
-            {form.name} is now queued for verification. Once reviewed and provisioned by DAMS Platform Admin, a secure single-use onboarding link will be sent to {form.admin_email}.
-          </Text>
-          <View style={[styles.refCard, { backgroundColor: colors.bg.secondary, borderColor: colors.border.DEFAULT }]}>
-            <ReviewRow label="Application ID" value={submittedRef.applicationId} />
-            <ReviewRow label="Portal URL" value={`${submittedRef.slug}.gmis.app`} />
-            <ReviewRow
-              label="Selected Stages"
-              value={form.selected_stages.map((s) => STAGE_LABEL_MAP[s] ?? s).join(", ")}
-            />
-            <ReviewRow label="Status" value="Submitted (Awaiting Review)" />
-          </View>
-          <Button label="Back to GMIS home" full onPress={() => router.replace("/(landing)")} />
-        </Card>
-      </View>
+      <AuthShell
+        platform
+        width={480}
+        title="Application received"
+        subtitle={`We'll review ${form.name} and email ${form.admin_email} with a link to finish setting up your portal.`}
+        tagline="Thank you. We'll be in touch soon."
+      >
+        <View style={[styles.refCard, { backgroundColor: colors.bg.secondary, borderColor: colors.border.DEFAULT }]}>
+          <ReviewRow label="Reference" value={submittedRef.applicationId} />
+          <ReviewRow label="Portal address" value={`${submittedRef.slug}.gmis.app`} />
+          <ReviewRow label="Status" value="Awaiting review" />
+        </View>
+        <Button label="Back to GMIS home" variant="primary" size="lg" full onPress={() => router.replace("/(landing)")} style={{ marginTop: spacing[6] }} />
+      </AuthShell>
     );
   }
 
+  const copy = STEP_COPY[step];
+
   return (
-    <KeyboardAvoidingView
-      style={[layout.fill, { backgroundColor: colors.bg.primary }]}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    <AuthShell
+      platform
+      width={480}
+      title={copy.title}
+      subtitle={copy.subtitle}
+      scrollKey={step}
+      tagline="One portal for your whole institution: records, results, fees and parents."
+      footer={
+        <Text variant="caption" color="muted" align="center">
+          Questions first?{" "}
+          <Text variant="caption" color="link" weight="semibold" onPress={() => router.push("/contact" as any)}>Talk to us</Text>
+        </Text>
+      }
     >
       {toast && (
         <View
@@ -620,513 +643,302 @@ export default function RegisterPage() {
         </View>
       )}
 
-      {/* Header */}
-      <View style={[styles.header, { borderBottomColor: colors.border.DEFAULT }]}>
-        <TouchableOpacity
-          onPress={() => (router.canGoBack() ? router.back() : router.replace("/(landing)"))}
-          style={[layout.row, { gap: spacing[2] }]}
-        >
-          <Icon name="ui-back" size="sm" color={colors.text.secondary} />
-          <Text variant="label" color="secondary">
-            Back
-          </Text>
-        </TouchableOpacity>
+      {/* Progress */}
+      <View style={{ marginBottom: spacing[6] }}>
         <View style={[layout.row, { gap: spacing[2] }]}>
-          <View style={styles.logoMark}>
-            <Text variant="label" color="white" weight="black">
-              G
-            </Text>
-          </View>
-          <Text variant="subtitle" color="primary" weight="bold">
-            GMIS Global Onboarding
-          </Text>
+          {STEPS.map((label, idx) => (
+            <View key={label} style={[styles.stepBar, { backgroundColor: idx < step ? brand.blue : colors.border.DEFAULT }]} />
+          ))}
         </View>
-        <Text variant="caption" color="muted">
-          Step {step}/{STEPS.length}
+        <Text variant="caption" color="muted" style={{ marginTop: spacing[2] }}>
+          Step {step} of {STEPS.length} · {STEPS[step - 1]}
         </Text>
       </View>
 
-      <ScrollView
-        contentContainerStyle={styles.scrollBody}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-      >
-        <View style={styles.container}>
-          {/* Step indicator */}
-          <View style={[layout.row, { gap: spacing[2], flexWrap: "wrap", marginBottom: spacing[4] }]}>
-            {STEPS.map((label, idx) => {
-              const num = idx + 1;
-              const active = step === num;
-              const done = step > num;
-              return (
-                <View
-                  key={label}
-                  style={[
-                    styles.stepPill,
-                    {
-                      backgroundColor: active
-                        ? brand.blueAlpha15
-                        : done
-                        ? colors.status.successBg
-                        : colors.bg.secondary,
-                      borderColor: active
-                        ? brand.blue
-                        : done
-                        ? colors.status.successBorder
-                        : colors.border.DEFAULT,
-                    },
-                  ]}
-                >
-                  <Text
-                    variant="caption"
-                    weight="semibold"
-                    color={active ? "brand" : done ? "success" : "muted"}
-                  >
-                    {num}. {label}
-                  </Text>
-                </View>
-              );
-            })}
-          </View>
+      {/* ── STEP 1: INSTITUTION ── */}
+      {step === 1 && (
+        <>
+          <Input
+            label="Institution name"
+            placeholder="e.g. St. Jude Academy"
+            value={form.name}
+            onChangeText={(v) => setField("name", v)}
+            error={errors.name}
+          />
 
-          <Card padding="lg" style={{ gap: spacing[4] }}>
-            {/* ── STEP 1: INSTITUTION & EDUCATIONAL SCOPE ── */}
-            {step === 1 && (
-              <>
-                <View style={{ gap: spacing[1] }}>
-                  <Text variant="heading" color="primary">
-                    Institution Profile & Levels
-                  </Text>
-                  <Text variant="caption" color="muted">
-                    One school, one portal, one isolated database — even when operating multiple levels such as Nursery, Primary, and Secondary together.
-                  </Text>
-                </View>
+          <Input
+            label="Portal address"
+            placeholder="stjude-academy"
+            value={form.proposed_slug}
+            onChangeText={(v) => setField("proposed_slug", v)}
+            onBlur={checkSlug}
+            autoCapitalize="none"
+            error={errors.proposed_slug}
+            hint={
+              checkingSlug
+                ? "Checking availability..."
+                : slugAvail === true
+                ? `${form.proposed_slug}.gmis.app is available`
+                : slugAvail === false
+                ? `${form.proposed_slug}.gmis.app is taken`
+                : `${form.proposed_slug || "yourschool"}.gmis.app`
+            }
+          />
 
-                <Input
-                  label="Institution Full Name *"
-                  placeholder="e.g. St. Jude Combined Academy"
-                  value={form.name}
-                  onChangeText={(v) => setField("name", v)}
-                  error={errors.name}
+          <SelectModal
+            label="Type of institution"
+            value={form.category_key}
+            options={categories.map((c) => ({ label: c.label, value: c.key }))}
+            onChange={handleCategoryChange}
+            error={errors.category_key}
+          />
+
+          {selectedCategory?.supports_multi_stage && (
+            <View style={{ gap: spacing[2], marginBottom: spacing[4] }}>
+              <Text variant="caption" color="secondary" weight="medium">
+                Levels you teach
+              </Text>
+              <View style={[layout.row, { flexWrap: "wrap", gap: spacing[2] }]}>
+                {visibleStages.map((st) => {
+                  const active = form.selected_stages.includes(st.key);
+                  return (
+                    <TouchableOpacity
+                      key={st.key}
+                      onPress={() => toggleStage(st.key)}
+                      activeOpacity={0.75}
+                      style={[
+                        styles.stageChip,
+                        {
+                          backgroundColor: active ? brand.blueAlpha10 : colors.bg.secondary,
+                          borderColor: active ? brand.blue : colors.border.DEFAULT,
+                        },
+                      ]}
+                    >
+                      <Text variant="caption" weight={active ? "semibold" : "normal"} color={active ? "brand" : "secondary"}>
+                        {st.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              {hiddenStageCount > 0 && (
+                <Text variant="caption" color="link" onPress={() => setShowAllStages(true)}>
+                  Show {hiddenStageCount} more levels
+                </Text>
+              )}
+              {errors.selected_stages ? (
+                <Text variant="caption" color="error">{errors.selected_stages}</Text>
+              ) : null}
+            </View>
+          )}
+
+          <Text
+            variant="caption"
+            color="link"
+            weight="medium"
+            onPress={() => setShowAdvanced((v) => !v)}
+            style={{ marginBottom: spacing[4] }}
+          >
+            {showAdvanced ? "Hide advanced options" : "Advanced options"}
+          </Text>
+
+          {showAdvanced && (
+            <View style={{ marginBottom: spacing[2] }}>
+              {templates.length > 0 && (
+                <SelectModal
+                  label="Curriculum template"
+                  placeholder="Pick a starting structure"
+                  value={form.template_id}
+                  options={templates.map((t) => ({ label: t.name, value: t.id }))}
+                  onChange={applyTemplatePreset}
                 />
-
-                <View style={{ gap: spacing[1] }}>
+              )}
+              <SelectModal
+                label="Hosting"
+                value={form.hosting_mode}
+                options={[
+                  { label: "Hosted by GMIS (recommended)", value: "managed_create" },
+                  { label: "Your own Supabase project", value: "byo_verified" },
+                ]}
+                onChange={(v) => setField("hosting_mode", v as HostingMode)}
+              />
+              {form.hosting_mode === "byo_verified" && (
+                <>
                   <Input
-                    label="Portal Subdomain *"
-                    placeholder="e.g. stjude-academy"
-                    value={form.proposed_slug}
-                    onChangeText={(v) => setField("proposed_slug", v)}
-                    onBlur={checkSlug}
+                    label="Supabase project URL"
+                    placeholder="https://yourprojectref.supabase.co"
+                    value={form.byo_supabase_url}
+                    onChangeText={(v) => setField("byo_supabase_url", v)}
                     autoCapitalize="none"
-                    error={errors.proposed_slug}
-                    hint={`Portal URL: https://${form.proposed_slug || "yourschool"}.gmis.app`}
-                  />
-                  {checkingSlug ? (
-                    <Text variant="caption" color="muted">
-                      Checking availability...
-                    </Text>
-                  ) : slugAvail === true ? (
-                    <Text variant="caption" color="success">
-                      Subdomain is available.
-                    </Text>
-                  ) : slugAvail === false ? (
-                    <Text variant="caption" color="error">
-                      Subdomain is already reserved.
-                    </Text>
-                  ) : null}
-                </View>
-
-                <SelectModal
-                  label="Institution Category *"
-                  value={form.category_key}
-                  options={categories.map((c) => ({ label: c.label, value: c.key }))}
-                  onChange={handleCategoryChange}
-                  error={errors.category_key}
-                />
-
-                {/* Multi-stage selector */}
-                <View style={{ gap: spacing[2] }}>
-                  <Text variant="label" color="secondary" weight="semibold">
-                    Educational Stages Operated *{" "}
-                    {selectedCategory?.supports_multi_stage
-                      ? "(Select all that apply under this campus)"
-                      : "(Single-stage category)"}
-                  </Text>
-                  <View style={[layout.row, { flexWrap: "wrap", gap: spacing[2] }]}>
-                    {activeStageChoices.map((st) => {
-                      const active = form.selected_stages.includes(st.key);
-                      return (
-                        <TouchableOpacity
-                          key={st.key}
-                          onPress={() => toggleStage(st.key)}
-                          activeOpacity={0.75}
-                          style={[
-                            styles.stageChip,
-                            {
-                              backgroundColor: active ? brand.blueAlpha15 : colors.bg.secondary,
-                              borderColor: active ? brand.blue : colors.border.DEFAULT,
-                            },
-                          ]}
-                        >
-                          <Icon
-                            name={active ? "status-success" : "ui-add"}
-                            size="xs"
-                            color={active ? brand.blue : colors.text.muted}
-                          />
-                          <Text
-                            variant="caption"
-                            weight={active ? "semibold" : "normal"}
-                            color={active ? "brand" : "secondary"}
-                          >
-                            {st.label}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                  {errors.selected_stages ? (
-                    <Text variant="caption" color="error">
-                      {errors.selected_stages}
-                    </Text>
-                  ) : null}
-                </View>
-
-                {templates.length > 0 && (
-                  <SelectModal
-                    label="Academic Structure Blueprint (Optional Preset)"
-                    placeholder="Choose country / curriculum template"
-                    value={form.template_id}
-                    options={templates.map((t) => ({
-                      label: `${t.name} (${t.country_code} · ${t.default_currency})`,
-                      value: t.id,
-                    }))}
-                    onChange={applyTemplatePreset}
-                  />
-                )}
-
-                {/* Hosting Mode */}
-                <View style={{ gap: spacing[2] }}>
-                  <Text variant="label" color="secondary" weight="semibold">
-                    Database Hosting Mode
-                  </Text>
-                  <View style={[layout.row, { gap: spacing[2], flexWrap: "wrap" }]}>
-                    {(
-                      [
-                        {
-                          mode: "managed_create" as const,
-                          title: "GMIS Managed Cloud",
-                          desc: "Automated provisioning & backups",
-                        },
-                        {
-                          mode: "byo_verified" as const,
-                          title: "Bring Your Own Supabase",
-                          desc: "Enterprise self-owned project",
-                        },
-                      ]
-                    ).map((item) => {
-                      const active = form.hosting_mode === item.mode;
-                      return (
-                        <TouchableOpacity
-                          key={item.mode}
-                          onPress={() => setField("hosting_mode", item.mode)}
-                          activeOpacity={0.8}
-                          style={[
-                            styles.modeCard,
-                            {
-                              backgroundColor: active ? brand.blueAlpha10 : colors.bg.secondary,
-                              borderColor: active ? brand.blue : colors.border.DEFAULT,
-                            },
-                          ]}
-                        >
-                          <Text variant="label" weight="bold" color={active ? "brand" : "primary"}>
-                            {item.title}
-                          </Text>
-                          <Text variant="caption" color="muted">
-                            {item.desc}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                </View>
-
-                {form.hosting_mode === "byo_verified" && (
-                  <View style={{ gap: spacing[3] }}>
-                    <Input
-                      label="Your Supabase Project URL *"
-                      placeholder="https://yourprojectref.supabase.co"
-                      value={form.byo_supabase_url}
-                      onChangeText={(v) => setField("byo_supabase_url", v)}
-                      autoCapitalize="none"
-                      error={errors.byo_supabase_url}
-                    />
-                    <Input
-                      label="Your Supabase Anon Key *"
-                      placeholder="eyJ..."
-                      value={form.byo_supabase_anon_key}
-                      onChangeText={(v) => setField("byo_supabase_anon_key", v)}
-                      autoCapitalize="none"
-                      error={errors.byo_supabase_anon_key}
-                    />
-                  </View>
-                )}
-              </>
-            )}
-
-            {/* ── STEP 2: LOCALIZATION & FOUNDING ADMIN ── */}
-            {step === 2 && (
-              <>
-                <View style={{ gap: spacing[1] }}>
-                  <Text variant="heading" color="primary">
-                    Localization & Administrator Contact
-                  </Text>
-                  <Text variant="caption" color="muted">
-                    Configure currency, timezone, and primary language for your campus. Administrator passwords are set securely after provisioning via an encrypted single-use invite link.
-                  </Text>
-                </View>
-
-                <SelectModal
-                  label="Country Preset *"
-                  value={form.country_code}
-                  options={COUNTRY_PRESETS.map((c) => ({
-                    label: `${c.name} (${c.currencyCode} · ${c.timezone})`,
-                    value: c.code,
-                  }))}
-                  onChange={applyCountryPreset}
-                />
-
-                <View style={[layout.row, { gap: spacing[3], flexWrap: "wrap" }]}>
-                  <Input
-                    label="Country Name *"
-                    value={form.country}
-                    onChangeText={(v) => setField("country", v)}
-                    error={errors.country}
-                    containerStyle={layout.fill}
+                    error={errors.byo_supabase_url}
                   />
                   <Input
-                    label="State / Region / Department"
-                    placeholder="e.g. Lagos, Littoral, Ontario"
-                    value={form.region_state}
-                    onChangeText={(v) => setField("region_state", v)}
-                    containerStyle={layout.fill}
+                    label="Supabase anon key"
+                    placeholder="eyJ..."
+                    value={form.byo_supabase_anon_key}
+                    onChangeText={(v) => setField("byo_supabase_anon_key", v)}
+                    autoCapitalize="none"
+                    error={errors.byo_supabase_anon_key}
                   />
-                </View>
+                </>
+              )}
+            </View>
+          )}
+        </>
+      )}
 
-                <View style={[layout.row, { gap: spacing[3], flexWrap: "wrap" }]}>
+      {/* ── STEP 2: LOCATION & CONTACT ── */}
+      {step === 2 && (
+        <>
+          <SelectModal
+            label="Country"
+            value={form.country_code}
+            options={COUNTRY_PRESETS.map((c) => ({ label: c.name, value: c.code }))}
+            onChange={applyCountryPreset}
+          />
+          <Text variant="caption" color="muted" style={{ marginTop: -spacing[2], marginBottom: spacing[4] }}>
+            {form.currency_code} · {form.timezone} · {langLabel}{"  "}
+            <Text variant="caption" color="link" onPress={() => setEditLocale((v) => !v)}>
+              {editLocale ? "Done" : "Change"}
+            </Text>
+          </Text>
+
+          {editLocale && (
+            <>
+              <View style={[layout.row, { gap: spacing[3] }]}>
+                <View style={layout.fill}>
                   <Input
-                    label="Currency Code *"
+                    label="Currency"
                     value={form.currency_code}
                     onChangeText={(v) => setField("currency_code", v.toUpperCase())}
-                    hint={`${form.currency_minor_units} decimal places (e.g. XOF=0, NGN=2)`}
                     error={errors.currency_code}
-                    containerStyle={layout.fill}
                   />
+                </View>
+                <View style={layout.fill}>
                   <Input
-                    label="Timezone (IANA) *"
+                    label="Time zone"
                     value={form.timezone}
                     onChangeText={(v) => setField("timezone", v)}
                     error={errors.timezone}
-                    containerStyle={layout.fill}
                   />
                 </View>
+              </View>
+              <SelectModal
+                label="Portal language"
+                value={form.default_language}
+                options={LANGUAGE_OPTIONS.map((l) => ({ label: l.label, value: l.key }))}
+                onChange={(v) => setField("default_language", v)}
+              />
+            </>
+          )}
 
-                <SelectModal
-                  label="Primary Portal Language *"
-                  value={form.default_language}
-                  options={LANGUAGE_OPTIONS.map((l) => ({ label: l.label, value: l.key }))}
-                  onChange={(v) => setField("default_language", v)}
-                />
+          <Input
+            label="Address"
+            placeholder="Street, city"
+            value={form.address}
+            onChangeText={(v) => setField("address", v)}
+            error={errors.address}
+          />
+          <Input
+            label="State or region (optional)"
+            placeholder="e.g. Lagos"
+            value={form.region_state}
+            onChangeText={(v) => setField("region_state", v)}
+          />
+          <Input
+            label="Institution phone"
+            placeholder="+234 800 000 0000"
+            value={form.phone}
+            onChangeText={(v) => setField("phone", v)}
+            keyboardType="phone-pad"
+            error={errors.phone}
+          />
 
-                <Input
-                  label="Campus Physical Address *"
-                  placeholder="Street, city, postal code"
-                  value={form.address}
-                  onChangeText={(v) => setField("address", v)}
-                  error={errors.address}
-                />
+          <View style={[styles.divider, { backgroundColor: colors.border.DEFAULT }]} />
 
-                <View style={[layout.row, { gap: spacing[3], flexWrap: "wrap" }]}>
-                  <Input
-                    label="Institution Phone *"
-                    placeholder="+234 800 000 0000"
-                    value={form.phone}
-                    onChangeText={(v) => setField("phone", v)}
-                    error={errors.phone}
-                    containerStyle={layout.fill}
-                  />
-                  <Input
-                    label="Website (Optional)"
-                    placeholder="https://yourschool.edu"
-                    value={form.website}
-                    onChangeText={(v) => setField("website", v)}
-                    autoCapitalize="none"
-                    containerStyle={layout.fill}
-                  />
-                </View>
+          <Input
+            label="Administrator's name"
+            placeholder="e.g. Dr. Adewale Martins"
+            value={form.admin_name}
+            onChangeText={(v) => setField("admin_name", v)}
+            error={errors.admin_name}
+          />
+          <Input
+            label="Administrator's email"
+            placeholder="principal@yourschool.edu"
+            value={form.admin_email}
+            onChangeText={(v) => setField("admin_email", v)}
+            autoCapitalize="none"
+            keyboardType="email-address"
+            error={errors.admin_email}
+            hint="We'll email a link here to set the password."
+          />
+        </>
+      )}
 
-                <Card variant="info" padding="sm">
-                  <Text variant="caption" color="info">
-                    Zero Weak Password Collection: Do not create a password here. After provisioning completes, {form.admin_email || "the founding administrator"} will receive an encrypted onboarding link to activate super-admin access cleanly.
-                  </Text>
-                </Card>
-
-                <Input
-                  label="Founding Administrator Full Name *"
-                  placeholder="e.g. Dr. Adewale Martins"
-                  value={form.admin_name}
-                  onChangeText={(v) => setField("admin_name", v)}
-                  error={errors.admin_name}
-                />
-
-                <View style={[layout.row, { gap: spacing[3], flexWrap: "wrap" }]}>
-                  <Input
-                    label="Administrator Email *"
-                    placeholder="principal@yourschool.edu"
-                    value={form.admin_email}
-                    onChangeText={(v) => setField("admin_email", v)}
-                    autoCapitalize="none"
-                    keyboardType="email-address"
-                    error={errors.admin_email}
-                    containerStyle={layout.fill}
-                  />
-                  <Input
-                    label="Administrator Phone"
-                    placeholder="Optional direct line"
-                    value={form.admin_phone}
-                    onChangeText={(v) => setField("admin_phone", v)}
-                    containerStyle={layout.fill}
-                  />
-                </View>
-              </>
-            )}
-
-            {/* ── STEP 3: REGULATORY DOCUMENTS ── */}
-            {step === 3 && (
-              <>
-                <View style={{ gap: spacing[1] }}>
-                  <Text variant="heading" color="primary">
-                    Accreditation & Verification Documents
-                  </Text>
-                  <Text variant="caption" color="muted">
-                    Required documentation for {selectedCategory?.label ?? "selected category"} in {form.country}.
-                  </Text>
-                </View>
-
-                <View style={{ gap: spacing[4] }}>
-                  {requiredDocs.map((spec) => (
-                    <DocUploadBox
-                      key={spec.key}
-                      docSpec={spec}
-                      file={docsByKey[spec.key] ?? null}
-                      error={errors[`doc_${spec.key}`]}
-                      onSelect={(file) => {
-                        setErrors((prev) => ({ ...prev, [`doc_${spec.key}`]: "" }));
-                        setDocsByKey((prev) => ({ ...prev, [spec.key]: file }));
-                      }}
-                    />
-                  ))}
-                </View>
-              </>
-            )}
-
-            {/* ── STEP 4: REVIEW & SUBMIT ── */}
-            {step === 4 && (
-              <>
-                <View style={{ gap: spacing[1] }}>
-                  <Text variant="heading" color="primary">
-                    Review Application Before Submission
-                  </Text>
-                  <Text variant="caption" color="muted">
-                    Confirm details carefully. Submission enters GMIS review workflow (`status = submitted`).
-                  </Text>
-                </View>
-
-                <View style={{ gap: spacing[1] }}>
-                  <ReviewRow label="Institution Name" value={form.name} />
-                  <ReviewRow label="Portal URL" value={`${form.proposed_slug}.gmis.app`} />
-                  <ReviewRow label="Category" value={selectedCategory?.label ?? form.category_key} />
-                  <ReviewRow
-                    label="Educational Stages"
-                    value={form.selected_stages.map((s) => STAGE_LABEL_MAP[s] ?? s).join(", ")}
-                  />
-                  <ReviewRow label="Hosting Mode" value={form.hosting_mode} />
-                  <ReviewRow
-                    label="Country & Currency"
-                    value={`${form.country} (${form.country_code}) · ${form.currency_code} (${form.currency_minor_units}dp)`}
-                  />
-                  <ReviewRow label="Timezone / Locale" value={`${form.timezone} · ${form.locale} · ${form.default_language}`} />
-                  <ReviewRow label="Founding Admin" value={`${form.admin_name} (${form.admin_email})`} />
-                  <ReviewRow
-                    label="Attached Docs"
-                    value={
-                      Object.values(docsByKey)
-                        .filter(Boolean)
-                        .map((d) => d!.name)
-                        .join(", ") || "None"
-                    }
-                  />
-                </View>
-
-                <View style={[layout.row, { flexWrap: "wrap", gap: spacing[1] }]}>
-                  {form.selected_stages.map((st) => (
-                    <Badge key={st} label={STAGE_LABEL_MAP[st] ?? st} variant="brand" size="xs" />
-                  ))}
-                </View>
-              </>
-            )}
-
-            {/* Step Footer Controls */}
-            <View
-              style={[
-                layout.rowBetween,
-                {
-                  marginTop: spacing[3],
-                  paddingTop: spacing[4],
-                  borderTopWidth: 1,
-                  borderTopColor: colors.border.DEFAULT,
-                },
-              ]}
-            >
-              {step > 1 ? (
-                <Button
-                  label="Previous"
-                  variant="secondary"
-                  size="md"
-                  onPress={() => setStep((s) => Math.max(1, s - 1))}
-                />
-              ) : (
-                <View />
-              )}
-
-              {step < STEPS.length ? (
-                <Button
-                  label="Continue"
-                  variant="primary"
-                  size="md"
-                  iconRight="ui-forward"
-                  onPress={() => {
-                    if (validateStep(step)) setStep((s) => s + 1);
-                  }}
-                />
-              ) : (
-                <Button
-                  label="Submit Global Application"
-                  variant="primary"
-                  size="md"
-                  iconLeft="action-save"
-                  loading={submitting}
-                  onPress={handleSubmit}
-                />
-              )}
-            </View>
-          </Card>
-
-          <Text variant="micro" color="muted" align="center" style={{ marginTop: spacing[5] }}>
-            GMIS · Built by DAMS Technologies · Global Multi-Tenant Platform ({isDark ? "Dark" : "Light"})
-          </Text>
+      {/* ── STEP 3: DOCUMENTS ── */}
+      {step === 3 && (
+        <View style={{ gap: spacing[4], marginBottom: spacing[4] }}>
+          {requiredDocs.map((spec) => (
+            <DocUploadBox
+              key={spec.key}
+              docSpec={spec}
+              file={docsByKey[spec.key] ?? null}
+              error={errors[`doc_${spec.key}`]}
+              onSelect={(file) => {
+                setErrors((prev) => ({ ...prev, [`doc_${spec.key}`]: "" }));
+                setDocsByKey((prev) => ({ ...prev, [spec.key]: file }));
+              }}
+            />
+          ))}
         </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+      )}
+
+      {/* ── STEP 4: REVIEW ── */}
+      {step === 4 && (
+        <View style={{ marginBottom: spacing[4] }}>
+          <ReviewRow label="Institution" value={form.name} />
+          <ReviewRow label="Portal address" value={`${form.proposed_slug}.gmis.app`} />
+          <ReviewRow label="Type" value={selectedCategory?.label ?? form.category_key} />
+          <ReviewRow label="Levels" value={form.selected_stages.map((s) => STAGE_LABEL_MAP[s] ?? s).join(", ")} />
+          <ReviewRow label="Country" value={`${form.country} · ${form.currency_code}`} />
+          <ReviewRow label="Administrator" value={`${form.admin_name} · ${form.admin_email}`} />
+          <ReviewRow
+            label="Documents"
+            value={Object.values(docsByKey).filter(Boolean).map((d) => d!.name).join(", ") || "None"}
+          />
+        </View>
+      )}
+
+      {/* Controls */}
+      <View style={[layout.row, { gap: spacing[3], marginTop: spacing[2] }]}>
+        {step > 1 && (
+          <Button label="Back" variant="ghost" size="lg" onPress={() => setStep((s) => Math.max(1, s - 1))} />
+        )}
+        {step < STEPS.length ? (
+          <Button
+            label="Continue"
+            variant="primary"
+            size="lg"
+            full
+            style={layout.fill}
+            onPress={() => {
+              if (validateStep(step)) setStep((s) => s + 1);
+            }}
+          />
+        ) : (
+          <Button
+            label={submitting ? "Submitting..." : "Submit application"}
+            variant="primary"
+            size="lg"
+            full
+            style={layout.fill}
+            loading={submitting}
+            onPress={handleSubmit}
+          />
+        )}
+      </View>
+    </AuthShell>
   );
 }
 
@@ -1213,6 +1025,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  stepBar: { flex: 1, height: 4, borderRadius: radius.full },
+  divider: { height: 1, marginVertical: spacing[4] },
   refCard: {
     width: "100%",
     padding: spacing[3],

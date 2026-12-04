@@ -33,7 +33,7 @@ Terminology adapts per institution (Student ↔ Pupil, Course ↔ Subject, Semes
 |------|-------|--------|
 | `gmis-app/` | Expo **SDK 58**, React Native 0.88, React 19.3, Expo Router 58, TypeScript 6, NativeWind 4 | **Active** — all new work |
 | `gmis/` | React + Vite + React Router v7 + Tailwind | **Frozen** (`vite-stable`) — reference only, never modify |
-| `supabase/functions/` | Deno Edge Functions | `verify-payment`, `provision-institution`, `keep-alive` |
+| `supabase/functions/` | Deno Edge Functions | `verify-payment`, `provision-institution`, `keep-alive`, `ingest-biometric-attendance` |
 | `workers/provisioning-worker/` | Node 22 + `pg` | HMAC-authenticated worker that creates/migrates tenant Supabase projects |
 | `scripts/phase0/`, `scripts/integration/` | SQL + PowerShell | Staging harnesses, RLS attack tests, live-upgrade verification |
 | `GMIS_*.md` (root) | Docs | Architecture, DB evolution, roadmap, gap analysis, security review, acceptance criteria |
@@ -81,7 +81,7 @@ Full detail: `GMIS_IMPLEMENTATION_ROADMAP.md`, acceptance criteria: `GMIS_ACCEPT
 | 3 | Grading engine (scales, bands, blueprints, distinctions), score entry, report cards + PDFs, promotions | Done (`0007`, `0008`, `lib/grading/*`, `components/grading/*`, `components/reports/*`, `lib/print/*`) |
 | 4 | Primary & secondary operations: allocations, rooms, clash-free timetables, capacity, assignments, staff register | Done (`0009`, `components/assignments/*`) |
 | 5 | Multi-guardian portal, safety profiles, age-safe UI, guardian–teacher messages | Done (`0010`, `lib/guardians/api.ts`, `components/guardians/*`) |
-| 6 | Daily/biometric attendance, multi-gateway billing | Planned |
+| 6 | Daily/late attendance + biometric bridge (6a, done: `0011`, `ingest-biometric-attendance`, `components/attendance/*`); multi-gateway billing (6b) | In progress |
 | 7 | Multi-school groups (district / group dashboards, shared templates) | Designed — `GMIS_MULTI_SCHOOL_GROUPS.md` |
 
 All migrations 0001–0009 are applied to the live databases (ESTAM tenant: 0003, 0004, 0006–0009; platform: 0005) as of 2026-12-04, with backups taken first. Schools still on older schemas keep working because every new screen detects missing tables and falls back to the legacy screen or an "upgrade" notice. Apply future migrations with `scripts/production/apply_live_migrations.ps1` (dry run, then APPLY).
@@ -100,6 +100,7 @@ Migrations are numbered, each with a paired `rollback/` script and a `tests/veri
 | 0008 | tenant | `migrations/phase3/0008_tenant_report_cards_progression.sql` (report cards, promotions + audit log) |
 | 0009 | tenant | `migrations/phase4/0009_tenant_k12_operations.sql` (rooms, timetable conflicts, capacity, assignments, staff attendance) |
 | 0010 | tenant | `migrations/phase5/0010_tenant_guardians_safety.sql` (guardians M:N + permission flags, single-use codes, safety profiles, messages, age-safe RLS) |
+| 0011 | tenant | `migrations/phase6/0011_tenant_daily_attendance_biometric.sql` (daily register, late cutoff + guardian notices, biometric devices/enrollments/logs, server-only HMAC secrets) |
 
 The provisioning worker applies tenant migrations in order (`workers/provisioning-worker/src/sql/tenantBaselineMigrations.ts` + its `Dockerfile` COPY lines). When adding a tenant migration, register it in both places and add it to `scripts/integration/run_integrated_staging.ps1`.
 
@@ -150,7 +151,7 @@ SafeAreaProvider → ThemeProvider → TenantProvider → ToastProvider → (ten
 
 - **RLS is ENABLED on every tenant and platform table.** Never assume open access; new tables must ship with RLS + least-privilege grants.
 - Table names: `organizations` (not organisations). Auth UID column: `supabase_uid`. Guardians: `guardians` + `student_guardians` (5 permission flags, verified by single-use code); legacy `students.parent_supabase_uid` still works with full access. Ward checks go through `is_ward_student()` / `is_ward_student_with(id, perm)` — never test `parent_supabase_uid` directly in new SQL. Safety/medical data lives only in `student_safety_profiles`.
-- Privileged operations go through hardened `SECURITY DEFINER` RPCs (`SET search_path = public, pg_catalog`, explicit caller check, `REVOKE ALL FROM PUBLIC`, minimal `GRANT EXECUTE`): `register_student`, `lookup_student_by_matric`, `claim_institution_account`, `record_qr_attendance`, `initiate_student_payment`, `check_slug_available`, `submit_institution_application`, Phase 2 `instantiate_academic_template` / `assign_student_enrollment` / `bulk_assign_cohort_units`; Phase 3 `submit_assessment_scores` / `recompute_results` / `get_student_standing` / `seed_grading_preset` / `generate_report_cards` / `update_report_card` / `publish_report_cards` / `preview_promotions` / `commit_promotions`; Phase 4 `bulk_upsert_timetable` / `get_course_roster` / `submit_assignment` / `grade_submission`; Phase 5 `create_guardian_link` / `claim_guardian_with_token` / `get_my_wards` / `mark_guardian_thread_read`.
+- Privileged operations go through hardened `SECURITY DEFINER` RPCs (`SET search_path = public, pg_catalog`, explicit caller check, `REVOKE ALL FROM PUBLIC`, minimal `GRANT EXECUTE`): `register_student`, `lookup_student_by_matric`, `claim_institution_account`, `record_qr_attendance`, `initiate_student_payment`, `check_slug_available`, `submit_institution_application`, Phase 2 `instantiate_academic_template` / `assign_student_enrollment` / `bulk_assign_cohort_units`; Phase 3 `submit_assessment_scores` / `recompute_results` / `get_student_standing` / `seed_grading_preset` / `generate_report_cards` / `update_report_card` / `publish_report_cards` / `preview_promotions` / `commit_promotions`; Phase 4 `bulk_upsert_timetable` / `get_course_roster` / `submit_assignment` / `grade_submission`; Phase 5 `create_guardian_link` / `claim_guardian_with_token` / `get_my_wards` / `mark_guardian_thread_read`; Phase 6 `mark_daily_attendance` / `register_biometric_device` / `ingest_biometric_event` (service role only). Service-only functions must `REVOKE … FROM PUBLIC, anon, authenticated`.
 - **Grades are computed on the server.** Clients never write `grade` / `grade_point` / `assessment_scores`; they call `submit_assessment_scores`. Evaluator rules (band = highest `min_score` ≤ rounded score) are mirrored in `lib/grading/engine.ts` — change both together and keep `lib/grading/engine.test.ts` + `migrations/phase3/tests/verify_0007_grading_engine.sql` in sync.
 - Class positions appear only when `org_settings.enable_rankings` AND the scale's `show_class_rank` are both on (default off).
 - New screens must handle schools without the newer tables (`useGradingEngine()`, `hasReportCards()`, `hasAssignments()`, `tenant.config`) and fall back gracefully.

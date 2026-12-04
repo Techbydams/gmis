@@ -16,7 +16,8 @@ $plan = @{
       "$m/phase3/0007_tenant_grading_engine.sql",
       "$m/phase3/0008_tenant_report_cards_progression.sql",
       "$m/phase4/0009_tenant_k12_operations.sql",
-      "$m/phase5/0010_tenant_guardians_safety.sql") }
+      "$m/phase5/0010_tenant_guardians_safety.sql",
+      "$m/phase6/0011_tenant_daily_attendance_biometric.sql") }
   platform = @{ ref = 'arbgvtpjcvfcckepdhef'; files = @("$m/security/0005_platform_security_hardening.sql") }
 }[$Target]
 if ($Only) {

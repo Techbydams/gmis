@@ -27,7 +27,7 @@ import { fileURLToPath } from "node:url";
 import type { ApplicationDetail, TemplateSeedData } from "../types.js";
 import type { MigrationScript, ParameterizedQuery } from "../adapters/postgresRunner.js";
 
-export const TENANT_SCHEMA_VERSION = "0010_tenant_guardians_safety";
+export const TENANT_SCHEMA_VERSION = "0011_tenant_daily_attendance_biometric";
 
 const STAGE_DEFAULT_MAP: Record<string, { label: string; ageTier: "early_childhood" | "child" | "teen" | "adult" }> = {
   nursery: { label: "Nursery / Early Years", ageTier: "early_childhood" },
@@ -149,6 +149,8 @@ export const TENANT_MIGRATION_FILES: ReadonlyArray<{ version: string; path: stri
     description: "GMIS Phase 4 K-12 operations: rooms, timetable conflicts, capacity, assignments, staff attendance" },
   { version: "0010_tenant_guardians_safety", path: "migrations/phase5/0010_tenant_guardians_safety.sql",
     description: "GMIS Phase 5 multi-guardian links, verified codes, safety profiles, guardian-teacher messages, age-safe rules" },
+  { version: "0011_tenant_daily_attendance_biometric", path: "migrations/phase6/0011_tenant_daily_attendance_biometric.sql",
+    description: "GMIS Phase 6a daily/late attendance with guardian notices and HMAC biometric bridge (no templates)" },
 ];
 
 export function loadCanonicalTenantMigrations(overrideSupabaseDir?: string): MigrationScript[] {

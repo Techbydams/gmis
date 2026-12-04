@@ -75,6 +75,7 @@ export const ROUTE_FEATURE_MAP: Record<string, string> = {
   "/(tenant)/(admin)/allocations":   FEATURE_KEYS.COURSE_MANAGEMENT,
   "/(tenant)/(admin)/rooms":         FEATURE_KEYS.TIMETABLE,
   "/(tenant)/(admin)/staff-attendance": FEATURE_KEYS.ATTENDANCE,
+  "/(tenant)/(admin)/attendance-devices": FEATURE_KEYS.ATTENDANCE,
   "/(tenant)/(admin)/grading":       FEATURE_KEYS.RESULT_RELEASE,
   "/(tenant)/(admin)/timetable":     FEATURE_KEYS.TIMETABLE,
   "/(tenant)/(admin)/fees":          FEATURE_KEYS.FEE_STRUCTURE,

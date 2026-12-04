@@ -147,6 +147,14 @@ Invoke-Sql 'gmis_tenant_stage' "$p5/tests/verify_0010_guardians_safety.sql" '001
 Invoke-Sql 'gmis_tenant_stage' "$p5/rollback/0010_tenant_guardians_safety_rollback.sql" '0010 rollback'
 Invoke-Sql 'gmis_tenant_stage' "$p5/0010_tenant_guardians_safety.sql" '0010 reapply'
 
+Write-Host '=== 8g. 0011 DAILY ATTENDANCE & BIOMETRIC (TENANT) ==='
+$p6 = 'gmis-app/supabase/migrations/phase6'
+Invoke-Sql 'gmis_tenant_stage' "$p6/0011_tenant_daily_attendance_biometric.sql" '0011 daily attendance & biometric'
+Invoke-Sql 'gmis_tenant_stage' "$p6/0011_tenant_daily_attendance_biometric.sql" '0011 idempotency'
+Invoke-Sql 'gmis_tenant_stage' "$p6/tests/verify_0011_daily_attendance_biometric.sql" '0011 verification (AC-6.1/6.2)'
+Invoke-Sql 'gmis_tenant_stage' "$p6/rollback/0011_tenant_daily_attendance_biometric_rollback.sql" '0011 rollback'
+Invoke-Sql 'gmis_tenant_stage' "$p6/0011_tenant_daily_attendance_biometric.sql" '0011 reapply'
+
 Write-Host '=== 9. 0005 PLATFORM SECURITY HARDENING ==='
 Invoke-Sql 'gmis_platform_stage' "$sec/0005_platform_security_hardening.sql" '0005 platform hardening'
 Invoke-Sql 'gmis_platform_stage' "$sec/0005_platform_security_hardening.sql" '0005 platform hardening idempotency'

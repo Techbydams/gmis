@@ -21,6 +21,7 @@ const MORE_ITEMS: { label: string; icon: IconName; href: string; description: st
   { label: "Teaching Allocations", icon: "user-lecturer", href: "/(tenant)/(admin)/allocations", description: "Class & subject teachers per class" },
   { label: "Rooms",         icon: "nav-timetable",   href: "/(tenant)/(admin)/rooms",        description: "Rooms for clash-free timetables" },
   { label: "Staff Attendance", icon: "nav-attendance", href: "/(tenant)/(admin)/staff-attendance", description: "Daily staff register" },
+  { label: "Attendance Devices", icon: "nav-attendance", href: "/(tenant)/(admin)/attendance-devices", description: "Late cutoff & biometric readers" },
   { label: "Grading",       icon: "academic-gpa",    href: "/(tenant)/(admin)/grading",      description: "Scales, assessments & distinctions" },
   { label: "Results",       icon: "nav-results",   href: "/(tenant)/(admin)/results",       description: "Manage and publish results"        },
   { label: "Timetable",     icon: "nav-timetable", href: "/(tenant)/(admin)/timetable",     description: "Class schedule management"         },

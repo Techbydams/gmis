@@ -135,6 +135,7 @@ export function studentActions(terms: Terms, k12: boolean): StudentAction[] {
 /** "200 Level" for tertiary, the class name as stored (e.g. "JSS 1") for schools. */
 export function cohortLabel(level: string | null | undefined, terms: Terms, k12: boolean): string | null {
   if (!level) return null;
-  if (k12) return String(level);
+  // University-style numeric levels ("100") mean nothing to a pupil; the class name is shown instead.
+  if (k12) return /^\d+$/.test(String(level)) ? null : String(level);
   return /^\d+$/.test(String(level)) ? `${level} ${terms.cohort}` : String(level);
 }

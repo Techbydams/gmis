@@ -50,6 +50,7 @@ interface Student {
   level: string | null; status: string;
   gpa: number | null; cgpa: number | null;
   profile_photo: string | null; department_id: string | null;
+  class_section_id?: string | null;
 }
 
 interface ClassSlot {
@@ -78,6 +79,7 @@ export default function StudentDashboard() {
 
   const [student,    setStudent]    = useState<Student | null>(null);
   const [deptName,   setDeptName]   = useState("");
+  const [className,  setClassName]  = useState("");
   const [period,     setPeriod]     = useState<{ session: string | null; term: string | null }>({ session: null, term: null });
   const [classes,    setClasses]    = useState<ClassSlot[]>([]);
   const [notices,    setNotices]    = useState<Notice[]>([]);
@@ -113,6 +115,7 @@ export default function StudentDashboard() {
       await Promise.allSettled([
         loadPeriod(),
         !k12 && me.department_id ? loadDepartment(me.department_id) : Promise.resolve(),
+        k12 && me.class_section_id ? loadClass(me.class_section_id) : Promise.resolve(),
         loadToday(me.id),
         loadNotices(me.id),
         loadStats(me.id),
@@ -134,6 +137,12 @@ export default function StudentDashboard() {
   const loadDepartment = async (id: string) => {
     const { data } = await db!.from("departments").select("name").eq("id", id).maybeSingle();
     if (data) setDeptName((data as any).name || "");
+  };
+
+  // Schools: the learner's class (e.g. "Primary 4 A") from Phase 2 class sections.
+  const loadClass = async (id: string) => {
+    const { data } = await db!.from("class_sections").select("name").eq("id", id).maybeSingle();
+    if (data) setClassName((data as any).name || "");
   };
 
   const loadToday = async (sid: string) => {
@@ -267,7 +276,7 @@ export default function StudentDashboard() {
   const lessonWord = k12 ? "lesson" : "class";
 
   const periodLine = [period.term, period.session].filter(Boolean).join(" · ");
-  const subLine    = [identifier, k12 ? cohort : deptName || cohort].filter(Boolean).join(" · ");
+  const subLine    = [identifier, k12 ? className || cohort : deptName || cohort].filter(Boolean).join(" · ");
 
   const actions = studentActions(terms, k12).filter((a) => can(a.href)).slice(0, 8);
 
@@ -379,7 +388,7 @@ export default function StudentDashboard() {
     <Section title="Quick actions">
       <View style={styles.actions}>
         {actions.map((a) => (
-          <TouchableOpacity key={a.key} onPress={() => go(a.href)} activeOpacity={0.75} style={[styles.action, { flexBasis: isPhone ? "22%" : "11%" }]}>
+          <TouchableOpacity key={a.key} onPress={() => go(a.href)} activeOpacity={0.75} style={[styles.action, { width: isPhone ? "25%" : "12.5%" }]}>
             <View style={[styles.actionIcon, { backgroundColor: colors.bg.card, borderColor: colors.border.DEFAULT }]}>
               <Icon name={a.icon as IconName} size="md" color={ACCENT} />
             </View>
@@ -519,8 +528,8 @@ const styles = StyleSheet.create({
   tiles:      { flexDirection: "row", flexWrap: "wrap", gap: spacing[3] },
   tile:       { flexGrow: 1, borderWidth: 1, borderRadius: radius.xl, padding: spacing[4], minWidth: 0 },
 
-  actions:    { flexDirection: "row", flexWrap: "wrap", rowGap: spacing[4], columnGap: spacing[2] },
-  action:     { flexGrow: 1, alignItems: "center", maxWidth: 96 },
+  actions:    { flexDirection: "row", flexWrap: "wrap", rowGap: spacing[4], marginHorizontal: -spacing[1] },
+  action:     { alignItems: "center", paddingHorizontal: spacing[1] },
   actionIcon: { width: 52, height: 52, borderRadius: radius.lg, borderWidth: 1, alignItems: "center", justifyContent: "center" },
 
   list:       { borderWidth: 1, borderRadius: radius.xl, overflow: "hidden" },

@@ -84,7 +84,7 @@ Full detail: `GMIS_IMPLEMENTATION_ROADMAP.md`, acceptance criteria: `GMIS_ACCEPT
 | 6 | Daily/biometric attendance, multi-gateway billing | Planned |
 | 7 | Multi-school groups (district / group dashboards, shared templates) | Designed — `GMIS_MULTI_SCHOOL_GROUPS.md` |
 
-Phases 2–4 have **not** been applied to the live ESTAM / platform databases yet (staging only). ESTAM keeps working because every new screen detects missing tables and falls back to the legacy screen or an "upgrade" notice.
+All migrations 0001–0009 are applied to the live databases (ESTAM tenant: 0003, 0004, 0006–0009; platform: 0005) as of 2026-12-04, with backups taken first. Schools still on older schemas keep working because every new screen detects missing tables and falls back to the legacy screen or an "upgrade" notice. Apply future migrations with `scripts/production/apply_live_migrations.ps1` (dry run, then APPLY).
 
 Migrations are numbered, each with a paired `rollback/` script and a `tests/verify_*.sql`:
 
@@ -258,7 +258,6 @@ Unit tests: `node --test --experimental-strip-types lib/grading/engine.test.ts` 
 
 ## Pending (outside the phase plan)
 
-- Apply 0004–0009 to production (ESTAM tenant in order 0003, 0004, 0006–0009; platform 0005) via the runbook, after a UI test on a staging tenant project.
 - Bulk import of students by class/arm code; brief upload at assignment creation; transcript "/ 5.00" label should follow the scale.
 
 - EAS production build: run `eas init`, fill Apple/Google submit credentials in `eas.json`.

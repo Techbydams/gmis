@@ -6,7 +6,7 @@
 // A slow, looping scene behind the sign-in and find-school
 // screens: drifting brand-colour light, a glossy sweep and a
 // faint grid. If a video is dropped at public/media/auth-loop.mp4
-// (poster: public/media/auth-poster.jpg) it plays on top of the
+// it fades in over the
 // gradient; until then the animated gradient is the scene.
 // Honours prefers-reduced-motion. Renders nothing on native.
 // ============================================================
@@ -15,7 +15,6 @@ import { Platform } from "react-native";
 import { brand, marketing } from "@/theme/tokens";
 
 const VIDEO_SRC = "/media/auth-loop.mp4";
-const POSTER_SRC = "/media/auth-poster.jpg";
 
 // Static CSS only (no user or database values).
 const CSS = `
@@ -27,7 +26,7 @@ const CSS = `
 .gab-grid{position:absolute;inset:0;background-image:linear-gradient(${marketing.onBrandFaint} 1px,transparent 1px),linear-gradient(90deg,${marketing.onBrandFaint} 1px,transparent 1px);background-size:56px 56px;opacity:.35;-webkit-mask-image:radial-gradient(80% 70% at 50% 40%,#000 20%,transparent 80%);mask-image:radial-gradient(80% 70% at 50% 40%,#000 20%,transparent 80%)}
 .gab-sheen{position:absolute;inset:-50%;background:linear-gradient(115deg,transparent 42%,${marketing.onBrandFaint} 48%,${marketing.onBrandLine} 50%,${marketing.onBrandFaint} 52%,transparent 58%);animation:gab-sweep 9s ease-in-out infinite}
 .gab-v{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1.2s ease}
-.gab-v.on{opacity:.55}
+.gab-v.on{opacity:.85}
 .gab-veil{position:absolute;inset:0;background:linear-gradient(180deg,transparent 40%,${marketing.sceneDeep} 130%)}
 @keyframes gab-a{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(12vmax,8vmax) scale(1.12)}}
 @keyframes gab-b{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(-10vmax,10vmax) scale(.9)}}
@@ -61,7 +60,6 @@ export function AuthBackdrop() {
         ref={ref}
         className={`gab-v ${video ? "on" : ""}`}
         src={VIDEO_SRC}
-        poster={POSTER_SRC}
         autoPlay
         muted
         loop

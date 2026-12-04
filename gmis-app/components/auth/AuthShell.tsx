@@ -71,9 +71,9 @@ export function AuthShell({
   const glass             = web && {
     backgroundColor: isDark ? marketing.glassDark : marketing.glassLight,
     borderColor:     isDark ? marketing.glassEdgeDark : marketing.glassEdge,
-    backdropFilter:  "blur(28px) saturate(160%)",
-    WebkitBackdropFilter: "blur(28px) saturate(160%)",
-    boxShadow:       `0 30px 80px ${marketing.sceneDeep}`,
+    backdropFilter:  "blur(24px) saturate(180%)",
+    WebkitBackdropFilter: "blur(24px) saturate(180%)",
+    boxShadow:       `inset 0 1px 0 ${isDark ? marketing.glassEdgeDark : marketing.glassShine}, 0 30px 80px ${marketing.sceneDeep}`,
   } as any;
   const schoolName        = tenant?.name || (slug ? `${slug}.gmis.app` : "GMIS");
 

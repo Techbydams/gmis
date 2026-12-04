@@ -313,9 +313,10 @@ export const marketing = {
   // Auth backdrop (animated scene behind sign-in / find-school on web)
   sceneDeep:    "#070b1f",
   sceneMid:     "#101a4a",
-  glassLight:   "rgba(255,255,255,0.84)",
+  glassLight:   "rgba(255,255,255,0.60)",   // sign-in / find-school glass card (scene shows through)
   glassDark:    "rgba(13,19,38,0.78)",
-  glassEdge:    "rgba(255,255,255,0.55)",
+  glassEdge:    "rgba(255,255,255,0.60)",
+  glassShine:   "rgba(255,255,255,0.75)",   // 1px inner top highlight on glass
   glassEdgeDark:"rgba(255,255,255,0.10)",
 } as const;
 

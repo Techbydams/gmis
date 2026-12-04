@@ -44,7 +44,7 @@ export default function Home() {
               </p>
               <div className="gm-hero-ctas">
                 <A href="/contact" className="gm-btn primary lg">Book a demo <Arrow /></A>
-                <A href="/platform" className="gm-btn ghost lg"><Icon name="mk-play" size={18} color="currentColor" />See how it works</A>
+                <A href="/product" className="gm-btn ghost lg"><Icon name="mk-play" size={18} color="currentColor" />See how it works</A>
               </div>
               <div className="gm-hero-meta">
                 <span><Icon name="mk-server" size={16} color={m.blue} />Own portal and database</span>

@@ -2,7 +2,7 @@
 // GMIS — Marketing motion engine (web only)
 // GSAP + ScrollTrigger, lazily imported so static rendering and
 // native bundles never touch `window`. Declarative hooks:
-//   data-reveal[="zoom|left|right|flip"]  fade/slide in on scroll (IntersectionObserver)
+//   data-reveal[="zoom|left|right|flip"]  fade/slide in on scroll (scroll check + CSS)
 //   data-stagger                          reveal children in sequence
 //   data-parallax="0.15"                  scroll-linked drift
 //   data-count="30" data-suffix="+"       count-up when visible
@@ -36,7 +36,7 @@ export const prefersReducedMotion = () =>
 /** Wire every declarative animation inside `root`. Returns a cleanup fn. */
 export async function initMotion(root: HTMLElement, scroller: HTMLElement | Window = window): Promise<() => void> {
   const reduced = prefersReducedMotion();
-  // Reveals run on IntersectionObserver + CSS, not GSAP: they never depend on
+  // Reveals run on a light scroll check + CSS, not GSAP: they never depend on
   // computed scroll positions, so late layout shifts (images, fonts) or a fast
   // fling can never leave a section invisible.
   const stopReveals = wireReveals(root, reduced);
@@ -143,22 +143,38 @@ export async function initMotion(root: HTMLElement, scroller: HTMLElement | Wind
   };
 }
 
-/** Adds `.gm-in` to [data-reveal] elements as they enter the viewport; children of
- *  [data-stagger] get a small cascading delay. Anything already passed is shown at once. */
+/** Adds `.gm-in` to [data-reveal] elements once they reach the viewport; children of
+ *  elements revealed in the same frame cascade slightly. Anything already passed shows at once. */
 function wireReveals(root: HTMLElement, reduced: boolean): () => void {
   const els = Array.from(root.querySelectorAll<HTMLElement>("[data-reveal]"));
-  root.querySelectorAll<HTMLElement>("[data-stagger]").forEach((group) => {
-    group.querySelectorAll<HTMLElement>(":scope > [data-reveal], :scope > * > [data-reveal]")
-      .forEach((el, i) => el.style.setProperty("--rv-d", `${Math.min(i, 8) * 70}ms`));
-  });
   const show = (el: Element) => el.classList.add("gm-in");
-  if (reduced || typeof IntersectionObserver === "undefined") { els.forEach(show); return () => {}; }
-  const io = new IntersectionObserver((entries) => {
-    entries.forEach((e) => {
-      // Visible now, or already scrolled past (fast fling / anchor jump).
-      if (e.isIntersecting || e.boundingClientRect.bottom < 0) { show(e.target); io.unobserve(e.target); }
+  if (reduced) { els.forEach(show); return () => {}; }
+  // One rAF-throttled pass on scroll/resize: anything whose top is above the
+  // fold line is revealed, including elements skipped by a fling or anchor jump.
+  let pending = els;
+  let frame = 0;
+  const check = () => {
+    frame = 0;
+    const line = window.innerHeight * 0.92;
+    let n = 0; // elements appearing together cascade slightly; a lone one shows at once
+    pending = pending.filter((el) => {
+      if (el.getBoundingClientRect().top < line) {
+        el.style.setProperty("--rv-d", `${Math.min(n++, 6) * 60}ms`);
+        show(el);
+        return false;
+      }
+      return true;
     });
-  }, { rootMargin: "0px 0px -8% 0px", threshold: 0.01 });
-  els.forEach((el) => io.observe(el));
-  return () => io.disconnect();
+    if (!pending.length) stop();
+  };
+  const queue = () => { if (!frame) frame = requestAnimationFrame(check); };
+  const stop = () => {
+    window.removeEventListener("scroll", queue);
+    window.removeEventListener("resize", queue);
+    if (frame) cancelAnimationFrame(frame);
+  };
+  window.addEventListener("scroll", queue, { passive: true });
+  window.addEventListener("resize", queue);
+  queue();
+  return stop;
 }

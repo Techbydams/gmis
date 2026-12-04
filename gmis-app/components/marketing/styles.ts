@@ -375,7 +375,7 @@ export const SITE_CSS = `
 .gm-form input:focus,.gm-form select:focus,.gm-form textarea:focus{border-color:var(--c-blue);box-shadow:0 0 0 4px var(--c-blueAlpha16)}
 .gm-badge-soon{font:700 10px/1 var(--font-body);letter-spacing:.08em;text-transform:uppercase;padding:4px 8px;border-radius:var(--r-full);background:var(--c-goldSoft);color:var(--c-goldInk)}
 
-/* ── Reveal system (IntersectionObserver adds .gm-in) ── */
+/* ── Reveal system (motion.ts adds .gm-in) ──────────── */
 .gm-js [data-reveal]{opacity:0;transform:translateY(28px);transition:opacity .7s var(--ease-out) var(--rv-d,0ms),transform .9s var(--ease-out) var(--rv-d,0ms)}
 .gm-js [data-reveal="zoom"]{transform:scale(.95)}
 .gm-js [data-reveal="left"]{transform:translateX(-32px)}

@@ -199,7 +199,7 @@ function Mega({ items, narrow }: { items: MegaItem[]; narrow?: boolean }) {
 }
 
 const MENU: { label: string; href: string; mega?: MegaItem[]; narrow?: boolean }[] = [
-  { label: "Platform", href: "/platform" },
+  { label: "Product", href: "/product" },
   { label: "Features", href: "/features", mega: NAV.features },
   { label: "Solutions", href: "/solutions", mega: NAV.solutions },
   { label: "Who it's for", href: "/for/students", mega: NAV.roles.map((r) => ({ ...r, desc: r.desc })), narrow: true },
@@ -317,7 +317,7 @@ function Footer() {
               <A href={CONTACT.waLink}>WhatsApp · {CONTACT.whatsapp}</A>
             </div>
           </div>
-          {col("Product", [{ href: "/platform", title: "Platform" }, { href: "/features", title: "All features" }, { href: "/security", title: "Security" }, { href: "/pricing", title: "Pricing" }])}
+          {col("Product", [{ href: "/product", title: "How GMIS works" }, { href: "/features", title: "All features" }, { href: "/security", title: "Security" }, { href: "/pricing", title: "Pricing" }])}
           {col("Features", NAV.features.slice(0, 5))}
           {col("Solutions", NAV.solutions)}
           {col("Company", [{ href: "/resources", title: "Resources & FAQ" }, { href: "/contact", title: "Contact & demo" }, { href: "/register", title: "Apply to onboard" }, { href: "/find-school", title: "Find your school" }])}

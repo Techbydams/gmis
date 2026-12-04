@@ -1,6 +1,6 @@
 // ============================================================
 // GMIS — Platform (the whole system explained)
-// Route: /platform
+// Route: /product (renamed from /platform so it never looks like the admin console)
 // ============================================================
 
 /* · · · · · · · · · · · · · · · · · · · · · · · · · · · · ·

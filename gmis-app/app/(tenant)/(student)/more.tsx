@@ -17,6 +17,7 @@ import { layout }    from "@/styles/shared";
 const MORE_ITEMS: { label: string; icon: IconName; href: string; description: string }[] = [
   { label: "My Profile",     icon: "user-student",    href: "/(tenant)/(student)/profile",       description: "View & edit your profile"          },
   { label: "Notifications",  icon: "ui-bell",         href: "/(tenant)/(student)/notifications", description: "View all school notifications"     },
+  { label: "Report Cards",   icon: "academic-result", href: "/(tenant)/(student)/report-cards",  description: "Termly report cards (PDF)"         },
   { label: "Timetable",      icon: "nav-timetable",   href: "/(tenant)/(student)/timetable",     description: "View your class schedule"          },
   { label: "Courses",        icon: "nav-courses",     href: "/(tenant)/(student)/courses",       description: "Register & manage courses"         },
   { label: "Course Form",    icon: "action-print",    href: "/(tenant)/(student)/course-form",   description: "Print your course registration form"},

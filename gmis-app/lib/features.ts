@@ -39,6 +39,7 @@ export const FEATURE_KEYS = {
 export const ROUTE_FEATURE_MAP: Record<string, string> = {
   // Student
   "/(tenant)/(student)/results":     FEATURE_KEYS.RESULTS,
+  "/(tenant)/(student)/report-cards": FEATURE_KEYS.RESULTS,
   "/(tenant)/(student)/transcript":  FEATURE_KEYS.RESULTS,
   "/(tenant)/(student)/timetable":   FEATURE_KEYS.TIMETABLE,
   "/(tenant)/(student)/payments":    FEATURE_KEYS.PAYMENTS,
@@ -57,6 +58,7 @@ export const ROUTE_FEATURE_MAP: Record<string, string> = {
   "/(tenant)/(lecturer)/courses":    FEATURE_KEYS.COURSE_MANAGEMENT,
   "/(tenant)/(lecturer)/students":   FEATURE_KEYS.STUDENT_VIEW,
   "/(tenant)/(lecturer)/results":    FEATURE_KEYS.RESULT_UPLOAD,
+  "/(tenant)/(lecturer)/my-class":   FEATURE_KEYS.RESULT_UPLOAD,
   "/(tenant)/(lecturer)/attendance": FEATURE_KEYS.ATTENDANCE,
   "/(tenant)/(lecturer)/handouts":   FEATURE_KEYS.HANDOUTS,
   "/(tenant)/(lecturer)/timetable":  FEATURE_KEYS.TIMETABLE,
@@ -67,6 +69,8 @@ export const ROUTE_FEATURE_MAP: Record<string, string> = {
   "/(tenant)/(admin)/academic":      FEATURE_KEYS.COURSE_MANAGEMENT,
   "/(tenant)/(admin)/structure":     FEATURE_KEYS.COURSE_MANAGEMENT,
   "/(tenant)/(admin)/results":       FEATURE_KEYS.RESULT_RELEASE,
+  "/(tenant)/(admin)/report-cards":  FEATURE_KEYS.RESULT_RELEASE,
+  "/(tenant)/(admin)/promotions":    FEATURE_KEYS.RESULT_RELEASE,
   "/(tenant)/(admin)/grading":       FEATURE_KEYS.RESULT_RELEASE,
   "/(tenant)/(admin)/timetable":     FEATURE_KEYS.TIMETABLE,
   "/(tenant)/(admin)/fees":          FEATURE_KEYS.FEE_STRUCTURE,
@@ -77,6 +81,7 @@ export const ROUTE_FEATURE_MAP: Record<string, string> = {
   "/(tenant)/(admin)/payment-gateway": FEATURE_KEYS.PAYSTACK_CONFIG,
   // Parent
   "/(tenant)/(parent)/results":      FEATURE_KEYS.RESULTS,
+  "/(tenant)/(parent)/report-cards": FEATURE_KEYS.RESULTS,
   "/(tenant)/(parent)/payments":     FEATURE_KEYS.PAYMENTS,
   "/(tenant)/(parent)/attendance":   FEATURE_KEYS.ATTENDANCE,
   "/(tenant)/(parent)/calendar":     FEATURE_KEYS.CALENDAR,

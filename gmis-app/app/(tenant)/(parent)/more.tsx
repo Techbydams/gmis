@@ -21,6 +21,7 @@ import { layout }    from "@/styles/shared";
 
 const MORE_ITEMS: { label: string; icon: IconName; href: string; description: string }[] = [
   { label: "Results",           icon: "nav-results",    href: "/(tenant)/(parent)/results",    description: "View ward's academic results"     },
+  { label: "Report Cards",      icon: "academic-result", href: "/(tenant)/(parent)/report-cards", description: "Termly report cards (PDF)"       },
   { label: "Fee Status",        icon: "nav-payments",   href: "/(tenant)/(parent)/payments",   description: "Check payment history & status"  },
   { label: "Attendance",        icon: "nav-attendance", href: "/(tenant)/(parent)/attendance", description: "Track ward's attendance record"   },
   { label: "Academic Calendar", icon: "nav-calendar",   href: "/(tenant)/(parent)/calendar",   description: "School events & exam timetable"  },

@@ -29,6 +29,7 @@ import { getInitials }   from "@/lib/helpers";
 const MORE_ITEMS: { label: string; icon: IconName; href: string; description: string }[] = [
   { label: "My Courses",    icon: "nav-courses",    href: "/(tenant)/(lecturer)/courses",    description: "View your assigned courses"         },
   { label: "Upload Results",icon: "action-upload",  href: "/(tenant)/(lecturer)/results",    description: "Enter and submit student grades"    },
+  { label: "My Class",      icon: "nav-students",   href: "/(tenant)/(lecturer)/my-class",   description: "Class roster, report cards & comments" },
   { label: "QR Attendance", icon: "nav-attendance", href: "/(tenant)/(lecturer)/attendance", description: "Take attendance manually or by QR"  },
   { label: "Student List",  icon: "nav-students",   href: "/(tenant)/(lecturer)/students",   description: "View enrolled students"             },
   { label: "Timetable",     icon: "nav-timetable",  href: "/(tenant)/(lecturer)/timetable",  description: "View your teaching schedule"        },

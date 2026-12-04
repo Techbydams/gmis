@@ -16,6 +16,9 @@ import { layout }    from "@/styles/shared";
 
 const MORE_ITEMS: { label: string; icon: IconName; href: string; description: string }[] = [
   { label: "School Structure", icon: "academic-faculty", href: "/(tenant)/(admin)/structure", description: "Stages, classes, arms, subjects & templates" },
+  { label: "Report Cards",  icon: "academic-result", href: "/(tenant)/(admin)/report-cards", description: "Generate, comment, publish & print" },
+  { label: "Promotions",    icon: "ui-forward",      href: "/(tenant)/(admin)/promotions",   description: "End-of-year promotion & graduation" },
+  { label: "Grading",       icon: "academic-gpa",    href: "/(tenant)/(admin)/grading",      description: "Scales, assessments & distinctions" },
   { label: "Results",       icon: "nav-results",   href: "/(tenant)/(admin)/results",       description: "Manage and publish results"        },
   { label: "Timetable",     icon: "nav-timetable", href: "/(tenant)/(admin)/timetable",     description: "Class schedule management"         },
   { label: "Fees",          icon: "nav-fees",      href: "/(tenant)/(admin)/fees",          description: "Fee structure & payments"          },

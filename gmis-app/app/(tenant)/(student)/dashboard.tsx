@@ -32,6 +32,7 @@ import { Text, SkeletonDashboard } from "@/components/ui";
 import { useAutoLoad } from "@/lib/useAutoLoad";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { AppShell } from "@/components/layout";
+import { StudentStatusStrip } from "@/components/dashboard/StudentStatusStrip";
 import { useTheme }      from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
 import { useTerminology } from "@/hooks/useTerminology";
@@ -85,6 +86,8 @@ export default function StudentDashboard() {
   const [notices,    setNotices]    = useState<Notice[]>([]);
   const [stats,      setStats]      = useState({ units: 0, paidFees: 0, totalFees: 0, attendance: -1 });
   const [report,     setReport]     = useState<LatestReport | null>(null);
+  // Schools with the fee ledger show the real balance in the status strip, so the count tile hides.
+  const [hasLedger,  setHasLedger]  = useState(false);
   const [loading,    setLoading]    = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error,      setError]      = useState<string | null>(null);
@@ -173,6 +176,10 @@ export default function StudentDashboard() {
       db!.from("fee_structure").select("*", { count: "exact", head: true }).eq("is_active", true),
       db!.from("attendance_records").select("status").eq("student_id", sid),
     ]);
+    if (can(STUDENT_ROUTES.payments)) {
+      const { error: lErr } = await db!.rpc("get_student_ledger", { p_student_id: sid });
+      setHasLedger(!lErr);
+    }
     let attendance = -1;
     if (att.status === "fulfilled" && att.value.data?.length) {
       const rows = att.value.data as any[];
@@ -296,7 +303,7 @@ export default function StudentDashboard() {
     tone: stats.attendance < 0 ? undefined : stats.attendance >= 75 ? "good" : "warn", href: STUDENT_ROUTES.timetable });
   tiles.push({ key: "units", label: terms.unitPlural, value: String(stats.units),
     hint: k12 ? "Taking this term" : "Registered", href: k12 ? STUDENT_ROUTES.timetable : STUDENT_ROUTES.courses });
-  if (can(STUDENT_ROUTES.payments)) {
+  if (can(STUDENT_ROUTES.payments) && !hasLedger) {
     const allPaid = stats.totalFees > 0 && stats.paidFees >= stats.totalFees;
     tiles.push({ key: "fees", label: "Fees", value: stats.totalFees === 0 ? "—" : allPaid ? "Paid" : `${stats.paidFees}/${stats.totalFees}`,
       hint: stats.totalFees === 0 ? "Nothing due" : allPaid ? "All items settled" : "Items paid",
@@ -370,6 +377,8 @@ export default function StudentDashboard() {
       )}
     </TouchableOpacity>
   );
+
+  const status = student ? <StudentStatusStrip db={db as any} studentId={student.id} /> : null;
 
   const snapshot = (
     <View style={styles.tiles}>
@@ -504,11 +513,11 @@ export default function StudentDashboard() {
       >
         {twoCol ? (
           <View style={[layout.row, { alignItems: "flex-start", gap: spacing[6] }]}>
-            <View style={{ flex: 3, gap: spacing[6] }}>{hero}{snapshot}{quick}{schedule}</View>
+            <View style={{ flex: 3, gap: spacing[6] }}>{hero}{status}{snapshot}{quick}{schedule}</View>
             <View style={{ flex: 2, gap: spacing[6] }}>{reportCard}{noticeList}</View>
           </View>
         ) : (
-          <View style={{ gap: spacing[6] }}>{hero}{snapshot}{quick}{reportCard}{schedule}{noticeList}</View>
+          <View style={{ gap: spacing[6] }}>{hero}{status}{snapshot}{quick}{reportCard}{schedule}{noticeList}</View>
         )}
       </ScrollView>
     </AppShell>

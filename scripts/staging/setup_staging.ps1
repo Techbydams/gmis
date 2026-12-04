@@ -38,7 +38,10 @@ $steps = @(
   @("$m/phase5/0010_tenant_guardians_safety.sql", '0010'),
   @('scripts/staging/staging_platform_shim.sql', 'platform stand-in')
 )
+$hasBaseline = ((& $psql $dbUri -tAc "select to_regclass('public.students') is not null") -join '').Trim() -eq 't'
 foreach ($s in $steps) {
+  # The original baseline is not re-runnable once later migrations reshape it.
+  if ($hasBaseline -and $s[1] -in @('tenant baseline', '0001')) { Write-Host "SKIP $($s[1]) (already installed)"; continue }
   & $psql $dbUri -v ON_ERROR_STOP=1 -q -f (Join-Path $root $s[0]) | Out-Null
   if ($LASTEXITCODE -ne 0) { throw "FAILED at $($s[1])" }
   Write-Host "OK  $($s[1])"

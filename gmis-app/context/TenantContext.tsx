@@ -125,6 +125,16 @@ async function fetchEntitlements(
   return { masterFeatures, disabledModules, features, featuresLoaded, config };
 }
 
+// org_public with the 0013 access columns; falls back to the pre-0013 shape.
+const ORG_PUBLIC_BASE = "id, name, slug, logo_url, supabase_url, supabase_anon_key, status";
+async function selectOrgPublic(slug: string) {
+  const full = await supabase.from("org_public")
+    .select(`${ORG_PUBLIC_BASE}, portal_access, plan_max_students, plan_max_staff`)
+    .eq("slug", slug).maybeSingle();
+  if (!full.error) return full;
+  return supabase.from("org_public").select(ORG_PUBLIC_BASE).eq("slug", slug).maybeSingle();
+}
+
 const PHASE2_CONFIG_COLUMNS =
   "institution_category, enabled_stages, country_code, currency_code, currency_minor_units, " +
   "locale, timezone, default_language, date_format, terminology_overrides";
@@ -225,6 +235,8 @@ export function TenantProvider({ children }: { children: ReactNode }) {
       disabledModules:   preloadedDisabled,
       featuresLoaded:    Boolean(cachedAny.featuresLoaded),
       config:            preloadedConfig,
+      portalAccess:      org.portal_access === "restricted" ? "restricted" : "open",
+      planLimits:        { maxStudents: org.plan_max_students ?? null, maxStaff: org.plan_max_staff ?? null },
     });
     setSlug(org.slug);
     setError(null);
@@ -251,11 +263,7 @@ export function TenantProvider({ children }: { children: ReactNode }) {
         if (cached._ts && Date.now() - cached._ts < ORG_CACHE_TTL) {
           await setTenantFromOrg(cached);
           setLoading(false);
-          supabase
-            .from("org_public")
-            .select("id, name, slug, logo_url, supabase_url, supabase_anon_key, status")
-            .eq("slug", cleanSlug)
-            .maybeSingle()
+          selectOrgPublic(cleanSlug)
             .then(async ({ data: fresh }) => {
               if (fresh) {
                 const c = getTenantClient((fresh as any).supabase_url, (fresh as any).supabase_anon_key, cleanSlug);
@@ -271,11 +279,7 @@ export function TenantProvider({ children }: { children: ReactNode }) {
 
     // Slow path: DB query via org_public + entitlements
     try {
-      const { data: org, error: orgError } = await supabase
-        .from("org_public")
-        .select("id, name, slug, logo_url, supabase_url, supabase_anon_key, status")
-        .eq("slug", cleanSlug)
-        .maybeSingle();
+      const { data: org, error: orgError } = await selectOrgPublic(cleanSlug);
 
       if (orgError) {
         console.error("TenantContext loadTenant error:", orgError);

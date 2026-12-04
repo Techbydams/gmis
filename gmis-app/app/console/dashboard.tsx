@@ -1,6 +1,6 @@
 // ============================================================
 // GMIS — Platform Console
-// Route: /platform/dashboard (master DB via `supabase`, never a tenant client)
+// Route: /console/dashboard (master DB via `supabase`, never a tenant client)
 // Sections: Overview · Applications · Provisioning · Legacy pending ·
 //           Schools · Features · Tenant health · Billing ·
 //           Categories · Templates
@@ -39,7 +39,20 @@ import {
   fetchTemplatesAdmin,
   fetchTenantHealthChecks,
   writePlatformAuditLog,
+  fetchSubscriptions,
+  fetchBillingEvents,
+  fetchPlansAdmin,
+  setOrgAccessRpc,
+  recordManualSubscriptionRpc,
+  type AccessMode,
+  type BillingEventRow,
+  type OrgSubscriptionRow,
+  type PlanAdminRow,
 } from "@/lib/phase1/api";
+import {
+  AccessModePicker, RecordPaymentDialog, SubscriptionSummary, SUB_STATUS_VARIANT, accessModeOf, money,
+} from "@/components/platform/AccessControl";
+import { PlansPanel } from "@/components/platform/PlansPanel";
 import { isTrustedDocumentUrl } from "@/lib/phase1/documents";
 import { PLATFORM_LOGIN } from "@/lib/phase1/routes";
 import type {
@@ -72,7 +85,7 @@ type ProvJob = ProvisioningJobRow & {
 type Tab =
   | "overview" | "applications" | "provisioning" | "pending"
   | "schools" | "features" | "health" | "billing"
-  | "categories" | "templates";
+  | "categories" | "templates" | "plans";
 
 const ATTENTION_STATUSES = ["submitted", "under_review", "info_required", "approved", "provision_failed"];
 
@@ -110,6 +123,11 @@ export default function PlatformConsole() {
   const [templates,    setTemplates]    = useState<AcademicStructureTemplate[]>([]);
   const [healthChecks, setHealthChecks] = useState<TenantHealthCheckRow[]>([]);
   const [confirm,      setConfirm]      = useState<ConfirmRequest | null>(null);
+  // 0013 — null subs = platform DB without subscriptions yet (billing UI hidden)
+  const [subs,         setSubs]         = useState<OrgSubscriptionRow[] | null>(null);
+  const [events,       setEvents]       = useState<BillingEventRow[]>([]);
+  const [plans,        setPlans]        = useState<PlanAdminRow[]>([]);
+  const [recordFor,    setRecordFor]    = useState<Org | null>(null);
   const [toast,        setToast]        = useState<{ msg: string; ok?: boolean } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -124,7 +142,7 @@ export default function PlatformConsole() {
   const loadData = useCallback(async (isRefresh = false) => {
     if (!isRefresh) setLoading(true);
     try {
-      const [orgsRes, featRes, appsRes, jobsRes, catsRes, tplsRes, hcRes] = await Promise.allSettled([
+      const [orgsRes, featRes, appsRes, jobsRes, catsRes, tplsRes, hcRes, subsRes, evRes, plansRes] = await Promise.allSettled([
         fetchSafeOrganizations(),
         supabase.from("features").select("id, key, label, category").order("category"),
         fetchPlatformApplications(),
@@ -132,7 +150,13 @@ export default function PlatformConsole() {
         fetchCategoriesAdmin(),
         fetchTemplatesAdmin(),
         fetchTenantHealthChecks(),
+        fetchSubscriptions(),
+        fetchBillingEvents(),
+        fetchPlansAdmin(),
       ]);
+      if (subsRes.status === "fulfilled") setSubs(subsRes.value);
+      if (evRes.status === "fulfilled") setEvents(evRes.value);
+      if (plansRes.status === "fulfilled") setPlans(plansRes.value);
       if (orgsRes.status === "fulfilled") setOrgs(orgsRes.value);
       if (featRes.status === "fulfilled" && featRes.value.data) setFeatures(featRes.value.data as Feature[]);
       if (appsRes.status === "fulfilled") setApplications(appsRes.value);
@@ -157,13 +181,57 @@ export default function PlatformConsole() {
 
   // ── Derived ───────────────────────────────────────────────
   const liveOrgs     = useMemo(() => orgs.filter((o) => o.status === "approved"), [orgs]);
-  const lockedOrgs   = useMemo(() => orgs.filter((o) => o.status === "locked"), [orgs]);
+  const lockedOrgs   = useMemo(() => orgs.filter((o) => o.status === "locked" || o.access_override === "locked"), [orgs]);
   const pendingOrgs  = useMemo(() => orgs.filter((o) => o.status === "pending"), [orgs]);
   const attention    = useMemo(() => applications.filter((a) => ATTENTION_STATUSES.includes(a.status)), [applications]);
   const failedJobs   = useMemo(() => provJobs.filter((j) => j.status === "failed").length, [provJobs]);
 
+  const has0013   = subs !== null;
+  const subFor    = (orgId: string) => subs?.find((s) => s.org_id === orgId) ?? null;
+  const planFor   = (id?: string | null) => (id ? plans.find((p) => p.id === id) ?? null : null);
+
+  const failMsg = (e: unknown) =>
+    e instanceof Error && e.message === "mfa_required" ? t("platform.mfa.required") : t("platform.toast.failed");
+
   // ── Actions (all confirmed first) ─────────────────────────
+  // 0013: the master decision. Automatic = payment decides; Always open; Locked.
+  const askAccess = (org: Org, mode: AccessMode) => {
+    const label = t(`platform.access.${mode}`);
+    setConfirm({
+      title:        t("platform.access.confirm_title", { name: org.name, mode: label }),
+      message:      t("platform.access.confirm_body"),
+      confirmLabel: label,
+      tone:         mode === "locked" ? "danger" : mode === "open" ? "success" : "primary",
+      icon:         mode === "locked" ? "status-locked" : mode === "open" ? "status-unlocked" : "mk-wallet",
+      confirmText:  mode === "locked" ? org.slug : undefined,
+      reasonLabel:  mode === "auto" ? undefined : t("platform.access.reason"),
+      onConfirm: async (reason) => {
+        try {
+          await setOrgAccessRpc(org.id, mode, reason);
+          showToast(t("platform.access.saved", { name: org.name }), mode !== "locked");
+          setSelected(null);
+          loadData(true);
+        } catch (e) { showToast(failMsg(e)); }
+      },
+    });
+  };
+
+  const recordPayment = async (org: Org, p: { planId: string; cycles: number; reference: string }) => {
+    try {
+      const r = await recordManualSubscriptionRpc({ orgId: org.id, ...p });
+      showToast(t("platform.sub.recorded", { name: org.name, date: formatDate(r.paid_until) }), true);
+      setSelected(null);
+      loadData(true);
+    } catch (e) { showToast(failMsg(e)); }
+  };
+
+  // Lock button: 0013 platforms use the access override; older ones (or a
+  // school locked the legacy way, status = 'locked') use the status column.
   const askLock = (org: Org) => {
+    if (has0013 && org.status === "approved") {
+      askAccess(org, org.access_override === "locked" ? "auto" : "locked");
+      return;
+    }
     const locking = org.status !== "locked";
     setConfirm({
       title:        t(locking ? "platform.lock.title" : "platform.unlock.title", { name: org.name }),
@@ -273,7 +341,8 @@ export default function PlatformConsole() {
     { id: "features",     label: t("platform.nav.features"),     icon: "mk-options" },
     { id: "health",       label: t("platform.nav.health"),       icon: "mk-pulse" },
     { id: "billing",      label: t("platform.nav.billing"),      icon: "mk-wallet" },
-    { id: "categories",   label: t("platform.nav.categories"),   icon: "mk-layers",     group: t("platform.group.setup") },
+    ...(has0013 ? [{ id: "plans" as Tab, label: t("platform.nav.plans"), icon: "mk-receipt" as const, group: t("platform.group.setup") }] : []),
+    { id: "categories",   label: t("platform.nav.categories"),   icon: "mk-layers",     ...(has0013 ? {} : { group: t("platform.group.setup") }) },
     { id: "templates",    label: t("platform.nav.templates"),    icon: "academic-faculty" },
   ];
   const current = nav.find((n) => n.id === tab) ?? nav[0];
@@ -363,20 +432,18 @@ export default function PlatformConsole() {
               )}
 
               {tab === "billing" && (
-                <>
-                  <PageHead title={t("platform.billing.title")} subtitle={t("platform.billing.subtitle")} />
-                  <View style={styles.stats}>
-                    <StatCard icon="mk-globe"   label={t("platform.stat.live")}    value={liveOrgs.length} color="success" />
-                    <StatCard icon="mk-receipt" label={t("platform.stat.overdue")} value={orgs.filter((o) => o.payment_status === "overdue").length} color="error" />
-                    <StatCard icon="mk-layers"  label={t("platform.stat.total")}   value={orgs.length} color="primary" />
-                  </View>
-                  <Card padding="none">
-                    {orgs.length === 0 ? <EmptyState title={t("platform.schools.empty")} /> : orgs.map((org, i) => (
-                      <OrgRow key={org.id} org={org} last={i === orgs.length - 1} onView={() => setSelected(org)} onLock={() => askLock(org)}
-                        extra={<Badge label={org.payment_status ? titleCase(org.payment_status) : "—"} variant={PAY_STATUS[org.payment_status ?? ""] ?? "gray"} size="xs" />} />
-                    ))}
-                  </Card>
-                </>
+                <BillingSection
+                  orgs={orgs}
+                  subs={subs}
+                  events={events}
+                  plans={plans}
+                  onView={setSelected}
+                  onLock={askLock}
+                />
+              )}
+
+              {tab === "plans" && (
+                <PlansPanel adminId={adminId} plans={plans} onRefresh={() => loadData(true)} onToast={(m, ok) => showToast(m, Boolean(ok))} />
               )}
             </>
           )}
@@ -389,6 +456,20 @@ export default function PlatformConsole() {
         onApprove={(o) => askApprove(o)}
         onReject={(o) => askReject(o)}
         onLock={(o) => askLock(o)}
+        billing={has0013 && selected ? {
+          sub:      subFor(selected.id),
+          plan:     planFor(subFor(selected.id)?.plan_id ?? selected.plan_id),
+          onAccess: (m) => askAccess(selected, m),
+          onRecord: () => setRecordFor(selected),
+        } : undefined}
+      />
+      <RecordPaymentDialog
+        visible={!!recordFor}
+        orgName={recordFor?.name ?? ""}
+        plans={plans}
+        defaultPlanId={recordFor ? (subFor(recordFor.id)?.plan_id ?? recordFor.plan_id) : null}
+        onClose={() => setRecordFor(null)}
+        onSubmit={(p) => recordPayment(recordFor!, p)}
       />
       <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
     </PlatformShell>
@@ -657,7 +738,8 @@ function OrgRow({ org, last, onView, onLock, extra, compact }: {
 }) {
   const { t } = useT();
   const { colors } = useTheme();
-  const canLock = org.status === "approved" || org.status === "locked";
+  const canLock  = org.status === "approved" || org.status === "locked";
+  const isLocked = org.status === "locked" || org.access_override === "locked";
   return (
     <View style={[styles.listRow, { borderBottomColor: colors.border.subtle, borderBottomWidth: last ? 0 : 1 }]}>
       <OrgAvatar org={org} size={compact ? 34 : 40} />
@@ -668,13 +750,13 @@ function OrgRow({ org, last, onView, onLock, extra, compact }: {
       </TouchableOpacity>
       <View style={styles.rowActions}>
         {extra}
-        <StatusChip status={org.status} />
+        <StatusChip status={isLocked ? "locked" : org.status} />
         {!compact && <Button label={t("platform.action.view")} size="xs" variant="ghost" onPress={onView} />}
         {!compact && canLock && (
           <Button
-            label={t(org.status === "locked" ? "platform.unlock.action" : "platform.lock.action")}
+            label={t(isLocked ? "platform.unlock.action" : "platform.lock.action")}
             size="xs"
-            variant={org.status === "locked" ? "success" : "danger"}
+            variant={isLocked ? "success" : "danger"}
             onPress={onLock}
           />
         )}
@@ -713,8 +795,9 @@ function PendingOrgCard({ org, onView, onApprove, onReject }: { org: Org; onView
   );
 }
 
-function OrgDetailSheet({ org, onClose, onApprove, onReject, onLock }: {
+function OrgDetailSheet({ org, onClose, onApprove, onReject, onLock, billing }: {
   org: Org | null; onClose: () => void; onApprove: (o: Org) => void; onReject: (o: Org) => void; onLock: (o: Org) => void;
+  billing?: { sub: OrgSubscriptionRow | null; plan: PlanAdminRow | null; onAccess: (m: AccessMode) => void; onRecord: () => void };
 }) {
   const { t } = useT();
   const { colors } = useTheme();
@@ -748,6 +831,17 @@ function OrgDetailSheet({ org, onClose, onApprove, onReject, onLock }: {
           <StatusChip status={org.status} />
 
           <ScrollView style={styles.sheetBody} showsVerticalScrollIndicator={false}>
+            {billing && org.status === "approved" && (
+              <View style={styles.billingBlock}>
+                <Text variant="micro" color="muted" weight="bold" style={styles.groupLabel}>{t("platform.access.title").toUpperCase()}</Text>
+                <AccessModePicker value={accessModeOf(org.access_override)} onPick={billing.onAccess} />
+                {!!org.access_reason && <Text variant="micro" color="muted">{org.access_reason}</Text>}
+                <Text variant="micro" color="muted" weight="bold" style={styles.groupLabel}>{t("platform.sub.title").toUpperCase()}</Text>
+                <SubscriptionSummary sub={billing.sub} plan={billing.plan} />
+                <Button label={t("platform.sub.record")} variant="ghost" size="sm" iconLeft="mk-receipt" onPress={billing.onRecord} />
+              </View>
+            )}
+
             {rows.map(([k, v]) => (
               <View key={k} style={[styles.detailRow, { borderBottomColor: colors.border.subtle }]}>
                 <Text variant="caption" color="muted">{k}</Text>
@@ -781,7 +875,7 @@ function OrgDetailSheet({ org, onClose, onApprove, onReject, onLock }: {
                 <Button label={t("platform.reject.action")} variant="danger" onPress={() => onReject(org)} />
               </>
             )}
-            {(org.status === "approved" || org.status === "locked") && (
+            {(org.status === "locked" || (org.status === "approved" && !billing)) && (
               <Button
                 label={t(org.status === "locked" ? "platform.unlock.action" : "platform.lock.action")}
                 variant={org.status === "locked" ? "success" : "danger"}
@@ -793,6 +887,84 @@ function OrgDetailSheet({ org, onClose, onApprove, onReject, onLock }: {
         </FadeIn>
       </View>
     </Modal>
+  );
+}
+
+function BillingSection({ orgs, subs, events, plans, onView, onLock }: {
+  orgs: Org[]; subs: OrgSubscriptionRow[] | null; events: BillingEventRow[]; plans: PlanAdminRow[];
+  onView: (o: Org) => void; onLock: (o: Org) => void;
+}) {
+  const { t } = useT();
+  const { colors } = useTheme();
+  const { isDesktop } = useResponsive();
+  const live = orgs.filter((o) => o.status === "approved");
+  const subOf = (id: string) => subs?.find((s) => s.org_id === id) ?? null;
+  const since = Date.now() - 30 * 24 * 3600 * 1000;
+  // Revenue per currency (never mix currencies in one total).
+  const revenue = new Map<string, number>();
+  for (const e of events) {
+    if (e.outcome !== "processed" || !e.amount_minor || !e.currency_code) continue;
+    if (!/charge\.success|manual\.payment/.test(e.event) || new Date(e.received_at).getTime() < since) continue;
+    revenue.set(e.currency_code, (revenue.get(e.currency_code) ?? 0) + e.amount_minor);
+  }
+  const unitsFor = (cur: string) => plans.find((p) => p.currency_code === cur)?.currency_minor_units ?? 2;
+  const paying   = subs ? subs.filter((s) => ["active", "attention", "non_renewing"].includes(s.status)).length : 0;
+  const failing  = subs ? subs.filter((s) => s.status === "attention").length : 0;
+  const unpaid   = live.filter((o) => !o.access_override && !["active", "attention", "non_renewing"].includes(subOf(o.id)?.status ?? "none")).length;
+
+  return (
+    <>
+      <PageHead title={t("platform.billing.title")} subtitle={t("platform.billing.subtitle")} />
+      <View style={styles.stats}>
+        <FadeIn style={styles.statCell}><StatCard icon="mk-wallet"  label={t("platform.sub.status.active")}    value={paying}  color="success" /></FadeIn>
+        <FadeIn style={styles.statCell} delay={70}><StatCard icon="status-warning" label={t("platform.sub.status.attention")} value={failing} color="warning" /></FadeIn>
+        <FadeIn style={styles.statCell} delay={140}><StatCard icon="status-locked" label={t("platform.sub.status.none")} value={unpaid} color="error" /></FadeIn>
+        {[...revenue.entries()].map(([cur, minor], i) => (
+          <FadeIn key={cur} style={styles.statCell} delay={210 + i * 70}>
+            <StatCard icon="mk-trending" label={`${t("platform.billing.revenue")} · ${cur}`} value={money(minor, cur, unitsFor(cur))} color="brand" />
+          </FadeIn>
+        ))}
+      </View>
+
+      <View style={[styles.split, isDesktop && styles.splitRow]}>
+        <Card padding="none" style={styles.fill}>
+          {live.length === 0 ? <EmptyState title={t("platform.schools.empty")} /> : live.map((org, i) => {
+            const s = subOf(org.id);
+            const mode = org.access_override === "open" ? t("platform.access.open") : org.access_override === "locked" ? t("platform.access.locked") : t("platform.access.auto");
+            return (
+              <OrgRow key={org.id} org={org} last={i === live.length - 1} onView={() => onView(org)} onLock={() => onLock(org)}
+                extra={
+                  <>
+                    <Badge label={mode} variant={org.access_override === "locked" ? "red" : org.access_override === "open" ? "blue" : "gray"} size="xs" />
+                    {subs && <Badge label={t(`platform.sub.status.${s?.status ?? "none"}`)} variant={SUB_STATUS_VARIANT[s?.status ?? "none"] ?? "gray"} size="xs" />}
+                    {!subs && <Badge label={org.payment_status ? titleCase(org.payment_status) : "—"} variant={PAY_STATUS[org.payment_status ?? ""] ?? "gray"} size="xs" />}
+                  </>
+                } />
+            );
+          })}
+        </Card>
+
+        {subs && (
+          <Card padding="none" style={isDesktop ? styles.eventsCol : undefined}>
+            <SectionHead title={t("platform.billing.events")} />
+            {events.length === 0 ? <EmptyState icon="mk-receipt" title={t("platform.billing.no_events")} /> : events.slice(0, 15).map((e, i, arr) => {
+              const org = orgs.find((o) => o.id === e.org_id);
+              return (
+                <View key={e.id} style={[styles.listRow, { borderBottomColor: colors.border.subtle, borderBottomWidth: i < arr.length - 1 ? 1 : 0 }]}>
+                  <Icon name={e.outcome === "processed" ? "status-success" : e.outcome === "rejected" ? "status-error" : "status-info"} size="sm"
+                    color={e.outcome === "processed" ? colors.status.success : e.outcome === "rejected" ? colors.status.error : colors.text.muted} />
+                  <View style={styles.fill}>
+                    <Text variant="caption" weight="semibold" color="primary" numberOfLines={1}>{org?.name ?? e.event}</Text>
+                    <Text variant="micro" color="muted" numberOfLines={1}>{e.event} · {formatDate(e.received_at)}</Text>
+                  </View>
+                  {!!e.amount_minor && <Text variant="caption" weight="semibold" color="primary">{money(e.amount_minor, e.currency_code, unitsFor(e.currency_code ?? ""))}</Text>}
+                </View>
+              );
+            })}
+          </Card>
+        )}
+      </View>
+    </>
   );
 }
 
@@ -865,6 +1037,8 @@ const styles = StyleSheet.create({
   detailRow:   { flexDirection: "row", justifyContent: "space-between", gap: spacing[4], paddingVertical: spacing[2], borderBottomWidth: 1 },
   detailValue: { flexShrink: 1, textAlign: "right" },
   docRow:      { flexDirection: "row", alignItems: "center", gap: spacing[2], padding: spacing[3], borderRadius: radius.lg, marginBottom: spacing[2] },
+  billingBlock:{ gap: spacing[2], marginBottom: spacing[3] },
+  eventsCol:   { width: 380 },
   sheetActions:{ flexDirection: "row", flexWrap: "wrap", gap: spacing[2], justifyContent: "flex-end" },
   toast: {
     position: "absolute", top: spacing[3], left: spacing[3], right: spacing[3], zIndex: 50,

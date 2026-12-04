@@ -1,8 +1,8 @@
 // ============================================================
 // GMIS — Platform admin guard
-// Routes: /platform/login, /platform/dashboard
+// Routes: /console/login, /console/dashboard
 // Only reachable from gmis.app (no school subdomain). Every route
-// except /platform/login needs an active platform_admins row.
+// except /console/login needs an active platform_admins row.
 // RLS on the master DB is the real enforcement; this guard keeps
 // the UI honest and redirects early.
 // ============================================================
@@ -58,6 +58,13 @@ export default function PlatformLayout() {
         const admin = await fetchActivePlatformAdmin();
         if (!admin) {
           await supabase.auth.signOut();
+          deny(PLATFORM_LOGIN);
+          return;
+        }
+        // Password alone is not enough: the session must have passed the
+        // authenticator step (aal2). The login screen resumes at that step.
+        const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+        if (aal?.currentLevel !== "aal2") {
           deny(PLATFORM_LOGIN);
           return;
         }

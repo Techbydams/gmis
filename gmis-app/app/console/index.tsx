@@ -2,9 +2,9 @@
    GMIS · A product of DAMS Technologies · gmis.app
    · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
-// /platform → /platform/dashboard (the layout sends signed-out visitors to /platform/login)
+// /console → /console/dashboard (the layout sends signed-out visitors to /console/login)
 import { Redirect } from "expo-router";
 
 export default function PlatformIndex() {
-  return <Redirect href={"/platform/dashboard" as any} />;
+  return <Redirect href={"/console/dashboard" as any} />;
 }

@@ -170,4 +170,16 @@ Invoke-Sql 'gmis_platform_stage' 'scripts/phase0/platform_attack_tests.sql' 'Pla
 Invoke-Sql 'gmis_platform_stage' "$sec/rollback/0005_platform_security_hardening_rollback.sql" '0005 platform rollback'
 Invoke-Sql 'gmis_platform_stage' "$sec/0005_platform_security_hardening.sql" '0005 platform reapply'
 
+Write-Host '=== 9b. 0013 PLATFORM SUBSCRIPTIONS & PORTAL ACCESS ==='
+Invoke-Sql 'gmis_platform_stage' "$p6/0013_platform_subscriptions_access.sql" '0013 platform subscriptions'
+Invoke-Sql 'gmis_platform_stage' "$p6/0013_platform_subscriptions_access.sql" '0013 idempotency'
+Invoke-Sql 'gmis_platform_stage' "$p6/tests/verify_0013_platform_subscriptions_access.sql" '0013 verification (access, MFA, billing isolation, rate limits)'
+Invoke-Sql 'gmis_platform_stage' 'scripts/phase0/platform_attack_tests.sql' 'Platform attack suite after 0013'
+Invoke-Sql 'gmis_platform_stage' "$p1/tests/verify_phase1_contracts.sql" 'Phase 1 contracts after 0013'
+Invoke-Sql 'gmis_platform_stage' "$p6/rollback/0013_platform_subscriptions_access_rollback.sql" '0013 rollback'
+Invoke-Sql 'gmis_platform_stage' "$p6/0013_platform_subscriptions_access.sql" '0013 reapply'
+Invoke-Sql 'gmis_platform_live_upgrade_stage' "$sec/0005_platform_security_hardening.sql" 'Live-parity 0005 before 0013'
+Invoke-Sql 'gmis_platform_live_upgrade_stage' "$p6/0013_platform_subscriptions_access.sql" 'Live-parity 0013 upgrade'
+Invoke-Sql 'gmis_platform_live_upgrade_stage' "$p6/tests/verify_0013_platform_subscriptions_access.sql" 'Live-parity 0013 verification (existing schools stay open)'
+
 Write-Host '=== ALL PHASE 0 + 1 + 2 + SECURITY HARDENING STAGING & LIVE-PARITY CHECKS PASSED ==='

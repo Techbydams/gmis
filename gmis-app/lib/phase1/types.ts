@@ -181,6 +181,10 @@ export interface SafeOrgProjection {
   approved_at: string | null;
   locked_at: string | null;
   lock_reason: string | null;
+  /** 0013: NULL/undefined = automatic (payment decides), "open" or "locked" = master decision. */
+  access_override?: "open" | "locked" | null;
+  access_reason?: string | null;
+  billing_grace_days?: number;
   supabase_url: string | null;
   supabase_anon_key?: string | null;
   supabase_project_id: string | null;

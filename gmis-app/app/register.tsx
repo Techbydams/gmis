@@ -51,6 +51,7 @@ import {
   checkSlugAvailableRpc,
   fetchOnboardingCatalog,
   submitInstitutionApplicationRpc,
+  notifyNewApplication,
 } from "@/lib/phase1/api";
 import type {
   AcademicStructureTemplate,
@@ -551,12 +552,16 @@ export default function RegisterPage() {
         documents: uploadedDocs,
       });
 
+      // Alert the GMIS platform owners by e-mail. Never blocks or fails the submission.
+      notifyNewApplication(result.application_id);
+
       setSubmittedRef({
         applicationId: result.application_id,
         slug: result.proposed_slug,
       });
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Failed to submit application", false);
+      const msg = err instanceof Error ? err.message : "";
+      showToast(msg.startsWith("rate_limited") ? "Too many attempts. Please wait a while and try again." : msg || "Failed to submit application", false);
     } finally {
       setSubmitting(false);
     }

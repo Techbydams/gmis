@@ -21,7 +21,7 @@ Each institution gets an isolated portal (e.g. `estamuniversity.gmis.app`) backe
 | **Lecturer / Teacher** | Dashboard, My Courses, Grade Entry, Attendance (QR + manual), Timetable, Handouts |
 | **Admin** | Dashboard, Approvals, Academic Setup, Sessions, Results, Grading, Fees, Payment Gateways, ID Cards, Elections, News, Bulk Import |
 | **Parent / Guardian** | Dashboard, Child's Results, Fees, Attendance, Calendar |
-| **Platform admin** | `(platform)/dashboard` — applications, categories, templates, provisioning, tenant health |
+| **Platform admin** | `/console/login` → `/console/dashboard` (password + authenticator app) — applications, provisioning, schools, portal access (automatic / always open / locked), subscriptions & plans, features, tenant health |
 
 Terminology adapts per institution (Student ↔ Pupil, Course ↔ Subject, Semester ↔ Term…) via the Phase 2 i18n/terminology layer — don't hard-code tertiary wording in new screens.
 
@@ -33,7 +33,7 @@ Terminology adapts per institution (Student ↔ Pupil, Course ↔ Subject, Semes
 |------|-------|--------|
 | `gmis-app/` | Expo **SDK 58**, React Native 0.88, React 19.3, Expo Router 58, TypeScript 6, NativeWind 4 | **Active** — all new work |
 | `gmis/` | React + Vite + React Router v7 + Tailwind | **Frozen** (`vite-stable`) — reference only, never modify |
-| `supabase/functions/` | Deno Edge Functions | `verify-payment`, `provision-institution`, `keep-alive`, `ingest-biometric-attendance` |
+| `supabase/functions/` | Deno Edge Functions | `verify-payment`, `create-payment-checkout`, `provision-institution`, `keep-alive`, `ingest-biometric-attendance`, `platform-billing`, `platform-billing-webhook`, `notify-new-application` |
 | `workers/provisioning-worker/` | Node 22 + `pg` | HMAC-authenticated worker that creates/migrates tenant Supabase projects |
 | `scripts/phase0/`, `scripts/integration/` | SQL + PowerShell | Staging harnesses, RLS attack tests, live-upgrade verification |
 | `GMIS_*.md` (root) | Docs | Architecture, DB evolution, roadmap, gap analysis, security review, acceptance criteria |
@@ -102,6 +102,7 @@ Migrations are numbered, each with a paired `rollback/` script and a `tests/veri
 | 0010 | tenant | `migrations/phase5/0010_tenant_guardians_safety.sql` (guardians M:N + permission flags, single-use codes, safety profiles, messages, age-safe RLS) |
 | 0011 | tenant | `migrations/phase6/0011_tenant_daily_attendance_biometric.sql` (daily register, late cutoff + guardian notices, biometric devices/enrollments/logs, server-only HMAC secrets) |
 | 0012 | tenant | `migrations/phase6/0012_tenant_multi_gateway_billing.sql` (Paystack/Flutterwave/Stripe/bank transfer, enabled-gateway + currency check, proof upload → admin review, private `payment-proofs` bucket) |
+| 0013 | platform | `migrations/phase6/0013_platform_subscriptions_access.sql` (school subscriptions, payment-driven portal access + master override, currency-aware plans/limits, MFA-gated admin RPCs, onboarding rate limits; live schools grandfathered to "always open") |
 
 The provisioning worker applies tenant migrations in order (`workers/provisioning-worker/src/sql/tenantBaselineMigrations.ts` + its `Dockerfile` COPY lines). When adding a tenant migration, register it in both places and add it to `scripts/integration/run_integrated_staging.ps1`.
 
@@ -126,7 +127,7 @@ The provisioning worker applies tenant migrations in order (`workers/provisionin
 app/
 ├── (landing)/     — public marketing site (web)
 ├── (onboarding)/  — native first-launch flow
-├── (platform)/    — platform admin (master DB auth; guarded in _layout.tsx)
+├── console/      — platform admin at /console (master DB auth + TOTP/aal2; guarded in _layout.tsx; never linked from the public site)
 ├── register.tsx   — institution application (Phase 1, global)
 └── (tenant)/      — school portals (auth-gated in _layout.tsx)
     ├── (student)/ (admin)/ (lecturer)/ (parent)/
@@ -157,6 +158,7 @@ SafeAreaProvider → ThemeProvider → TenantProvider → ToastProvider → (ten
 - Class positions appear only when `org_settings.enable_rankings` AND the scale's `show_class_rank` are both on (default off).
 - New screens must handle schools without the newer tables (`useGradingEngine()`, `hasReportCards()`, `hasAssignments()`, `tenant.config`) and fall back gracefully.
 - **Payments:** clients may only `SELECT` `student_payments`. Create via `initiate_student_payment` (server derives amount/currency/reference; the gateway must be enabled), open hosted checkout via the `create-payment-checkout` Edge Function, and mark success only via `verify-payment` (Paystack, Flutterwave, Stripe) or `review_bank_transfer` (admin). Shared Edge helpers live in `supabase/functions/_shared/payments.ts`. Gateway secrets live in server-only tables/Vault — clients read `org_settings_public` / `payment_gateways_public` views.
+- **Portal access (0013):** `org_public.portal_access` is `open` or `restricted` and never says why. Payment opens a school automatically (`org_subscriptions` + grace days); a platform admin can override to always-open or locked via `set_org_access` (aal2 only). Restricted portals show students/staff/parents a neutral "temporarily unavailable" notice; only school admins see billing (`/(tenant)/(admin)/billing` → `platform-billing` Edge Function). DAMS bills with its own Paystack account; Paystack stores cards and renews (`platform-billing-webhook`). New signups e-mail `PLATFORM_ADMIN_NOTIFY_EMAILS` (`notify-new-application`). See `supabase/functions/PLATFORM_BILLING.md`.
 - Money is stored in minor units with `currency_minor_units` (XOF = 0, NGN/USD = 2). Use `lib/formatters.ts` / `formatMoney`, not `amount * 100`.
 - **GMIS is international.** Never hard-code a currency symbol or name (no "Naira", "₦") or a country in UI copy; `formatNaira` is a deprecated alias of `formatMoney`.
 - Projects: **platform** `arbgvtpjcvfcckepdhef`; **dev/ESTAM tenant** `lwcwfofplegdgdsvwbus`.

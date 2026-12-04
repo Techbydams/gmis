@@ -68,6 +68,7 @@ export const adminNav: NavItem[] = [
   { label: "Payments",   icon: "nav-paystack",   href: "/(tenant)/(admin)/paystack"   },
   { label: "Gateways",   icon: "nav-settings",   href: "/(tenant)/(admin)/payment-gateway" },
   { label: "Transfers",  icon: "nav-payments",   href: "/(tenant)/(admin)/transfers"  },
+  { label: "Subscription", icon: "mk-wallet",    href: "/(tenant)/(admin)/billing"    },
   { label: "Settings",   icon: "nav-settings",   href: "/(tenant)/(admin)/settings"   },
 ];
 

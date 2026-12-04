@@ -16,7 +16,6 @@ import {
   type ReactNode,
 } from "react";
 import { useColorScheme } from "nativewind";
-import { Appearance } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { dark, light } from "@/theme/tokens";
 
@@ -46,11 +45,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       if (saved === "light" || saved === "dark") {
         setColorScheme(saved);
       } else {
-        // No saved preference → follow device setting, default light
-        const deviceScheme = Appearance.getColorScheme();
-        const initial: ThemeMode = deviceScheme === "dark" ? "dark" : "light";
-        setColorScheme(initial);
-        // Don't persist — let it auto-follow device until user manually picks
+        // No saved preference → light. The product is designed light-first for
+        // now; dark stays available only when a user picks it explicitly.
+        setColorScheme("light");
       }
     });
   }, []);

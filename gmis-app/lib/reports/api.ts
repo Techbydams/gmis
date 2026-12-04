@@ -79,7 +79,7 @@ export async function buildCardHtml(
   const [cardRes, itemsRes, settings] = await Promise.all([
     db.from("report_cards").select(`${CARD_COLS}, students(first_name, last_name, admission_number, matric_number), class_sections(name), semesters(name, academic_sessions(name)), grading_scales(name, score_max, point_max)`).eq("id", cardId).single(),
     db.from("report_card_items").select("*").eq("report_card_id", cardId).order("sort_order"),
-    db.from("org_settings_public").select("school_name, school_logo, school_address").maybeSingle(),
+    db.from("org_settings_public").select("school_name, school_logo, school_address").limit(1).maybeSingle(),
   ]);
   if (cardRes.error) throw cardRes.error;
   const c = cardRes.data as any;

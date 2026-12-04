@@ -107,7 +107,11 @@ export function Aurora() {
 }
 
 /** A photo slot: shows public/<media.src> once it exists, a calm illustrated placeholder until then. */
-export function Photo({ media, tone = "blue", ratio = "4 / 3", reveal = true }: { media: Media; tone?: Tone; ratio?: string; reveal?: boolean }) {
+export function Photo({ media, tone = "blue", ratio = "4 / 3", reveal = true, priority = false, sizes = "(max-width: 760px) 100vw, (max-width: 1100px) 50vw, 560px" }: {
+  media: Media; tone?: Tone; ratio?: string; reveal?: boolean; priority?: boolean; sizes?: string;
+}) {
+  // Optimised WebP copies (640w, 1200w) sit next to each JPG; the JPG stays as the fallback.
+  const base = media.src.replace(/\.jpg$/, "");
   const ref = useRef<HTMLImageElement>(null);
   const [ok, setOk] = useState(false);
   useEffect(() => { const i = ref.current; if (i?.complete && i.naturalWidth > 0) setOk(true); }, []);
@@ -117,7 +121,9 @@ export function Photo({ media, tone = "blue", ratio = "4 / 3", reveal = true }: 
         <b /><b />
         <span className="gm-photo-ico"><Icon name={media.icon} size={34} color={toneColor[tone]} /></span>
       </div>
-      <img ref={ref} src={media.src} alt={media.alt} loading="lazy" decoding="async" onLoad={() => setOk(true)} onError={() => setOk(false)} />
+      <img ref={ref} src={media.src} srcSet={`${base}-640.webp 640w, ${base}-1280.webp 1200w`} sizes={sizes}
+        alt={media.alt} width={1200} height={896} loading={priority ? "eager" : "lazy"} fetchPriority={priority ? "high" : "auto"}
+        decoding="async" onLoad={() => setOk(true)} onError={() => setOk(false)} />
     </figure>
   );
 }
@@ -147,7 +153,7 @@ export function PageHero({ crumbs, eyebrow, title, lead, children, media, tone }
         {media ? (
           <div className="gm-phero-grid">
             <div>{copy}</div>
-            <Photo media={media} tone={tone} />
+            <Photo media={media} tone={tone} priority reveal={false} />
           </div>
         ) : copy}
       </div>

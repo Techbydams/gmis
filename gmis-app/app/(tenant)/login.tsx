@@ -34,16 +34,14 @@ import { layout } from "@/styles/shared";
 
 type LoginRole = "student" | "lecturer" | "parent";
 
-const ROLES: { id: LoginRole; label: string }[] = [
-  { id: "student",  label: "Student"  },
-  { id: "lecturer", label: "Lecturer" },
-  { id: "parent",   label: "Parent"   },
-];
+const ROLE_IDS: LoginRole[] = ["student", "lecturer", "parent"];
 
 export default function SchoolLogin() {
   const router                       = useRouter();
   const { signIn, signInWithMatric } = useAuth();
-  const { terms } = useTerminology();
+  const { terms, k12 } = useTerminology();
+  // Tabs and wording follow the institution: Pupil/Student, Teacher/Lecturer.
+  const ROLES = ROLE_IDS.map((id) => ({ id, label: id === "student" ? terms.learner : id === "lecturer" ? terms.educator : "Parent" }));
   const { tenant, slug }             = useTenant();
   const { colors, isDark }           = useTheme();
   const GMIS_LOGO                    = isDark ? GMIS_LOGO_DARK : GMIS_LOGO_LIGHT;
@@ -113,7 +111,7 @@ export default function SchoolLogin() {
         <>
           {role === "student" && (
             <Text variant="body" color="secondary" align="center">
-              New student?{" "}
+              New {terms.learner.toLowerCase()}?{" "}
               <Text variant="body" color="link" weight="semibold" onPress={() => router.push("/signup" as any)}>Create an account</Text>
             </Text>
           )}
@@ -160,7 +158,7 @@ export default function SchoolLogin() {
                 value={id_}
                 onChangeText={(v) => { setId(v); setErrId(""); }}
                 onSubmitEditing={handleLogin}
-                placeholder={role === "student" ? "e.g. 24EF021030058" : role === "parent" ? "Email linked to your child" : "you@school.edu"}
+                placeholder={role === "student" ? (k12 ? `Your ${terms.identifier.toLowerCase()}` : "e.g. 24EF021030058") : role === "parent" ? "Email linked to your child" : "you@school.edu"}
                 autoCapitalize="none"
                 keyboardType={role !== "student" ? "email-address" : "default"}
                 error={errId}

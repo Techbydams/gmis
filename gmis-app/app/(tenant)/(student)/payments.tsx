@@ -60,7 +60,7 @@ export default function StudentPayments() {
     if (!db || !user) return;
     if (!isRefresh) setLoading(true);
     try {
-      const { data: cfg } = await db.from("org_settings_public").select("paystack_public_key").maybeSingle();
+      const { data: cfg } = await db.from("org_settings_public").select("paystack_public_key").limit(1).maybeSingle();
       if ((cfg as any)?.paystack_public_key) {
         setPaystackKey((cfg as any).paystack_public_key);
       } else {

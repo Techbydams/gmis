@@ -155,7 +155,7 @@ export default function StudentSignup() {
         // Optional Phase 2 data (absent on older schools — ignore errors).
         const [lv, cfg] = await Promise.all([
           db.from("academic_levels").select("id, stage_id, name, sequence_order").eq("is_active", true).order("sequence_order"),
-          db.from("org_settings_public").select("current_session").maybeSingle(),
+          db.from("org_settings_public").select("current_session").limit(1).maybeSingle(),
         ]);
         if (!lv.error && Array.isArray(lv.data)) setStructuredLevels(lv.data as { id: string; stage_id: string; name: string }[]);
         if (!cfg.error && (cfg.data as { current_session?: string } | null)?.current_session) {

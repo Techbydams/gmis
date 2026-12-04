@@ -12,7 +12,8 @@ import { useEffect, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { marketing as m } from "@/theme/tokens";
 import { supabase } from "@/lib/supabase";
-import { A, Arrow, Ico, Checks, toneColor } from "./Site";
+import { A, Arrow, Ico, Checks, Photo, toneColor } from "./Site";
+import { SOLUTION_MEDIA } from "./media";
 import { PhoneMock, MockFor } from "./Mockups";
 import { MODULES, SOLUTIONS, ROLES, type Module, type Solution } from "./content";
 
@@ -76,6 +77,7 @@ export function SolutionGrid({ items = SOLUTIONS }: { items?: Solution[] }) {
     <div className="gm-grid gm-g3" data-stagger>
       {items.map((s) => (
         <A key={s.slug} href={`/solutions/${s.slug}`} className="gm-card glass gm-tilt" data-reveal>
+          {SOLUTION_MEDIA[s.slug] && <Photo media={SOLUTION_MEDIA[s.slug]} tone={s.tone} ratio="16 / 9" reveal={false} />}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
             <Ico name={s.icon} tone={s.tone} />
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>

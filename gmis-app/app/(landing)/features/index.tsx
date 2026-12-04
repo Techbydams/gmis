@@ -29,8 +29,7 @@ export default function Features() {
 
       <section className="gm-section canvas">
         <div className="gm-wrap">
-          <SectionHead eyebrow="Capability index" title="Every capability, at a glance."
-            lead="Items marked Coming soon are on the roadmap and not yet available." />
+          <SectionHead eyebrow="Capability index" title="Every capability, at a glance." />
           <div className="gm-grid gm-g2" data-stagger>
             {MODULES.map((x) => (
               <div key={x.slug} className="gm-card" data-reveal>

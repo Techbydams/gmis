@@ -12,6 +12,7 @@ import { marketing as m } from "@/theme/tokens";
 import { A, Arrow, CTA, Head as SectionHead, Ico, PageHero, toneColor } from "@/components/marketing/Site";
 import { MockFor, PhoneMock, StudentDashboardMock } from "@/components/marketing/Mockups";
 import { ROLES, roleBySlug } from "@/components/marketing/content";
+import { ROLE_MEDIA } from "@/components/marketing/media";
 
 export function generateStaticParams() {
   return ROLES.map((r) => ({ role: r.slug }));
@@ -30,7 +31,7 @@ export default function RolePage() {
         <title>{`GMIS for ${r.name}`}</title>
         <meta name="description" content={r.intro} />
       </>
-      <PageHero crumbs={[{ href: `/for/${r.slug}`, label: `For ${r.name}` }]} eyebrow={`For ${r.name}`} title={r.headline} lead={r.intro} />
+      <PageHero crumbs={[{ href: `/for/${r.slug}`, label: `For ${r.name}` }]} eyebrow={`For ${r.name}`} title={r.headline} lead={r.intro} media={ROLE_MEDIA[r.slug]} tone={r.tone} />
 
       <section className="gm-section tight" style={{ paddingTop: 0, overflow: "hidden" }}>
         <div className="gm-wrap">

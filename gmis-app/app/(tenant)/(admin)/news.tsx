@@ -166,7 +166,7 @@ function ComposeSheet({ visible, onClose, onPost, colors }: ComposeSheetProps) {
       if (msg.includes("bucket") || msg.includes("storage") || msg.includes("Upload failed")) {
         Alert.alert(
           "Upload Failed",
-          "Please ensure the 'announcements' storage bucket exists in your Supabase project.",
+          "Image storage is not set up for this portal yet. Please contact GMIS support.",
         );
       } else {
         Alert.alert("Error", "Failed to post announcement. Please try again.");
@@ -400,7 +400,7 @@ export default function AdminNews() {
       .upload(filename, blob, { contentType: type === "image" ? "image/jpeg" : "application/pdf", upsert: true });
     if (storageError) {
       throw new Error(
-        `Upload failed: ${storageError.message || "Please ensure the 'announcements' storage bucket exists in your Supabase project."}`,
+        `Upload failed: ${storageError.message || "Image storage is not set up for this portal yet. Please contact GMIS support."}`,
       );
     }
     onProgress?.(90);

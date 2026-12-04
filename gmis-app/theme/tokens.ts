@@ -310,6 +310,13 @@ export const marketing = {
   onBrandSoft:  "rgba(255,255,255,0.74)",
   onBrandFaint: "rgba(255,255,255,0.14)",
   onBrandLine:  "rgba(255,255,255,0.22)",
+  // Auth backdrop (animated scene behind sign-in / find-school on web)
+  sceneDeep:    "#070b1f",
+  sceneMid:     "#101a4a",
+  glassLight:   "rgba(255,255,255,0.84)",
+  glassDark:    "rgba(13,19,38,0.78)",
+  glassEdge:    "rgba(255,255,255,0.55)",
+  glassEdgeDark:"rgba(255,255,255,0.10)",
 } as const;
 
 // ── Gradients ──────────────────────────────────────────────

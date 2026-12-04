@@ -15,6 +15,7 @@ import { marketing as m } from "@/theme/tokens";
 import { A, Arrow, CTA, Checks, Eyebrow, Head as SectionHead, Ico, PageHero, toneColor } from "@/components/marketing/Site";
 import { MockFor } from "@/components/marketing/Mockups";
 import { MODULES, moduleBySlug } from "@/components/marketing/content";
+import { FEATURE_MEDIA } from "@/components/marketing/media";
 
 export function generateStaticParams() {
   return MODULES.map((x) => ({ slug: x.slug }));
@@ -34,7 +35,7 @@ export default function FeatureDetail() {
         <meta name="description" content={mod.summary} />
       </>
       <PageHero crumbs={[{ href: "/features", label: "Features" }, { href: `/features/${mod.slug}`, label: mod.name }]}
-        eyebrow={mod.name} title={mod.tagline} lead={mod.summary}>
+        eyebrow={mod.name} title={mod.tagline} lead={mod.summary} media={FEATURE_MEDIA[mod.slug]} tone={mod.tone}>
         <div className="gm-hero-ctas">
           <A href="/contact" className="gm-btn primary">See it in a demo <Arrow /></A>
           <A href="#how" className="gm-btn ghost">How it works</A>

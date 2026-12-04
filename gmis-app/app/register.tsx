@@ -439,10 +439,10 @@ export default function RegisterPage() {
       }
       if (form.hosting_mode === "byo_verified") {
         if (!form.byo_supabase_url.trim().startsWith("https://")) {
-          e.byo_supabase_url = "Valid https:// Supabase URL is required";
+          e.byo_supabase_url = "Enter a valid https:// server address";
         }
         if (!form.byo_supabase_anon_key.trim()) {
-          e.byo_supabase_anon_key = "Supabase anon key is required";
+          e.byo_supabase_anon_key = "Public API key is required";
         }
       }
     }
@@ -758,22 +758,22 @@ export default function RegisterPage() {
                 value={form.hosting_mode}
                 options={[
                   { label: "Hosted by GMIS (recommended)", value: "managed_create" },
-                  { label: "Your own Supabase project", value: "byo_verified" },
+                  { label: "Self-hosted (your own server)", value: "byo_verified" },
                 ]}
                 onChange={(v) => setField("hosting_mode", v as HostingMode)}
               />
               {form.hosting_mode === "byo_verified" && (
                 <>
                   <Input
-                    label="Supabase project URL"
-                    placeholder="https://yourprojectref.supabase.co"
+                    label="Server address"
+                    placeholder="https://"
                     value={form.byo_supabase_url}
                     onChangeText={(v) => setField("byo_supabase_url", v)}
                     autoCapitalize="none"
                     error={errors.byo_supabase_url}
                   />
                   <Input
-                    label="Supabase anon key"
+                    label="Public API key"
                     placeholder="eyJ..."
                     value={form.byo_supabase_anon_key}
                     onChangeText={(v) => setField("byo_supabase_anon_key", v)}

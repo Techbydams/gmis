@@ -214,9 +214,9 @@ export default function AdminSettings() {
         <Card>
           <Text variant="label" weight="bold" color="primary" style={{ marginBottom: spacing[3] }}>School Information</Text>
           {[
-            { label: "School name",  value: tenant?.name || "â€”" },
-            { label: "Slug",         value: slug || "â€”" },
-            { label: "Supabase URL", value: tenant?.supabase_url?.substring(0, 40) + "..." || "â€”" },
+            { label: "School name",    value: tenant?.name || "—" },
+            { label: "Slug",           value: slug || "—" },
+            { label: "Portal address", value: slug ? `${slug}.gmis.app` : "—" },
           ].map((row, i) => (
             <View key={row.label} style={[layout.rowBetween, { paddingVertical: spacing[3], borderBottomWidth: i < 2 ? 1 : 0, borderBottomColor: colors.border.subtle }]}>
               <Text variant="caption" color="muted">{row.label}</Text>

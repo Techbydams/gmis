@@ -90,7 +90,7 @@ export default function LecturerMore() {
       setLecturer((prev: any) => ({ ...prev, profile_picture_url: publicUrl }));
       showToast({ message: "Profile picture updated!", variant: "success" });
     } catch (err: any) {
-      Alert.alert("Upload failed", err?.message || "Ensure the 'avatars' storage bucket exists in Supabase.");
+      Alert.alert("Upload failed", err?.message || "Please try again, or contact GMIS support if it keeps failing.");
     } finally {
       setUploadingPic(false);
     }

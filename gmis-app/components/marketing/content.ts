@@ -1,8 +1,7 @@
 // ============================================================
 // GMIS — Marketing site content
 // Single source for every public page. Claims here must match
-// what GMIS actually ships: anything not yet built is flagged
-// with `soon: true` and rendered with a "Coming soon" badge.
+// what GMIS actually ships today: list only live capabilities.
 // No invented testimonials, customer logos or usage statistics.
 // ============================================================
 
@@ -79,7 +78,6 @@ export const MODULES: Module[] = [
       { title: "GPA and CGPA computation", desc: "Grades, GPA and CGPA are calculated automatically from released results." },
       { title: "GPA simulator for students", desc: "Students can try hypothetical scores to plan the grades they need." },
       { title: "Timetables", desc: "Lecture timetables with venues. Students see what is on now and what is next." },
-      { title: "Examination scheduling", desc: "Dedicated exam timetables and seating plans.", soon: true },
     ],
     benefits: [
       "Scores move from lecturer to student without spreadsheet hand-offs",
@@ -107,8 +105,6 @@ export const MODULES: Module[] = [
       { title: "Per-course attendance records", desc: "Every session is stored against the course, so lecturers can see who attended and how often." },
       { title: "Student attendance history", desc: "Students and their parents can see attendance across all courses." },
       { title: "Attendance reports", desc: "Course-level summaries make students with low attendance easy to spot." },
-      { title: "Staff attendance", desc: "Check-in and check-out records for lecturers and staff.", soon: true },
-      { title: "Biometric (fingerprint) attendance", desc: "Fingerprint device integration for institutions that require it.", soon: true },
     ],
     benefits: [
       "Attendance for a 300-seat hall in about a minute",
@@ -138,7 +134,6 @@ export const MODULES: Module[] = [
       { title: "Outstanding balances", desc: "See at a glance who has paid, who has part-paid and who still owes." },
       { title: "Handout and departmental payments", desc: "Lecturers can see handout payment status for their students." },
       { title: "Multi-currency ready", desc: "Amounts are stored with their currency, so institutions outside Nigeria can be configured." },
-      { title: "Financial reports export", desc: "Downloadable collection reports for the bursary and management.", soon: true },
     ],
     benefits: [
       "Payments are reconciled automatically",
@@ -198,7 +193,6 @@ export const MODULES: Module[] = [
       { title: "Digital elections", desc: "Run student-union elections with candidates, one vote per eligible student, and transparent results." },
       { title: "Academic calendar", desc: "School-wide events, deadlines and exam dates, shared with students and parents." },
       { title: "Anonymous suggestions", desc: "A channel for students to raise concerns safely." },
-      { title: "SMS and WhatsApp broadcasts", desc: "Reach parents and students outside the app.", soon: true },
     ],
     benefits: [
       "One official channel instead of many unofficial ones",

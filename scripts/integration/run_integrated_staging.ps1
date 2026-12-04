@@ -131,6 +131,14 @@ Invoke-Sql 'gmis_tenant_stage' "$p3/tests/verify_0008_report_cards_progression.s
 Invoke-Sql 'gmis_tenant_stage' "$p3/rollback/0008_tenant_report_cards_progression_rollback.sql" '0008 rollback'
 Invoke-Sql 'gmis_tenant_stage' "$p3/0008_tenant_report_cards_progression.sql" '0008 reapply'
 
+Write-Host '=== 8e. 0009 K-12 OPERATIONS (TENANT) ==='
+$p4 = 'gmis-app/supabase/migrations/phase4'
+Invoke-Sql 'gmis_tenant_stage' "$p4/0009_tenant_k12_operations.sql" '0009 K-12 operations'
+Invoke-Sql 'gmis_tenant_stage' "$p4/0009_tenant_k12_operations.sql" '0009 idempotency'
+Invoke-Sql 'gmis_tenant_stage' "$p4/tests/verify_0009_k12_operations.sql" '0009 verification (AC-4.1..4.4)'
+Invoke-Sql 'gmis_tenant_stage' "$p4/rollback/0009_tenant_k12_operations_rollback.sql" '0009 rollback'
+Invoke-Sql 'gmis_tenant_stage' "$p4/0009_tenant_k12_operations.sql" '0009 reapply'
+
 Write-Host '=== 9. 0005 PLATFORM SECURITY HARDENING ==='
 Invoke-Sql 'gmis_platform_stage' "$sec/0005_platform_security_hardening.sql" '0005 platform hardening'
 Invoke-Sql 'gmis_platform_stage' "$sec/0005_platform_security_hardening.sql" '0005 platform hardening idempotency'

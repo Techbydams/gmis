@@ -1,0 +1,32 @@
+name: GMIS app security gate
+
+on:
+  push:
+    paths:
+      - "gmis-app/**"
+      - ".github/workflows/gmis-app-security.yml"
+  pull_request:
+    paths:
+      - "gmis-app/**"
+      - ".github/workflows/gmis-app-security.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: gmis-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: gmis-app/package-lock.json
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run typecheck
+      - run: npm run build:web

@@ -24,6 +24,12 @@
 
 ## Production verification
 
+`gmis-app/.env` is intentionally local-only and is ignored by Git. Configure
+`EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`, and (when using
+EAS OTA) `EAS_PROJECT_ID` in the deployment environment. The Supabase anon key
+is a public client identifier; never place a service-role key or provider
+secret in `EXPO_PUBLIC_*` variables or the client bundle.
+
 Install dependencies and run the same checks used before deployment:
 
 ```bash

@@ -17,7 +17,10 @@ export type Gateway = "paystack" | "flutterwave" | "stripe";
 export const ONLINE_GATEWAYS: Gateway[] = ["paystack", "flutterwave", "stripe"];
 
 export const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
+  // Browser callers are limited to the production GMIS web origin. Native
+  // clients do not require CORS, and webhook callers do not use this header.
+  "Access-Control-Allow-Origin": "https://gmis.app",
+  "Vary": "Origin",
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type, x-paystack-signature, verif-hash, stripe-signature",
   "Access-Control-Allow-Methods": "POST, OPTIONS",

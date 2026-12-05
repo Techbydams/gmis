@@ -24,7 +24,8 @@ import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supa
 
 // Self-contained (no ../_shared imports) so the deployed bundle is exactly this file.
 const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": "https://gmis.app",
+  "Vary": "Origin",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };

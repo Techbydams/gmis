@@ -8,7 +8,7 @@
    GMIS · A product of DAMS Technologies · gmis.app
    · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
-import { View, TouchableOpacity, StyleSheet, Image } from "react-native";
+import { View, TouchableOpacity, StyleSheet, Image, Platform } from "react-native";
 
 const GMIS_LOGO_LIGHT = require("@/assets/gmis_logo_light.png");
 const GMIS_LOGO_DARK  = require("@/assets/gmis_logo_dark.png");
@@ -17,7 +17,7 @@ import { useRouter } from "expo-router";
 import { Text }  from "@/components/ui/Text";
 import { Icon }  from "@/components/ui/Icon";
 import { useTheme, useThemeColors } from "@/context/ThemeContext";
-import { spacing, sizes, radius, brand, fontSize } from "@/theme/tokens";
+import { spacing, sizes, radius, brand, fontSize, marketing } from "@/theme/tokens";
 import { layout, iconBtn } from "@/styles/shared";
 
 interface PageHeaderProps {
@@ -64,6 +64,8 @@ export function PageHeader({
           backgroundColor:   colors.bg.primary,
           paddingTop:        topPadding,
         },
+        // Web: frosted glass so content scrolls visibly underneath the sticky header.
+        Platform.OS === "web" && ({ backgroundColor: marketing.glassLight, backdropFilter: "blur(18px) saturate(170%)", WebkitBackdropFilter: "blur(18px) saturate(170%)" } as any),
       ]}
     >
       {/* Left */}

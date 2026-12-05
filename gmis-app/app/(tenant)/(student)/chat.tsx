@@ -331,7 +331,7 @@ export default function Chat() {
 
   // ── Chat window ──────────────────────────────────────────
   return (
-    <AppShell role="student" user={shellUser} schoolName={tenant?.name || ""} onLogout={async () => signOut()}>
+    <AppShell role="student" user={shellUser} schoolName={tenant?.name || ""} scroll="inner" onLogout={async () => signOut()}>
       <ChatTopBar
         course={activeCourse}
         onBack={() => { setActiveCourse(null); setMessages([]); }}

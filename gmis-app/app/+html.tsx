@@ -15,16 +15,17 @@
 // ============================================================
 import type { ReactNode } from "react";
 import { ScrollViewStyleReset, useServerDocumentContext } from "expo-router/html";
-import { dark, light } from "@/theme/tokens";
+import { light } from "@/theme/tokens";
 
 const CSS = `
 html,body{background:${light.bg.primary}}
-@media (prefers-color-scheme:dark){html,body{background:${dark.bg.primary}}}
 html{-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
 html:has(.gm-root),html:has(.gm-root) body{height:auto;min-height:100%;overflow:visible;background:${light.bg.card}}
 html:has(.gm-root) body{overflow-x:clip}
 html:has(.gm-root) #root{height:auto;min-height:100%;display:block}
 @media (pointer:coarse){input,textarea,select{font-size:max(16px,1em)!important}}
+html:has(#gm-app),html:has(#gm-app) body{height:auto;min-height:100%;overflow:visible;overflow-x:clip;background:${light.bg.primary}}
+html:has(#gm-app) #root{height:auto;min-height:100%}
 `;
 
 export default function Root({ children }: { children: ReactNode }) {
@@ -36,11 +37,12 @@ export default function Root({ children }: { children: ReactNode }) {
         <meta charSet="utf-8" />
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-        <meta name="theme-color" media="(prefers-color-scheme: light)" content={light.bg.primary} />
-        <meta name="theme-color" media="(prefers-color-scheme: dark)" content={dark.bg.primary} />
+        <meta name="theme-color" content={light.bg.primary} />
+        <link rel="manifest" href="/manifest.webmanifest" />
+        <link rel="apple-touch-icon" href="/icons/icon-180.png" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         <meta name="apple-mobile-web-app-title" content="GMIS" />
         <ScrollViewStyleReset />
         <style dangerouslySetInnerHTML={{ __html: CSS }} />

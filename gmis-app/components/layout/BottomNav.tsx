@@ -24,13 +24,9 @@ import { useRouter, usePathname } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Text } from "@/components/ui/Text";
-import { useTheme } from "@/context/ThemeContext";
-import { brand, spacing, fontSize, fontWeight, radius } from "@/theme/tokens";
-import { layout, platformShadow } from "@/styles/shared";
+import { brand, light, marketing, spacing, radius } from "@/theme/tokens";
 
 // ── Pill geometry (Material 3 spec) ───────────────────────
-const PILL_W = 64;   // width of the active indicator pill
-const PILL_H = 32;   // height of the active indicator pill
 const TAB_H  = 56;   // total visible tab bar height (excl. safe area)
 
 // ── Tab item types ─────────────────────────────────────────
@@ -84,218 +80,106 @@ interface BottomNavProps {
   items: BottomNavItem[];
 }
 
+/** Height the floating bar occupies (excluding safe area); pages pad by this on web. */
+export const BOTTOM_BAR_SPACE = 92;
+
+/**
+ * Floating glass tab bar (Dec 2026): a rounded, translucent pill that floats
+ * above the content (web: content scrolls underneath, blurred through the
+ * glass; it tucks away while scrolling down and returns on scroll up).
+ * Sliding active pill, icon pop, safe-area aware on notched phones and PWAs.
+ */
 export function BottomNav({ items }: BottomNavProps) {
-  const { colors, isDark } = useTheme();
-  const router             = useRouter();
-  const pathname           = usePathname();
-  const insets             = useSafeAreaInsets();
+  const router   = useRouter();
+  const pathname = usePathname();
+  const insets   = useSafeAreaInsets();
+  const web      = Platform.OS === "web";
 
-  // Container width → used to compute pill X
   const [barWidth, setBarWidth] = useState(0);
-
-  // Spring-driven translateX for the sliding pill
-  const pillX       = useRef(new Animated.Value(0)).current;
-  const initialised = useRef(false);
-
-  // Icon scale animations — one per tab, indexes align with items
+  const pillX      = useRef(new Animated.Value(0)).current;
+  const hide       = useRef(new Animated.Value(0)).current;
+  const init       = useRef(false);
   const iconScales = useRef(items.map(() => new Animated.Value(1))).current;
 
-  // Strip group names from both sides so "/dashboard" matches "/(tenant)/(student)/dashboard"
   const strippedPathname = stripGroups(pathname);
   const activeIndex = items.findIndex((item) => {
     const stripped = stripGroups(item.href);
     return strippedPathname === stripped || strippedPathname.startsWith(stripped + "/");
   });
+  const tabW = barWidth > 0 ? (barWidth - PAD * 2) / items.length : 0;
 
-  // Slide pill + pulse active icon on tab change
   useEffect(() => {
-    if (barWidth === 0 || activeIndex < 0) return;
+    if (!tabW || activeIndex < 0) return;
+    const x = PAD + activeIndex * tabW;
+    iconScales.forEach((sc, i) => Animated.spring(sc, { toValue: i === activeIndex ? 1.12 : 1, damping: 16, stiffness: 320, mass: 0.6, useNativeDriver: true }).start());
+    if (!init.current) { pillX.setValue(x); init.current = true; }
+    else Animated.spring(pillX, { toValue: x, damping: 22, stiffness: 280, mass: 0.8, useNativeDriver: true }).start();
+  }, [pathname, tabW, activeIndex]);
 
-    const tabW    = barWidth / items.length;
-    const targetX = activeIndex * tabW + (tabW - PILL_W) / 2;
+  // Web: tuck away on scroll down, return on scroll up / near the top.
+  useEffect(() => {
+    if (!web || typeof window === "undefined") return;
+    let last = window.scrollY, shown = true;
+    const onScroll = () => {
+      const y = window.scrollY, down = y > last + 6, up = y < last - 6;
+      if ((down && y > 120 && shown) || ((up || y < 60) && !shown)) {
+        shown = !shown;
+        Animated.spring(hide, { toValue: shown ? 0 : 1, damping: 22, stiffness: 260, useNativeDriver: true }).start();
+      }
+      if (down || up) last = y;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [web]);
 
-    // Animate icon scale — pop the new active, reset others
-    iconScales.forEach((scale, idx) => {
-      Animated.spring(scale, {
-        toValue:         idx === activeIndex ? 1.15 : 1,
-        damping:         18,
-        stiffness:       300,
-        mass:            0.7,
-        useNativeDriver: true,
-      }).start();
-    });
-
-    if (!initialised.current) {
-      pillX.setValue(targetX);
-      initialised.current = true;
-    } else {
-      Animated.spring(pillX, {
-        toValue:         targetX,
-        damping:         24,
-        stiffness:       300,
-        mass:            0.8,
-        useNativeDriver: true,
-      }).start();
-    }
-  }, [pathname, barWidth, activeIndex, items.length]);
-
-  // Bottom padding — iOS drops 6px below safe area so the bar blends naturally
-  // with the home-indicator area rather than floating above it.
-  // Android adds a small baseline so it doesn't feel cramped on gesture-nav devices.
-  const bottomPad = Platform.OS === "ios"
-    ? Math.max(0, insets.bottom - 6)       // iOS: sink 6px into safe area for natural blend
-    : insets.bottom > 0
-      ? insets.bottom + spacing[1]         // Android gesture-nav: safe area + 4px
-      : spacing[3];                        // Android button-nav: 12px baseline
+  const bottom = Math.max(insets.bottom, spacing[2]) + (web ? spacing[2] : 0);
+  const translateY = hide.interpolate({ inputRange: [0, 1], outputRange: [0, TAB_H + bottom + 24] });
 
   return (
-    <View
-      style={[
-        styles.container,
-        {
-          backgroundColor: colors.bg.card,
-          borderTopColor:  colors.border.DEFAULT,
-          paddingBottom:   bottomPad,
-          ...platformShadow("#000", -2, 8, isDark ? 0.35 : 0.08, 12),
-        },
-      ]}
-      onLayout={(e) => setBarWidth(e.nativeEvent.layout.width)}
+    <Animated.View
+      pointerEvents="box-none"
+      style={[web ? (styles.fixedWrap as any) : styles.inlineWrap, { paddingBottom: bottom, transform: [{ translateY }] }]}
     >
-      {/* Sliding active-indicator pill */}
-      {activeIndex >= 0 && barWidth > 0 && (
-        <Animated.View
-          style={[
-            styles.pill,
-            {
-              backgroundColor: brand.blueAlpha15,
-              transform: [{ translateX: pillX }],
-            },
-          ]}
-          pointerEvents="none"
-        />
-      )}
-
-      {/* Tab buttons */}
-      <View style={[layout.row, styles.tabRow]}>
+      <View style={[styles.bar, web && (glassWeb as any)]} onLayout={(e) => setBarWidth(e.nativeEvent.layout.width)} accessibilityRole="tablist">
+        {activeIndex >= 0 && tabW > 0 && (
+          <Animated.View pointerEvents="none" style={[styles.pill, { width: tabW, transform: [{ translateX: pillX }] }]} />
+        )}
         {items.map((item, idx) => {
-          const strippedHref = stripGroups(item.href);
-          const active = strippedPathname === strippedHref || strippedPathname.startsWith(strippedHref + "/");
-
+          const active = idx === activeIndex;
           return (
-            <TouchableOpacity
-              key={item.href}
-              onPress={() => router.push(item.href as any)}
-              style={styles.tab}
-              activeOpacity={0.75}
-              hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-            >
-              {/* Icon with scale animation */}
-              <View style={styles.iconWrap}>
-                <Animated.View style={{ transform: [{ scale: iconScales[idx] }] }}>
-                  <Icon
-                    name={item.icon}
-                    size="lg"
-                    color={active ? brand.blue : colors.text.muted}
-                    filled={active}
-                  />
-                </Animated.View>
-
-                {/* Badge */}
-                {item.badge != null && (
-                  <View
-                    style={[
-                      styles.badge,
-                      {
-                        backgroundColor: colors.status.error,
-                        borderColor:     colors.bg.card,
-                      },
-                    ]}
-                  >
-                    {typeof item.badge === "number" && item.badge > 0 && (
-                      <Text
-                        style={{
-                          fontSize:   8,
-                          fontWeight: fontWeight.bold,
-                          color:      "#fff",
-                          lineHeight: 10,
-                        }}
-                      >
-                        {item.badge > 99 ? "99+" : String(item.badge)}
-                      </Text>
-                    )}
-                  </View>
-                )}
-              </View>
-
-              {/* Label */}
-              <Text
-                style={[
-                  styles.label,
-                  {
-                    color:      active ? brand.blue : colors.text.muted,
-                    fontWeight: active ? fontWeight.semibold : fontWeight.normal,
-                  },
-                ]}
-                numberOfLines={1}
-              >
+            <TouchableOpacity key={item.href} onPress={() => router.push(item.href as any)} style={styles.tab} activeOpacity={0.8}
+              accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={item.label}>
+              <Animated.View style={{ transform: [{ scale: iconScales[idx] }] }}>
+                <Icon name={item.icon} size="lg" color={active ? brand.blue : light.text.secondary} filled={active} />
+                {item.badge != null && <View style={styles.badge} />}
+              </Animated.View>
+              <Text variant="micro" weight={active ? "bold" : "medium"} style={{ color: active ? brand.blue : light.text.secondary, marginTop: 2 }} numberOfLines={1}>
                 {item.label}
               </Text>
             </TouchableOpacity>
           );
         })}
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
+const PAD = 6;
+const glassWeb = {
+  backgroundColor: marketing.glassLight,
+  backdropFilter: "blur(22px) saturate(180%)",
+  WebkitBackdropFilter: "blur(22px) saturate(180%)",
+};
+
 const styles = StyleSheet.create({
-  container: {
-    borderTopWidth: 1,
-    position:       "relative",
+  fixedWrap:  { position: "fixed" as any, left: 0, right: 0, bottom: 0, zIndex: 50, alignItems: "center", paddingHorizontal: spacing[3] },
+  inlineWrap: { alignItems: "center", paddingHorizontal: spacing[3], paddingTop: spacing[1] },
+  bar: {
+    flexDirection: "row", width: "100%", maxWidth: 520, height: TAB_H + 8, padding: PAD,
+    borderRadius: radius.full, backgroundColor: light.bg.card, borderWidth: 1, borderColor: marketing.glassEdge,
+    shadowColor: brand.blueDark, shadowOpacity: 0.18, shadowRadius: 28, shadowOffset: { width: 0, height: 12 }, elevation: 12,
   },
-  tabRow: {
-    height: TAB_H,
-  },
-  tab: {
-    flex:           1,
-    alignItems:     "center",
-    justifyContent: "center",
-    gap:            3,
-    paddingTop:     spacing[2],
-  },
-  // Narrow pill sits behind icon at top of tab
-  pill: {
-    position:     "absolute",
-    top:          spacing[2],              // aligned with top of icon area
-    left:         0,
-    width:        PILL_W,
-    height:       PILL_H,
-    borderRadius: radius.full,
-    zIndex:       0,
-  },
-  iconWrap: {
-    position:       "relative",
-    width:          28,
-    height:         28,
-    alignItems:     "center",
-    justifyContent: "center",
-    zIndex:         1,
-  },
-  badge: {
-    position:     "absolute",
-    top:          -4,
-    right:        -6,
-    minWidth:     14,
-    height:       14,
-    borderRadius: radius.full,
-    borderWidth:  2,
-    alignItems:   "center",
-    justifyContent: "center",
-    paddingHorizontal: 2,
-  },
-  label: {
-    fontSize:   fontSize["2xs"] + 1,   // 11sp — readable but compact
-    zIndex:     1,
-    letterSpacing: 0.1,
-  },
+  pill: { position: "absolute", top: PAD, bottom: PAD, left: 0, borderRadius: radius.full, backgroundColor: brand.blueAlpha15 },
+  tab:  { flex: 1, alignItems: "center", justifyContent: "center", zIndex: 1 },
+  badge:{ position: "absolute", top: -2, right: -4, width: 9, height: 9, borderRadius: radius.full, backgroundColor: light.status.error, borderWidth: 2, borderColor: light.bg.card },
 });

@@ -68,6 +68,9 @@ export function AuthShell({
   const { width: winW }   = useResponsive();
   const web               = Platform.OS === "web";
   const split             = web && winW >= SPLIT_AT;
+  // Phones on the web: the page itself scrolls (fixed backdrop behind), so the
+  // keyboard pans one document smoothly and the browser bar can collapse.
+  const docScroll         = web && !split;
   const glass             = web && {
     backgroundColor: isDark ? marketing.glassDark : marketing.glassLight,
     borderColor:     isDark ? marketing.glassEdgeDark : marketing.glassEdge,
@@ -110,8 +113,8 @@ export function AuthShell({
   const scroller = (
     <ScrollView
       key={scrollKey}
-      style={styles.fill}
-      contentContainerStyle={[styles.scroll, split && styles.scrollSplit]}
+      style={[styles.fill, docScroll && (webDoc.grow as any)]}
+      contentContainerStyle={[styles.scroll, split && styles.scrollSplit, docScroll && (webDoc.screen as any)]}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
     >
@@ -120,10 +123,10 @@ export function AuthShell({
   );
 
   return (
-    <SafeAreaView style={[styles.fill, { backgroundColor: web ? marketing.sceneDeep : colors.bg.primary }]} edges={["top", "bottom"]}>
+    <SafeAreaView nativeID={docScroll ? "gm-app" : undefined} style={[styles.fill, { backgroundColor: web ? marketing.sceneDeep : colors.bg.primary }, docScroll && (webDoc.grow as any)]} edges={["top", "bottom"]}>
       <AuthBackdrop />
       <KeyboardAvoidingView
-        style={styles.fill}
+        style={[styles.fill, docScroll && (webDoc.grow as any)]}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         {split ? (
@@ -167,6 +170,11 @@ export function AuthShell({
     </SafeAreaView>
   );
 }
+
+const webDoc = {
+  grow:   { flexGrow: 0, flexShrink: 0, flexBasis: "auto", minHeight: "100svh" },
+  screen: { minHeight: "100svh" },
+};
 
 /** Small centred line of links, used under auth forms. */
 export function AuthLinks({ children }: { children: ReactNode }) {

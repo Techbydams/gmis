@@ -65,6 +65,7 @@ export default function AIAssistant() {
 
   return (
     <AppShell
+      scroll="inner"
       role="student"
       user={shellUser}
       schoolName={tenant?.name || ""}

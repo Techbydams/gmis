@@ -21,8 +21,22 @@
 // ============================================================
 
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
-import { CORS_HEADERS, json } from "../_shared/payments.ts";
-import { masterClient } from "../_shared/platformBilling.ts";
+
+// Self-contained (no ../_shared imports) so the deployed bundle is exactly this file.
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (status: number, body: Record<string, unknown>) =>
+  new Response(JSON.stringify(body), { status, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
+
+function masterClient(): SupabaseClient | null {
+  const url = Deno.env.get("PLATFORM_SUPABASE_URL") || Deno.env.get("SUPABASE_URL");
+  const key = Deno.env.get("PLATFORM_SERVICE_ROLE_KEY") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !key) return null;
+  return createClient(url, key, { auth: { persistSession: false } });
+}
 
 const STALE_MS        = 15 * 60 * 1000;
 const MIN_REFRESH_MS  = 60 * 1000;

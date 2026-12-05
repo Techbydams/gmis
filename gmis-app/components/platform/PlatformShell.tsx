@@ -62,11 +62,15 @@ export function PlatformShell<T extends string>(props: Props<T>) {
   );
 
   return (
-    <SafeAreaView style={[styles.root, { backgroundColor: colors.bg.primary }]} edges={["top", "bottom"]}>
+    <SafeAreaView
+      nativeID={IS_WEB ? "gm-app" : undefined}
+      style={[styles.root, IS_WEB && web.root, { backgroundColor: colors.bg.primary }]}
+      edges={["top", "bottom"]}
+    >
       <ConsoleBackdrop />
-      <View style={styles.row}>
+      <View style={[styles.row, IS_WEB && web.row]}>
         {showSidebar && nav}
-        <View style={styles.main}>
+        <View style={[styles.main, IS_WEB && web.main]}>
           {!showSidebar && (
             <TopBar title={props.title} onMenu={() => setOpen(true)} count={props.items.reduce((n, i) => n + (i.badge ?? 0), 0)} />
           )}
@@ -99,7 +103,7 @@ function ConsoleNav<T extends string>({ items, active, onSelect, adminName, admi
   } as any) : { backgroundColor: colors.bg.secondary };
 
   return (
-    <View style={[styles.sidebar, glass, { borderRightColor: colors.border.DEFAULT }]}>
+    <View style={[styles.sidebar, glass, IS_WEB && web.sidebar, { borderRightColor: colors.border.DEFAULT }]}>
       <View style={[styles.brand, { borderBottomColor: colors.border.subtle }]}>
         <Image source={isDark ? GMIS_LOGO_DARK : GMIS_LOGO_LIGHT} style={styles.logo} resizeMode="contain" />
         <Badge label="Platform" variant="brand" size="xs" />
@@ -163,7 +167,13 @@ const GROUP_H = spacing[8]; // height of a group heading row
 function TopBar({ title, onMenu, count }: { title: string; onMenu: () => void; count: number }) {
   const { colors, isDark } = useTheme();
   return (
-    <View style={[styles.topBar, { borderBottomColor: colors.border.DEFAULT, backgroundColor: colors.bg.card }]}>
+    <View
+      style={[
+        styles.topBar,
+        { borderBottomColor: colors.border.DEFAULT },
+        IS_WEB ? [web.topBar, { backgroundColor: isDark ? marketing.glassDark : marketing.glassStrong }] : { backgroundColor: colors.bg.card },
+      ]}
+    >
       <TouchableOpacity onPress={onMenu} hitSlop={8} activeOpacity={0.7} accessibilityLabel="Open menu" style={styles.menuBtn}>
         <Icon name="ui-menu" size="md" color={colors.text.primary} />
         {count > 0 && <View style={[styles.dot, { backgroundColor: brand.gold }]} />}
@@ -238,3 +248,17 @@ const styles = StyleSheet.create({
   dot:     { position: "absolute", top: 2, right: 2, width: spacing[2], height: spacing[2], borderRadius: radius.full },
   drawer:  { position: "absolute", top: 0, bottom: 0, left: 0, width: sizes.sidebarWidth },
 });
+
+// ── Web: the document scrolls (browser bar collapses on phones, works as a PWA).
+// +html.tsx releases html/body/#root height when #gm-app is present.
+const IS_WEB = Platform.OS === "web";
+const web = {
+  root:    { flexGrow: 0, flexShrink: 0, flexBasis: "auto", minHeight: "100dvh" },
+  row:     { flexGrow: 0, flexShrink: 0, flexBasis: "auto", alignItems: "flex-start", minHeight: "100dvh" },
+  main:    { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, overflow: "visible", alignSelf: "stretch" },
+  sidebar: { position: "sticky", top: 0, height: "100dvh" },
+  topBar:  {
+    position: "sticky", top: 0, zIndex: 10,
+    backdropFilter: "blur(20px) saturate(160%)", WebkitBackdropFilter: "blur(20px) saturate(160%)",
+  },
+} as unknown as Record<"root" | "row" | "main" | "sidebar" | "topBar", object>;

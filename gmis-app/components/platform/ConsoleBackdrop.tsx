@@ -1,5 +1,5 @@
-// ============================================================
-// GMIS — Platform console backdrop (web only)
+﻿// ============================================================
+// GMIS â€” Platform console backdrop (web only)
 // Light, slow-looping ambient scene behind the console: soft
 // brand-tinted light drifting over a faint dot grid. It is the
 // daytime sibling of the sign-in AuthBackdrop. Static CSS only
@@ -7,9 +7,9 @@
 // Renders nothing on native.
 // ============================================================
 
-/* · · · · · · · · · · · · · · · · · · · · · · · · · · · · ·
-   GMIS · A product of DAMS Technologies · gmis.app
-   · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
+/* Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â·
+   GMIS Â· A product of DAMS Technologies Â· gmis.app
+   Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· Â· */
 
 import { Platform } from "react-native";
 import { brand, marketing } from "@/theme/tokens";
@@ -21,7 +21,7 @@ function css(isDark: boolean) {
   const c = isDark ? brand.goldAlpha10   : marketing.goldSoft;
   const dot = isDark ? marketing.onBrandFaint : marketing.lineStrong;
   return `
-.gcb{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0}
+.gcb{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:0}
 .gcb-o{position:absolute;border-radius:50%;filter:blur(80px);will-change:transform}
 .gcb-o.a{width:48vmax;height:48vmax;left:-12vmax;top:-18vmax;background:${a};animation:gcb-a 28s ease-in-out infinite}
 .gcb-o.b{width:40vmax;height:40vmax;right:-14vmax;top:30%;background:${b};animation:gcb-b 34s ease-in-out infinite}

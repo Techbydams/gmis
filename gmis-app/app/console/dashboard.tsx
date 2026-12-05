@@ -363,7 +363,8 @@ export default function PlatformConsole() {
       {toast && <ToastBar msg={toast.msg} ok={toast.ok} />}
 
       <ScrollView
-        style={styles.fill}
+        // Web: grow with content so the document scrolls (full-screen on phones / PWA).
+        style={Platform.OS === "web" ? ({ flexGrow: 0, flexShrink: 0, flexBasis: "auto", overflow: "visible" } as object) : styles.fill}
         contentContainerStyle={[styles.content, { padding: pagePadding }]}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadData(true); }} tintColor={brand.blue} />}

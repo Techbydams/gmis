@@ -43,13 +43,14 @@ import { useTheme }        from "@/context/ThemeContext";
 import { useResponsive }   from "@/lib/responsive";
 import { formatDate }      from "@/lib/helpers";
 import { useAutoLoad }     from "@/lib/useAutoLoad";
-import { brand, spacing, radius, fontSize, fontWeight, light } from "@/theme/tokens";
+import { brand, spacing, radius, fontSize, fontWeight, light, marketing } from "@/theme/tokens";
 import { layout }          from "@/styles/shared";
 import { Input }           from "@/components/ui/Input";
 import { SelectModal }     from "@/components/ui/SelectModal";
 import { useTerminology }  from "@/hooks/useTerminology";
 import { useT }            from "@/lib/i18n";
-import { PremiumSkeleton } from "@/components/premium/Kit";
+import { ACCENT, ACCENT_SOFT, Chip, EmptyNote, Glass, GradientHero, PremiumSkeleton, Reveal } from "@/components/premium/Kit";
+import { Button } from "@/components/ui";
 
 // ── Types ──────────────────────────────────────────────────
 interface AcademicSession {
@@ -649,177 +650,123 @@ export default function AdminSessions() {
   };
 
   const adminUser = { name: user?.email || "Admin", role: "admin" as const };
+  const currentSession = sessions.find((x) => x.is_current) ?? null;
+  const currentPeriod  = (currentSession?.semesters || []).find((p) => p.is_current) ?? null;
 
   return (
     <AppShell
       role="admin"
       user={adminUser}
       schoolName={tenant?.name || ""}
-      pageTitle="Academic Sessions"
+      pageTitle={terms.cyclePlural}
       onLogout={async () => { await signOut(); router.replace("/(tenant)/login"); }}
     >
-      <View style={[layout.fill, { backgroundColor: colors.bg.primary }]}>
+      <ScrollView
+        style={{ backgroundColor: light.bg.primary }}
+        contentContainerStyle={{ padding: pagePadding, gap: spacing[5], paddingBottom: spacing[20] }}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} tintColor={ACCENT} />}
+      >
+        <Reveal>
+          <GradientHero minHeight={140}>
+            <Text variant="micro" weight="semibold" style={{ color: marketing.onBrandSoft, letterSpacing: 0.8, textTransform: "uppercase" }}>
+              {terms.cyclePlural} and {terms.periodPlural.toLowerCase()}
+            </Text>
+            <Text variant="title" color="white" style={{ marginTop: spacing[2] }}>
+              {currentSession ? `${currentSession.name} is current` : `No current ${terms.cycle.toLowerCase()}`}
+            </Text>
+            <Text variant="caption" style={{ color: marketing.onBrandSoft, marginTop: spacing[1] }}>
+              {currentPeriod ? `${currentPeriod.name} · ${currentPeriod.is_open ? "open for registration" : "registration closed"}` : `Opening a ${terms.period.toLowerCase()} for registration notifies every ${terms.learner.toLowerCase()}.`}
+            </Text>
+            <View style={{ marginTop: spacing[4], alignSelf: "flex-start" }}>
+              <Button label={`New ${terms.cycle.toLowerCase()}`} variant="secondary" size="sm" iconLeft="ui-add"
+                onPress={() => { setEditingSession(null); setSessionSheet(true); }} />
+            </View>
+          </GradientHero>
+        </Reveal>
 
-        {/* Header */}
-        <View style={[styles.header, { backgroundColor: colors.bg.card, borderBottomColor: colors.border.DEFAULT }]}>
-          <View>
-            <Text variant="heading" color="primary">Academic Sessions</Text>
-            <Text variant="caption" color="muted">Manage sessions, semesters & registration windows</Text>
-          </View>
-          <TouchableOpacity
-            onPress={() => { setEditingSession(null); setSessionSheet(true); }}
-            activeOpacity={0.75}
-            style={[styles.addBtn, { backgroundColor: brand.blue }]}
-          >
-            <Icon name="ui-add" size="sm" color={light.text.inverse} />
-            <Text style={{ color: light.text.inverse, fontWeight: fontWeight.bold, fontSize: fontSize.sm }}>New Session</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Info banner */}
-        <View style={[styles.infoBanner, { backgroundColor: brand.blueAlpha10, borderColor: brand.blueAlpha30 }]}>
-          <Icon name="status-info" size="sm" color={brand.blue} />
-          <Text variant="caption" color="primary" style={{ flex: 1 }}>
-            Opening a semester for registration notifies all students automatically via announcement.
-          </Text>
-        </View>
-
-        <ScrollView
-          style={layout.fill}
-          contentContainerStyle={{ padding: pagePadding, gap: spacing[4], paddingBottom: spacing[20] }}
-          showsVerticalScrollIndicator={false}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} tintColor={brand.gold} />}
-        >
-          {loading ? (
-            <PremiumSkeleton />
-          ) : sessions.length === 0 ? (
-            <EmptyState
-              icon="academic-calendar"
-              title="No academic sessions"
-              description='Tap "New Session" to create your first academic session.'
-            />
-          ) : (
-            sessions.map((session) => {
-              const isExp = expanded.has(session.id);
-              return (
-                <Card key={session.id} style={{ gap: 0 }}>
-                  {/* Session header */}
-                  <TouchableOpacity onPress={() => toggleExpand(session.id)} activeOpacity={0.85}>
-                    <View style={[layout.rowBetween, { paddingBottom: isExp ? spacing[3] : 0 }]}>
-                      <View style={[layout.row, { gap: spacing[3] }]}>
-                        <View style={[styles.sessionIcon, { backgroundColor: session.is_current ? brand.blueAlpha15 : colors.bg.hover }]}>
-                          <Icon name="academic-calendar" size="md" color={session.is_current ? brand.blue : colors.text.muted} />
-                        </View>
-                        <View>
-                          <View style={[layout.row, { gap: spacing[2] }]}>
-                            <Text variant="label" weight="bold" color="primary">{session.name}</Text>
-                            {session.is_current && <Badge label="Current" variant="blue" size="sm" />}
-                          </View>
-                          <Text variant="micro" color="muted">{(session.semesters || []).length} semester{(session.semesters || []).length !== 1 ? "s" : ""}</Text>
-                        </View>
+        {loading ? (
+          <PremiumSkeleton />
+        ) : sessions.length === 0 ? (
+          <EmptyNote icon="academic-calendar" title={`No ${terms.cyclePlural.toLowerCase()} yet`}
+            body={`Tap "New ${terms.cycle.toLowerCase()}" to create your first one.`} />
+        ) : (
+          sessions.map((session, idx) => {
+            const isExp = expanded.has(session.id);
+            const periods = session.semesters || [];
+            return (
+              <Reveal key={session.id} index={Math.min(idx, 6) + 1}>
+                <Glass>
+                  <TouchableOpacity onPress={() => toggleExpand(session.id)} activeOpacity={0.85} accessibilityRole="button" accessibilityState={{ expanded: isExp }}>
+                    <View style={[layout.row, { gap: spacing[3] }]}>
+                      <View style={[styles.sessionIcon, { backgroundColor: session.is_current ? ACCENT_SOFT : light.bg.hover }]}>
+                        <Icon name="academic-calendar" size="md" color={session.is_current ? ACCENT : light.text.muted} />
                       </View>
-                      <View style={[layout.row, { gap: spacing[2] }]}>
-                        <TouchableOpacity
-                          onPress={() => { setEditingSession(session); setSessionSheet(true); }}
-                          activeOpacity={0.7} style={styles.iconBtn}
-                        >
-                          <Icon name="ui-more" size="sm" color={colors.text.muted} />
-                        </TouchableOpacity>
-                        <Icon name={isExp ? "ui-up" : "ui-down"} size="sm" color={colors.text.muted} />
+                      <View style={layout.fill}>
+                        <View style={[layout.row, { gap: spacing[2], flexWrap: "wrap" }]}>
+                          <Text variant="label" weight="bold" color="primary">{session.name}</Text>
+                          {session.is_current && <Chip label="Current" />}
+                        </View>
+                        <Text variant="caption" color="muted" style={{ marginTop: 2 }}>
+                          {periods.length} {(periods.length === 1 ? terms.period : terms.periodPlural).toLowerCase()}
+                        </Text>
                       </View>
+                      <TouchableOpacity onPress={() => { setEditingSession(session); setSessionSheet(true); }}
+                        activeOpacity={0.7} style={styles.iconBtn} accessibilityLabel={`Edit ${session.name}`}>
+                        <Icon name="action-edit" size="sm" color={light.text.muted} />
+                      </TouchableOpacity>
+                      <Icon name={isExp ? "ui-up" : "ui-down"} size="sm" color={light.text.muted} />
                     </View>
                   </TouchableOpacity>
 
-                  {/* Semesters */}
                   {isExp && (
-                    <View style={[styles.semestersWrap, { borderTopColor: colors.border.subtle }]}>
-                      {(session.semesters || []).length === 0 ? (
-                        <Text variant="caption" color="muted" align="center" style={{ paddingVertical: spacing[4] }}>
-                          No semesters yet.
+                    <View style={[styles.semestersWrap, { borderTopColor: light.border.subtle }]}>
+                      {periods.length === 0 ? (
+                        <Text variant="caption" color="muted" align="center" style={{ paddingVertical: spacing[3] }}>
+                          No {terms.periodPlural.toLowerCase()} yet.
                         </Text>
-                      ) : (
-                        (session.semesters || []).map((sem) => (
-                          <View
-                            key={sem.id}
-                            style={[styles.semRow, { borderBottomColor: colors.border.subtle }]}
-                          >
-                            <View style={layout.fill}>
-                              <View style={[layout.row, { gap: spacing[2], marginBottom: spacing[1] }]}>
-                                <Text variant="label" weight="semibold" color="primary">{sem.name}</Text>
-                                {sem.is_current && <Badge label="Active" variant="blue" size="sm" />}
-                                <Badge
-                                  label={sem.is_open ? "Open" : "Closed"}
-                                  variant={sem.is_open ? "green" : "red"}
-                                  size="sm"
-                                />
-                              </View>
-                              {(sem.start_date || sem.end_date) && (
-                                <Text variant="micro" color="muted">
-                                  {sem.start_date ? formatDate(sem.start_date) : "—"} → {sem.end_date ? formatDate(sem.end_date) : "—"}
-                                </Text>
-                              )}
+                      ) : periods.map((sem) => (
+                        <View key={sem.id} style={[styles.semRow, { borderBottomColor: light.border.subtle }]}>
+                          <View style={layout.fill}>
+                            <View style={[layout.row, { gap: spacing[2], flexWrap: "wrap" }]}>
+                              <Text variant="label" weight="semibold" color="primary">{sem.name}</Text>
+                              {sem.is_current && <Chip label="Active" />}
+                              <Chip label={sem.is_open ? "Open" : "Closed"} tone={sem.is_open ? "good" : "muted"} />
                             </View>
-                            <View style={[layout.row, { gap: spacing[2] }]}>
-                              <TouchableOpacity
-                                onPress={() => toggleSemesterOpen(sem)}
-                                activeOpacity={0.75}
-                                style={[styles.toggleSemBtn, { backgroundColor: sem.is_open ? colors.status?.errorBg || light.status.errorBg : brand.blueAlpha10, borderColor: sem.is_open ? colors.status?.errorBorder || light.status.errorBorder : brand.blueAlpha30 }]}
-                              >
-                                <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.bold, color: sem.is_open ? light.status.error : brand.blue }}>
-                                  {sem.is_open ? "Close" : "Open"}
-                                </Text>
-                              </TouchableOpacity>
-                              <TouchableOpacity
-                                onPress={() => { setEditingSemester(sem); setActiveSessId(session.id); setSemesterSheet(true); }}
-                                activeOpacity={0.7} style={styles.iconBtn}
-                              >
-                                <Icon name="ui-more" size="sm" color={colors.text.muted} />
-                              </TouchableOpacity>
-                            </View>
+                            {(sem.start_date || sem.end_date) && (
+                              <Text variant="caption" color="muted" style={{ marginTop: 2 }}>
+                                {sem.start_date ? formatDate(sem.start_date) : "—"} → {sem.end_date ? formatDate(sem.end_date) : "—"}
+                              </Text>
+                            )}
                           </View>
-                        ))
-                      )}
-
-                      {/* Add semester */}
-                      <TouchableOpacity
-                        onPress={() => { setEditingSemester(null); setActiveSessId(session.id); setSemesterSheet(true); }}
-                        activeOpacity={0.75}
-                        style={[styles.addSemBtn, { borderColor: colors.border.DEFAULT }]}
-                      >
-                        <Icon name="ui-add" size="sm" color={brand.blue} />
-                        <Text style={{ fontSize: fontSize.sm, color: brand.blue, fontWeight: fontWeight.semibold }}>{`Add ${terms.period}`}</Text>
-                      </TouchableOpacity>
-
-                      {/* Advance students (tertiary levels; K-12 uses Promotions) */}
-                      {!k12 && <TouchableOpacity
-                        onPress={() => advanceStudents(session)}
-                        activeOpacity={0.75}
-                        style={[styles.advanceBtn, { backgroundColor: brand.goldAlpha15, borderColor: brand.goldAlpha20 }]}
-                      >
-                        <Icon name="ui-forward" size="sm" color={brand.goldDark} />
-                        <View style={layout.fill}>
-                          <Text style={{ fontSize: fontSize.sm, color: brand.goldDark, fontWeight: fontWeight.bold }}>Advance Students</Text>
-                          <Text style={{ fontSize: fontSize.xs, color: brand.gold }}>Promote all active students to next level</Text>
+                          <Button label={sem.is_open ? "Close" : "Open"} size="xs" variant={sem.is_open ? "danger" : "secondary"}
+                            onPress={() => toggleSemesterOpen(sem)} />
+                          <TouchableOpacity onPress={() => { setEditingSemester(sem); setActiveSessId(session.id); setSemesterSheet(true); }}
+                            activeOpacity={0.7} style={styles.iconBtn} accessibilityLabel={`Edit ${sem.name}`}>
+                            <Icon name="action-edit" size="sm" color={light.text.muted} />
+                          </TouchableOpacity>
                         </View>
-                      </TouchableOpacity>}
+                      ))}
 
-                      {/* Delete session */}
-                      <TouchableOpacity
-                        onPress={() => deleteSession(session)}
-                        activeOpacity={0.75}
-                        style={[styles.deleteBtn, { borderColor: colors.status?.errorBorder || light.status.errorBorder }]}
-                      >
-                        <Icon name="ui-close" size="sm" color={light.status.error} />
-                        <Text style={{ fontSize: fontSize.sm, color: light.status.error, fontWeight: fontWeight.semibold }}>Delete Session</Text>
-                      </TouchableOpacity>
+                      <View style={[layout.row, { gap: spacing[2], flexWrap: "wrap" }]}>
+                        <Button label={`Add ${terms.period.toLowerCase()}`} size="sm" variant="secondary" iconLeft="ui-add"
+                          onPress={() => { setEditingSemester(null); setActiveSessId(session.id); setSemesterSheet(true); }} />
+                        {/* Tertiary levels only; schools use Promotions */}
+                        {!k12 && (
+                          <Button label={`Advance ${terms.learnerPlural.toLowerCase()}`} size="sm" variant="gold" iconLeft="ui-forward"
+                            onPress={() => advanceStudents(session)} />
+                        )}
+                        <Button label={`Delete ${terms.cycle.toLowerCase()}`} size="sm" variant="ghost" iconLeft="action-delete"
+                          onPress={() => deleteSession(session)} />
+                      </View>
                     </View>
                   )}
-                </Card>
-              );
-            })
-          )}
-        </ScrollView>
-      </View>
+                </Glass>
+              </Reveal>
+            );
+          })
+        )}
+      </ScrollView>
 
       {/* Session sheet */}
       <SessionSheet

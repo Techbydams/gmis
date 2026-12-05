@@ -2,9 +2,9 @@
    GMIS · A product of DAMS Technologies · gmis.app
    · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { View, StyleSheet } from "react-native";
-import { Card, Text, Badge, Button } from "@/components/ui";
+import { Card, Text, Badge, Button, Input } from "@/components/ui";
 import type { BadgeVariant } from "@/components/ui/Badge";
 import { useThemeColors } from "@/context/ThemeContext";
 import { spacing, radius } from "@/theme/tokens";
@@ -13,12 +13,24 @@ import {
   fetchProvisioningLogs,
   triggerProvisioningEdgeFunction,
 } from "@/lib/phase1/api";
+import {
+  deleteProvisioningWorker,
+  listProvisioningWorkers,
+  resendAdminInvite,
+  saveProvisioningWorker,
+  type ProvisioningWorkerRow,
+} from "@/lib/phase1/connect";
 import type {
   ProvisioningJobRow,
   ProvisioningLogRow,
 } from "@/lib/phase1/types";
 
+const TOTAL_STEPS = 8;
+
 interface JobWithApp extends ProvisioningJobRow {
+  credentials_status?: "sent" | "failed" | null;
+  credentials_sent_at?: string | null;
+  credentials_error?: string | null;
   institution_applications?: {
     name: string;
     proposed_slug: string;
@@ -45,6 +57,20 @@ export function ProvisioningPanel({ jobs, onRefresh, onToast }: Props) {
   const [expandedJobId, setExpandedJobId] = useState<string | null>(null);
   const [logsByJob, setLogsByJob] = useState<Record<string, ProvisioningLogRow[]>>({});
   const [retryingAppId, setRetryingAppId] = useState<string | null>(null);
+  const [resendingAppId, setResendingAppId] = useState<string | null>(null);
+
+  const handleResendInvite = async (job: JobWithApp) => {
+    setResendingAppId(job.application_id);
+    try {
+      await resendAdminInvite(job.application_id);
+      onToast("A new invite link is on its way. The previous link no longer works.", true);
+      onRefresh();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "The invite could not be sent", false);
+    } finally {
+      setResendingAppId(null);
+    }
+  };
 
   const toggleLogs = async (jobId: string) => {
     if (expandedJobId === jobId) {
@@ -99,10 +125,12 @@ export function ProvisioningPanel({ jobs, onRefresh, onToast }: Props) {
         />
       </View>
 
+      <WorkerEndpoints onToast={onToast} />
+
       {jobs.length === 0 ? (
         <Card padding="lg">
           <Text variant="body" color="muted" align="center">
-            No provisioning jobs recorded yet. Approve an institution and trigger Provision Portal to begin.
+            No setup jobs yet. Approve an institution, open Connect database and press Run setup.
           </Text>
         </Card>
       ) : (
@@ -126,11 +154,20 @@ export function ProvisioningPanel({ jobs, onRefresh, onToast }: Props) {
                     {job.institution_applications?.proposed_slug ?? "—"} · Project Ref: {job.supabase_project_ref ?? "pending"} · Attempt #{job.attempt_count}
                   </Text>
                   <Text variant="caption" color="muted">
-                    Current Step: {job.current_step ?? "Queued"} · Completed ({job.completed_steps.length}/7): {job.completed_steps.join(", ") || "none"}
+                    Current Step: {job.current_step ?? "Queued"} · Completed ({job.completed_steps.length}/{TOTAL_STEPS}): {job.completed_steps.join(", ") || "none"}
                   </Text>
                 </View>
 
                 <View style={[layout.row, { gap: spacing[2] }]}>
+                  {job.status === "completed" && (
+                    <Button
+                      label="Resend invite link"
+                      variant="secondary"
+                      size="xs"
+                      loading={resendingAppId === job.application_id}
+                      onPress={() => handleResendInvite(job)}
+                    />
+                  )}
                   {job.status === "failed" && (
                     <Button
                       label="Retry Safely"
@@ -149,6 +186,16 @@ export function ProvisioningPanel({ jobs, onRefresh, onToast }: Props) {
                   />
                 </View>
               </View>
+
+              {job.status === "completed" && (
+                <Text variant="caption" color={job.credentials_status === "failed" ? "error" : "muted"}>
+                  {job.credentials_status === "sent"
+                    ? "Set-password invite e-mailed to the school administrator."
+                    : job.credentials_status === "failed"
+                      ? `Invite e-mail failed: ${job.credentials_error ?? "unknown error"}. Use Resend invite link.`
+                      : "Invite not sent yet."}
+                </Text>
+              )}
 
               {job.error_message && (
                 <Text variant="caption" color="error">
@@ -193,6 +240,112 @@ export function ProvisioningPanel({ jobs, onRefresh, onToast }: Props) {
         })
       )}
     </View>
+  );
+}
+
+/** Ordered worker endpoints: the dispatcher tries the next one when a host is down or asleep. */
+function WorkerEndpoints({ onToast }: { onToast: (msg: string, ok?: boolean) => void }) {
+  const colors = useThemeColors();
+  const [rows, setRows] = useState<ProvisioningWorkerRow[]>([]);
+  const [label, setLabel] = useState("");
+  const [url, setUrl] = useState("");
+  const [priority, setPriority] = useState("10");
+  const [secret, setSecret] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      setRows(await listProvisioningWorkers());
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Could not load worker endpoints", false);
+    }
+  }, [onToast]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const add = async () => {
+    setBusy(true);
+    try {
+      await saveProvisioningWorker({
+        label,
+        url,
+        priority: Number(priority) || 100,
+        enabled: true,
+        signingSecret: secret,
+      });
+      setLabel("");
+      setUrl("");
+      setSecret("");
+      await load();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "The endpoint could not be saved", false);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggle = async (r: ProvisioningWorkerRow) => {
+    try {
+      await saveProvisioningWorker({ id: r.id, label: r.label, url: r.url, priority: r.priority, enabled: !r.enabled });
+      await load();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "The endpoint could not be updated", false);
+    }
+  };
+
+  const remove = async (r: ProvisioningWorkerRow) => {
+    try {
+      await deleteProvisioningWorker(r.id);
+      await load();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "The endpoint could not be removed", false);
+    }
+  };
+
+  return (
+    <Card padding="md" style={{ gap: spacing[3] }}>
+      <Text variant="subtitle" color="primary">
+        Worker endpoints
+      </Text>
+      <Text variant="caption" color="muted">
+        Tried in priority order (lowest number first). A free host that is asleep can take about a minute to answer. The first dispatch waits for it, then falls through to the next one.
+      </Text>
+      {rows.map((r) => (
+        <View key={r.id} style={[layout.rowBetween, { gap: spacing[2], flexWrap: "wrap" }]}>
+          <View style={{ flex: 1, minWidth: 200 }}>
+            <Text variant="body" color="primary" weight="semibold">
+              {r.priority} · {r.label}
+            </Text>
+            <Text variant="mono" color="secondary">
+              {r.url}
+              {r.has_signing_secret ? " · own signing secret" : ""}
+            </Text>
+          </View>
+          <View style={[layout.row, { gap: spacing[2] }]}>
+            <Badge label={r.enabled ? "Enabled" : "Disabled"} variant={r.enabled ? "green" : "gray"} />
+            <Button label={r.enabled ? "Disable" : "Enable"} variant="secondary" size="xs" onPress={() => toggle(r)} />
+            <Button label="Remove" variant="danger" size="xs" onPress={() => remove(r)} />
+          </View>
+        </View>
+      ))}
+      <View style={[styles.logBox, { backgroundColor: colors.bg.secondary, borderColor: colors.border.DEFAULT }]}>
+        <Input label="Label" value={label} onChangeText={setLabel} placeholder="Render" />
+        <Input label="Worker URL (https)" value={url} onChangeText={setUrl} autoCapitalize="none" autoCorrect={false} placeholder="https://gmis-worker.onrender.com" />
+        <Input label="Priority" value={priority} onChangeText={setPriority} keyboardType="number-pad" />
+        <Input
+          label="Signing secret (optional, 24+ characters)"
+          hint="Leave empty to use the default PROVISIONING_WORKER_SIGNING_SECRET. Never shown again."
+          value={secret}
+          onChangeText={setSecret}
+          autoCapitalize="none"
+          autoCorrect={false}
+          secureTextEntry
+        />
+        <Button label="Add endpoint" variant="primary" size="sm" disabled={!label || !url || busy} loading={busy} onPress={add} />
+      </View>
+    </Card>
   );
 }
 

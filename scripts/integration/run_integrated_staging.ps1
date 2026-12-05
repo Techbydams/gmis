@@ -215,4 +215,15 @@ Invoke-Sql 'gmis_platform_stage' "$p7/0015_platform_institution_groups.sql" '001
 Invoke-Sql 'gmis_platform_live_upgrade_stage' "$p7/0015_platform_institution_groups.sql" 'Live-parity 0015 upgrade'
 Invoke-Sql 'gmis_platform_live_upgrade_stage' "$p7/tests/verify_0015_platform_institution_groups.sql" 'Live-parity 0015 verification'
 
+Write-Host '=== 9d. 0018 PLATFORM MANUAL CONNECT ==='
+$p9 = 'gmis-app/supabase/migrations/phase9'
+Invoke-Sql 'gmis_platform_stage' "$p9/0018_platform_manual_connect.sql" '0018 manual connect'
+Invoke-Sql 'gmis_platform_stage' "$p9/0018_platform_manual_connect.sql" '0018 idempotency'
+Invoke-Sql 'gmis_platform_stage' "$p9/tests/verify_0018_platform_manual_connect.sql" '0018 verification (server-only credentials, aal2, lease)'
+Invoke-Sql 'gmis_platform_stage' 'scripts/phase0/platform_attack_tests.sql' 'Platform attack suite after 0018'
+Invoke-Sql 'gmis_platform_stage' "$p9/rollback/0018_platform_manual_connect_rollback.sql" '0018 rollback'
+Invoke-Sql 'gmis_platform_stage' "$p9/0018_platform_manual_connect.sql" '0018 reapply'
+Invoke-Sql 'gmis_platform_live_upgrade_stage' "$p9/0018_platform_manual_connect.sql" 'Live-parity 0018 upgrade'
+Invoke-Sql 'gmis_platform_live_upgrade_stage' "$p9/tests/verify_0018_platform_manual_connect.sql" 'Live-parity 0018 verification'
+
 Write-Host '=== ALL PHASE 0 + 1 + 2 + SECURITY HARDENING STAGING & LIVE-PARITY CHECKS PASSED ==='

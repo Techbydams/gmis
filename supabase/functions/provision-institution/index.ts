@@ -8,8 +8,9 @@
  * Canonical Secrets Required:
  *   - PLATFORM_SUPABASE_URL
  *   - PLATFORM_SERVICE_ROLE_KEY
- *   - PROVISIONING_WORKER_URL
- *   - PROVISIONING_WORKER_SIGNING_SECRET
+ *   - PROVISIONING_WORKER_SIGNING_SECRET (default signing secret)
+ *   - PROVISIONING_WORKER_URL (optional when the provisioning_workers table has
+ *     endpoints; it is tried after them as the last fallback)
  *
  * Intentionally does NOT have access to SUPABASE_MANAGEMENT_TOKEN or SUPABASE_ORG_ID.
  */
@@ -22,7 +23,22 @@ import {
   type ApplicationRow,
   type ControlPlaneStore,
   type ProvisionJobRow,
+  type WorkerEndpoint,
 } from "./handler.ts";
+
+const JOB_COLS =
+  "id, application_id, org_id, idempotency_key, hosting_mode, status, completed_steps, supabase_project_ref, attempt_count, heartbeat_at, credentials_sent_at";
+
+/** Reads the aal claim of a JWT the platform has already validated. */
+function aalOf(jwt: string): string | null {
+  try {
+    const payload = jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const json = JSON.parse(atob(payload.padEnd(Math.ceil(payload.length / 4) * 4, "=")));
+    return typeof json.aal === "string" ? json.aal : null;
+  } catch {
+    return null;
+  }
+}
 
 Deno.serve(async (req: Request): Promise<Response> => {
   const platformUrl = Deno.env.get("PLATFORM_SUPABASE_URL") ?? Deno.env.get("SUPABASE_URL") ?? "";
@@ -30,7 +46,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const workerUrl = Deno.env.get("PROVISIONING_WORKER_URL") ?? "";
   const workerSigningSecret = Deno.env.get("PROVISIONING_WORKER_SIGNING_SECRET") ?? "";
 
-  if (!platformUrl || !serviceRoleKey || !workerUrl || !workerSigningSecret) {
+  if (!platformUrl || !serviceRoleKey || !workerSigningSecret) {
     return new Response(
       JSON.stringify({ error: "Control plane environment variables are incomplete." }),
       { status: 500, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } },
@@ -45,7 +61,18 @@ Deno.serve(async (req: Request): Promise<Response> => {
     async getUserFromJwt(jwt: string) {
       const { data, error } = await supabase.auth.getUser(jwt);
       if (error || !data?.user) return null;
-      return { id: data.user.id, email: data.user.email ?? null };
+      return { id: data.user.id, email: data.user.email ?? null, aal: aalOf(jwt) };
+    },
+
+    async listWorkerEndpoints() {
+      const { data, error } = await supabase
+        .from("provisioning_workers")
+        .select("id, label, url, signing_secret")
+        .eq("enabled", true)
+        .order("priority", { ascending: true })
+        .order("created_at", { ascending: true });
+      if (error || !data) return [];
+      return data as WorkerEndpoint[];
     },
 
     async getActivePlatformAdmin(supabaseUid: string) {
@@ -72,7 +99,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     async getProvisioningJobByAppId(applicationId: string) {
       const { data, error } = await supabase
         .from("provisioning_jobs")
-        .select("id, application_id, org_id, idempotency_key, hosting_mode, status, completed_steps, supabase_project_ref, attempt_count, heartbeat_at")
+        .select(JOB_COLS)
         .eq("application_id", applicationId)
         .maybeSingle();
       if (error || !data) return null;
@@ -95,7 +122,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
           triggered_by: input.triggered_by,
           started_at: input.heartbeat_at,
         })
-        .select("id, application_id, org_id, idempotency_key, hosting_mode, status, completed_steps, supabase_project_ref, attempt_count, heartbeat_at")
+        .select(JOB_COLS)
         .single();
       if (error) throw new Error(`Failed creating provisioning job: ${error.message}`);
       return data as ProvisionJobRow;
@@ -111,9 +138,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
           attempt_count: input.attempt_count,
           heartbeat_at: input.heartbeat_at,
           triggered_by: input.triggered_by,
+          // A new dispatch starts a fresh lease: the previous worker has failed or gone.
+          claimed_by: null,
+          claimed_at: null,
         })
         .eq("id", input.job_id)
-        .select("id, application_id, org_id, idempotency_key, hosting_mode, status, completed_steps, supabase_project_ref, attempt_count, heartbeat_at")
+        .select(JOB_COLS)
         .single();
       if (error) throw new Error(`Failed requeuing provisioning job: ${error.message}`);
       return data as ProvisionJobRow;

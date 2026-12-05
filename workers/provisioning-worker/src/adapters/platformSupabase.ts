@@ -13,6 +13,7 @@ import type {
   EmailSenderAdapter,
   PlatformDataPlane,
   ProvisioningJobDetail,
+  SchoolConnection,
   TemplateSeedData,
   VaultAdapter,
 } from "../types.js";
@@ -80,6 +81,41 @@ export class SupabasePlatformAdapter implements PlatformDataPlane, VaultAdapter 
       `/academic_structure_templates?id=eq.${encodeURIComponent(templateId)}&select=*&limit=1`,
     );
     return rows[0] ?? null;
+  }
+
+  async getSchoolConnection(applicationId: string): Promise<SchoolConnection | null> {
+    const rows = await this.rest<SchoolConnection[]>(
+      `/school_connections?application_id=eq.${encodeURIComponent(applicationId)}&select=supabase_url,project_ref,anon_key,service_role_key,db_url&limit=1`,
+    );
+    return rows[0] ?? null;
+  }
+
+  async claimJob(jobId: string, workerId: string): Promise<boolean> {
+    const ok = await this.rest<boolean>("/rpc/claim_provisioning_job", {
+      method: "POST",
+      body: JSON.stringify({ p_job_id: jobId, p_worker: workerId, p_lease_seconds: 300 }),
+    });
+    return ok === true;
+  }
+
+  async releaseJob(jobId: string): Promise<void> {
+    await this.rest("/rpc/release_provisioning_job", {
+      method: "POST",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ p_job_id: jobId }),
+    });
+  }
+
+  async getOrganizationLogoUrl(slug: string): Promise<string | null> {
+    try {
+      const rows = await this.rest<Array<{ logo_url?: string | null }>>(
+        `/organizations?slug=eq.${encodeURIComponent(slug)}&select=logo_url&limit=1`,
+      );
+      const url = rows[0]?.logo_url ?? null;
+      return url && /^https:\/\//i.test(url) ? url : null;
+    } catch {
+      return null; // branding column not present yet, or unreadable: send without a logo
+    }
   }
 
   async getOrganizationBySlug(slug: string) {
@@ -314,7 +350,7 @@ export class HttpAuthAdminAdapter implements AuthAdminAdapter {
       createdNewAuthUser = true;
     }
 
-    // 2. Generate single-use password setup / recovery link
+    // Single-use set-password link (the school's own Auth; a new one invalidates the last).
     const linkRes = await this.fetchFn(`${base}/auth/v1/admin/generate_link`, {
       method: "POST",
       headers,
@@ -338,49 +374,74 @@ export class HttpAuthAdminAdapter implements AuthAdminAdapter {
   }
 }
 
+export interface InviteEmailInput {
+  toEmail: string;
+  adminName: string;
+  institutionName: string;
+  portalUrl: string;
+  inviteLink: string | null;
+  logoUrl?: string | null;
+}
+
+/** Official invite message. Every value is escaped before entering HTML. */
+export function buildInviteMessage(input: InviteEmailInput): { subject: string; html: string; text: string } {
+  const school = input.institutionName.replace(/[\r\n]+/g, " ");
+  const setupUrl = input.inviteLink || `${input.portalUrl}/forgot-password`;
+  const subject = `Welcome to ${school}: set your password`;
+  const logo = input.logoUrl && /^https:\/\//i.test(input.logoUrl)
+    ? `<img src="${escapeHtml(input.logoUrl)}" alt="${escapeHtml(school)}" height="56" style="display:block;margin:0 0 12px;max-height:56px">`
+    : "";
+  const text = [
+    `Hello ${input.adminName},`,
+    "",
+    `The GMIS portal for ${school} is ready.`,
+    "",
+    `Portal address: ${input.portalUrl}`,
+    `Login email: ${input.toEmail.toLowerCase()}`,
+    "",
+    `Set your password (single-use link): ${setupUrl}`,
+    "",
+    "The link works once and expires, so use it soon. If it has expired, ask for a new one.",
+    "GMIS never emails a password. If you did not expect this message, ignore it.",
+    "",
+    "GMIS, a product of DAMS Technologies",
+  ].join("\n");
+  const html = `<div style="font-family:Segoe UI,Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#0f172a">
+${logo}<p style="margin:0 0 4px;color:#2d6cff;font-weight:700;letter-spacing:1px;font-size:12px">GMIS PORTAL</p>
+<h1 style="margin:0 0 12px;font-size:20px">${escapeHtml(school)}</h1>
+<p>Hello ${escapeHtml(input.adminName)},</p>
+<p>Your school's portal is ready. Set your password to sign in as administrator.</p>
+<table style="border-collapse:collapse;font-size:14px;margin:12px 0">
+<tr><td style="padding:4px 12px 4px 0;color:#64748b">Portal address</td><td style="font-weight:600"><a href="${escapeHtml(input.portalUrl)}">${escapeHtml(input.portalUrl)}</a></td></tr>
+<tr><td style="padding:4px 12px 4px 0;color:#64748b">Login email</td><td style="font-weight:600">${escapeHtml(input.toEmail.toLowerCase())}</td></tr>
+</table>
+<p style="margin:20px 0"><a href="${escapeHtml(setupUrl)}" style="background:#2d6cff;color:#fff;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:600">Set my password</a></p>
+<p style="color:#475569;font-size:13px">This link works once and expires. If it has expired, ask for a new one.</p>
+<p style="color:#475569;font-size:13px">GMIS never emails a password. If you did not expect this message, ignore it.</p>
+<p style="margin:24px 0 0;color:#94a3b8;font-size:12px">GMIS, a product of DAMS Technologies · gmis.app</p>
+</div>`;
+  return { subject, html, text };
+}
+
 export class ResendEmailAdapter implements EmailSenderAdapter {
   private readonly apiKey: string;
   private readonly fromEmail: string;
   private readonly fetchFn: typeof fetch;
 
-  constructor(params: {
-    apiKey: string;
-    fromEmail: string;
-    fetchImpl?: typeof fetch;
-  }) {
+  constructor(params: { apiKey: string; fromEmail: string; fetchImpl?: typeof fetch }) {
     this.apiKey = params.apiKey;
     this.fromEmail = params.fromEmail;
     this.fetchFn = params.fetchImpl ?? fetch;
   }
 
-  async sendAdminOnboardingInvite(input: {
-    toEmail: string;
-    adminName: string;
-    institutionName: string;
-    portalUrl: string;
-    inviteLink: string | null;
-  }): Promise<void> {
-    const setupUrl = input.inviteLink || `${input.portalUrl}/admin-login`;
+  async sendAdminOnboardingInvite(input: InviteEmailInput): Promise<void> {
+    const msg = buildInviteMessage(input);
     const res = await this.fetchFn("https://api.resend.com/emails", {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${this.apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from: this.fromEmail,
-        to: [input.toEmail],
-        subject: `Your GMIS Portal is Ready — ${input.institutionName.replace(/[\r\n]+/g, " ")}`,
-        // Applicant-supplied values are escaped before entering the HTML body.
-        html: `<p>Hello ${escapeHtml(input.adminName)},</p>
-               <p>Your institutional portal for <strong>${escapeHtml(input.institutionName)}</strong> is live at <a href="${escapeHtml(input.portalUrl)}">${escapeHtml(input.portalUrl)}</a>.</p>
-               <p>Complete your administrator password setup using your single-use link: <a href="${escapeHtml(setupUrl)}">Set Administrator Password</a></p>`,
-      }),
+      headers: { Authorization: `Bearer ${this.apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from: this.fromEmail, to: [input.toEmail], subject: msg.subject, html: msg.html, text: msg.text }),
     });
-
-    if (!res.ok) {
-      const txt = await res.text().catch(() => "");
-      throw new Error(`Resend email dispatch failed (${res.status}): ${txt.slice(0, 200)}`);
-    }
+    // Status only: a provider reply could echo the message (which holds the link).
+    if (!res.ok) throw new Error(`Invite e-mail was not accepted by Resend (${res.status})`);
   }
 }

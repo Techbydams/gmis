@@ -59,6 +59,7 @@ export function buildSupavisorConfig(params: {
   region: string;
   dbPassword: string;
   poolerHostOverride?: string;
+  caPem?: string;
 }): PostgresConnectConfig {
   const host = params.poolerHostOverride || resolvePoolerHost(params.region);
   return {
@@ -69,6 +70,49 @@ export function buildSupavisorConfig(params: {
     password: params.dbPassword,
     ssl: {
       rejectUnauthorized: true,
+      ...(params.caPem ? { ca: params.caPem } : {}),
+    },
+    connectionTimeoutMillis: 15000,
+    statement_timeout: 120000,
+  };
+}
+
+/**
+ * Turns the connection string a platform admin saved (Supabase Session pooler
+ * or direct string) into a strict-TLS config. Errors name the problem only and
+ * never echo the string.
+ */
+export function buildConfigFromConnectionString(
+  dbUrl: string,
+  caPem?: string,
+): PostgresConnectConfig {
+  let u: URL;
+  try {
+    u = new URL(dbUrl.trim());
+  } catch {
+    throw new Error("Database connection string is not a valid postgresql:// URL");
+  }
+  if (u.protocol !== "postgresql:" && u.protocol !== "postgres:") {
+    throw new Error("Database connection string must start with postgresql://");
+  }
+  const port = u.port ? Number(u.port) : 5432;
+  if (port !== 5432) {
+    throw new Error("Use the Supabase Session pooler (port 5432) for migrations, not the transaction pooler (6543)");
+  }
+  const user = decodeURIComponent(u.username);
+  const password = decodeURIComponent(u.password);
+  if (!u.hostname || !user || !password) {
+    throw new Error("Database connection string must include host, user and password");
+  }
+  return {
+    host: u.hostname,
+    port: 5432,
+    database: decodeURIComponent(u.pathname.replace(/^\//, "")) || "postgres",
+    user,
+    password,
+    ssl: {
+      rejectUnauthorized: true,
+      ...(caPem ? { ca: caPem } : {}),
     },
     connectionTimeoutMillis: 15000,
     statement_timeout: 120000,

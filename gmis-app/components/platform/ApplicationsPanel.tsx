@@ -10,6 +10,7 @@ import { useThemeColors } from "@/context/ThemeContext";
 import { brand, radius, spacing } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 import { STAGE_LABEL_MAP } from "@/lib/phase1/catalog";
+import { ConnectDatabasePanel } from "./ConnectDatabasePanel";
 import { isTrustedDocumentUrl } from "@/lib/phase1/documents";
 import {
   reviewApplicationRpc,
@@ -59,6 +60,7 @@ export function ApplicationsPanel({ applications, onRefresh, onToast }: Props) {
   const colors = useThemeColors();
   const [filter, setFilter] = useState<"all" | ApplicationStatus>("all");
   const [search, setSearch] = useState("");
+  const [connectOpenFor, setConnectOpenFor] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [noteOpenFor, setNoteOpenFor] = useState<{
     appId: string;
@@ -90,7 +92,7 @@ export function ApplicationsPanel({ applications, onRefresh, onToast }: Props) {
       setNoteText("");
       onToast(
         action === "approve"
-          ? "Application approved. Click 'Provision Portal' when ready."
+          ? "Application approved. Open Connect database to set the school up."
           : `Application updated (${action.replace("_", " ")}).`,
         true,
       );
@@ -131,7 +133,7 @@ export function ApplicationsPanel({ applications, onRefresh, onToast }: Props) {
             Institution Applications
           </Text>
           <Text variant="caption" color="muted">
-            11-state global intake & approval pipeline. Approving does not create cloud projects until Provision Portal is triggered.
+            11-state global intake & approval pipeline. Approving creates nothing. Use Connect database (the school's own Supabase project) or, on a paid Supabase plan, Auto-create project.
           </Text>
         </View>
         <Button
@@ -365,20 +367,29 @@ export function ApplicationsPanel({ applications, onRefresh, onToast }: Props) {
                   </>
                 )}
 
+                {(app.status === "approved" || app.status === "provision_failed") && (
+                  <Button
+                    label={connectOpenFor === app.id ? "Hide database form" : "Connect database"}
+                    variant="secondary"
+                    size="xs"
+                    onPress={() => setConnectOpenFor(connectOpenFor === app.id ? null : app.id)}
+                  />
+                )}
+
                 {app.status === "approved" && (
                   <Button
-                    label="Provision Portal"
-                    variant="primary"
+                    label="Auto-create project (paid plan)"
+                    variant="secondary"
                     size="xs"
                     iconLeft="action-save"
                     loading={isBusy}
-                    onPress={() => runProvision(app)}
+                    onPress={() => runProvision(app, "managed_create")}
                   />
                 )}
 
                 {app.status === "provision_failed" && (
                   <Button
-                    label="Retry Provisioning"
+                    label="Retry setup"
                     variant="primary"
                     size="xs"
                     iconLeft="action-refresh"
@@ -423,6 +434,15 @@ export function ApplicationsPanel({ applications, onRefresh, onToast }: Props) {
                   />
                 )}
               </View>
+
+              {connectOpenFor === app.id && (app.status === "approved" || app.status === "provision_failed") && (
+                <ConnectDatabasePanel
+                  applicationId={app.id}
+                  schoolName={app.name}
+                  onRefresh={onRefresh}
+                  onToast={onToast}
+                />
+              )}
             </Card>
           );
         })

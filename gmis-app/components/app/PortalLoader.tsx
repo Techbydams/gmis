@@ -9,16 +9,18 @@
 // spinner on a dark screen.
 
 import { useEffect, useRef } from "react";
-import { View, Animated, Easing, Image, Platform, StyleSheet } from "react-native";
+import { View, Animated, Easing, Platform, StyleSheet } from "react-native";
 import { Text } from "@/components/ui";
-import { SchoolLogo } from "@/components/ui/SchoolLogo";
+import { BrandMark } from "@/components/app/BrandMark";
+import { useTenantBranding } from "@/hooks/useTenantBranding";
 import { useReducedMotion } from "@/lib/three/useReducedMotion";
 import { brand, light, radius, spacing } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 
-const GMIS_MARK = require("@/assets/gmis_logo_light.png");
-
-export function PortalLoader({ name, logoUrl, label = "Loading your portal" }: { name?: string | null; logoUrl?: string | null; label?: string }) {
+export function PortalLoader({ name: nameProp, logoUrl: logoProp, label = "Loading your portal" }: { name?: string | null; logoUrl?: string | null; label?: string }) {
+  const branding = useTenantBranding();
+  const name = nameProp ?? branding.name;
+  const logoUrl = logoProp ?? branding.logoUrl;
   const reduced = useReducedMotion();
   const breathe = useRef(new Animated.Value(0)).current;
   const slide   = useRef(new Animated.Value(0)).current;
@@ -43,8 +45,7 @@ export function PortalLoader({ name, logoUrl, label = "Loading your portal" }: {
       <View style={styles.mark}>
         <Animated.View style={[styles.halo, { opacity: haloOpacity, transform: [{ scale: haloScale }] }]} />
         <View style={styles.tile}>
-          {name ? <SchoolLogo name={name} logoUrl={logoUrl ?? undefined} size={56} rounded="lg" />
-                : <Image source={GMIS_MARK} style={styles.gmis} resizeMode="contain" />}
+          <BrandMark name={name} logoUrl={logoUrl} size={56} />
         </View>
       </View>
       {name ? <Text variant="subtitle" color="primary" align="center" style={{ marginTop: spacing[6] }} numberOfLines={2}>{name}</Text> : null}
@@ -63,7 +64,6 @@ const styles = StyleSheet.create({
   halo:  { position: "absolute", width: 112, height: 112, borderRadius: radius.full, backgroundColor: brand.blueAlpha20 },
   tile:  { width: 84, height: 84, borderRadius: radius["2xl"], backgroundColor: light.bg.card, alignItems: "center", justifyContent: "center",
            shadowColor: brand.blue, shadowOpacity: 0.18, shadowRadius: 24, shadowOffset: { width: 0, height: 10 }, elevation: 8 },
-  gmis:  { width: 56, height: 56 },
   track: { width: 160, height: 4, borderRadius: radius.full, backgroundColor: brand.blueAlpha10, overflow: "hidden", marginTop: spacing[6] },
   bar:   { width: 80, height: 4, borderRadius: radius.full, backgroundColor: brand.blue },
 });

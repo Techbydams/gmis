@@ -16,6 +16,7 @@ import { useRouter } from "expo-router";
 import { View, Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Spinner }   from "@/components/ui";
+import { PortalLoader } from "@/components/app/PortalLoader";
 import { useTheme }  from "@/context/ThemeContext";
 import { useTenant } from "@/context/TenantContext";
 import { getTenantSlug } from "@/lib/helpers";
@@ -88,6 +89,9 @@ export default function AppRouter() {
   };
 
   if (marketingHome) return <SiteShell><LandingHome /></SiteShell>;
+
+  // School host: the school's branded loader (GMIS mark until the school is known).
+  if (web && getTenantSlug()) return <PortalLoader label="Connecting to your school" />;
 
   return (
     <View style={[layout.fill, layout.centred, { backgroundColor: colors.bg.primary }]}>

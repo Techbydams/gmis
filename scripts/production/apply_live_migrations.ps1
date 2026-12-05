@@ -20,7 +20,8 @@ $plan = @{
       "$m/phase6/0011_tenant_daily_attendance_biometric.sql",
       "$m/phase6/0012_tenant_multi_gateway_billing.sql",
       "$m/phase8/0014_tenant_registration_operations.sql",
-      "$m/phase7/0016_tenant_group_summary.sql") }
+      "$m/phase7/0016_tenant_group_summary.sql",
+      "$m/security/0017_tenant_signup_cleanup.sql") }
   platform = @{ ref = 'arbgvtpjcvfcckepdhef'; files = @(
       "$m/security/0005_platform_security_hardening.sql",
       "$m/phase6/0013_platform_subscriptions_access.sql",

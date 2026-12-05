@@ -143,44 +143,53 @@ export async function initMotion(root: HTMLElement, scroller: HTMLElement | Wind
   };
 }
 
-/** Adds `.gm-in` to [data-reveal] elements once they reach the viewport; children of
- *  elements revealed in the same frame cascade slightly. Anything already passed shows at once. */
+/** Adds `.gm-in` to [data-reveal] elements as they reach the viewport. Children of a
+ *  [data-stagger] group cascade in order; elements already scrolled past show at once.
+ *  Nothing is ever revealed off-screen, so every section still animates when reached. */
 function wireReveals(root: HTMLElement, reduced: boolean): () => void {
   const els = Array.from(root.querySelectorAll<HTMLElement>("[data-reveal]"));
-  const show = (el: Element) => el.classList.add("gm-in");
-  if (reduced) { els.forEach(show); return () => {}; }
-  // One rAF-throttled pass on scroll/resize: anything whose top is above the
-  // fold line is revealed, including elements skipped by a fling or anchor jump.
+  const show = (el: HTMLElement) => {
+    el.classList.add("gm-in");
+    // Once in, drop the cascade delay so hover tilt and later transitions respond instantly.
+    const done = () => { el.removeEventListener("transitionend", onEnd); el.classList.add("gm-done"); el.style.removeProperty("--rv-d"); };
+    const onEnd = (e: TransitionEvent) => { if (e.target === el && e.propertyName === "transform") done(); };
+    el.addEventListener("transitionend", onEnd);
+    setTimeout(done, 2000);
+  };
+  if (reduced) { els.forEach((el) => el.classList.add("gm-in", "gm-done")); return () => {}; }
   let pending = els;
   let frame = 0;
   const check = () => {
     frame = 0;
-    const line = window.innerHeight * 0.92;
-    let n = 0; // elements appearing together cascade slightly; a lone one shows at once
+    const line = window.innerHeight * 0.9;
+    const groups = new Map<Element, number>();
+    let loose = 0;
     pending = pending.filter((el) => {
-      if (el.getBoundingClientRect().top < line) {
-        el.style.setProperty("--rv-d", `${Math.min(n++, 6) * 60}ms`);
-        show(el);
-        return false;
-      }
-      return true;
+      if (el.getBoundingClientRect().top >= line) return true;
+      const g = el.parentElement?.closest("[data-stagger]");
+      const n = g ? (groups.get(g) ?? 0) : loose;
+      if (g) groups.set(g, n + 1); else loose++;
+      el.style.setProperty("--rv-d", `${Math.min(n, 8) * 80}ms`);
+      show(el);
+      return false;
     });
     if (!pending.length) stop();
   };
   const queue = () => { if (!frame) frame = requestAnimationFrame(check); };
+  // Scroll events can be skipped (iOS momentum, anchor jumps, late layout), so a
+  // cheap poll keeps checking until every element has been revealed.
+  const poll = setInterval(queue, 500);
   const stop = () => {
+    clearInterval(poll);
     window.removeEventListener("scroll", queue);
     window.removeEventListener("resize", queue);
+    window.removeEventListener("load", queue);
     if (frame) cancelAnimationFrame(frame);
   };
   window.addEventListener("scroll", queue, { passive: true });
   window.addEventListener("resize", queue);
   window.addEventListener("load", queue);
-  queue();
-  // Layout settles late on phones (fonts, photos, hydration): re-check a few
-  // times, then a safety net shows anything still hidden so no section stays blank.
-  const timers = [250, 800, 1600].map((ms) => setTimeout(queue, ms));
   (document as any).fonts?.ready?.then(queue).catch(() => {});
-  const net = setTimeout(() => { pending.forEach(show); pending = []; stop(); }, 4000);
-  return () => { timers.forEach(clearTimeout); clearTimeout(net); window.removeEventListener("load", queue); stop(); };
+  queue();
+  return stop;
 }

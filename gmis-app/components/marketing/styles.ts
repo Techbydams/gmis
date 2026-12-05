@@ -376,20 +376,25 @@ export const SITE_CSS = `
 .gm-badge-soon{font:700 10px/1 var(--font-body);letter-spacing:.08em;text-transform:uppercase;padding:4px 8px;border-radius:var(--r-full);background:var(--c-goldSoft);color:var(--c-goldInk)}
 
 /* ── Reveal system (motion.ts adds .gm-in) ──────────── */
-.gm-js [data-reveal]{opacity:0;transform:translateY(28px);transition:opacity .7s var(--ease-out) var(--rv-d,0ms),transform .9s var(--ease-out) var(--rv-d,0ms)}
-.gm-js [data-reveal="zoom"]{transform:scale(.95)}
-.gm-js [data-reveal="left"]{transform:translateX(-32px)}
-.gm-js [data-reveal="right"]{transform:translateX(32px)}
-.gm-js [data-reveal="flip"]{transform:perspective(900px) rotateX(14deg) translateY(32px)}
+.gm-js [data-reveal]{opacity:0;transform:translateY(32px);transition:opacity .9s var(--ease-out) var(--rv-d,0ms),transform 1.1s var(--ease-out) var(--rv-d,0ms)}
+.gm-js [data-reveal="zoom"]{transform:scale(.94)}
+.gm-js [data-reveal="left"]{transform:translateX(-40px)}
+.gm-js [data-reveal="right"]{transform:translateX(40px)}
+.gm-js [data-reveal="flip"]{transform:perspective(900px) rotateX(18deg) translateY(40px)}
 .gm-js [data-reveal].gm-in{opacity:1;transform:none}
 .gm-js .gm-tilt[data-reveal].gm-in{transform:perspective(1000px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) translateZ(0)}
-.gm-js .gm-tilt[data-reveal].gm-in.live{transition:transform .08s linear}
-@media (max-width:760px){.gm-js [data-reveal],.gm-js [data-reveal="left"],.gm-js [data-reveal="right"],.gm-js [data-reveal="flip"]{transform:translateY(18px)}}
+.gm-js .gm-tilt[data-reveal].gm-done{transition:transform .6s var(--ease-out)}
+.gm-js .gm-tilt[data-reveal].gm-done.live{transition:transform .08s linear}
+@media (max-width:760px){.gm-js [data-reveal],.gm-js [data-reveal="left"],.gm-js [data-reveal="right"],.gm-js [data-reveal="flip"]{transform:translateY(22px)}}
 .gm-page{animation:gm-page .7s var(--ease-out) both}
+/* When the preloader hands over, the headline and page entrance replay from the start (renamed keyframes restart a CSS animation). */
+.gm-ready .gm-words .w>span{animation-name:gm-word-in}
+.gm-ready .gm-page{animation-name:gm-page-in}
 
 /* ── Keyframes ──────────────────────────────────────── */
 @keyframes gm-shine{to{background-position:-200% center}}
 @keyframes gm-word{to{transform:none;opacity:1}}
+@keyframes gm-word-in{to{transform:none;opacity:1}}
 @keyframes gm-draw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 @keyframes gm-float{0%,100%{transform:translate(0,0) scale(1)}33%{transform:translate(40px,-30px) scale(1.06)}66%{transform:translate(-30px,20px) scale(.96)}}
 @keyframes gm-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}
@@ -399,6 +404,7 @@ export const SITE_CSS = `
 @keyframes gm-fade{from{opacity:0;transform:translateY(-6px)}}
 @keyframes gm-ring{from{transform:translate(-50%,-50%) scale(.6);opacity:.9}to{transform:translate(-50%,-50%) scale(1.6);opacity:0}}
 @keyframes gm-page{from{opacity:0;transform:translateY(16px)}}
+@keyframes gm-page-in{from{opacity:0;transform:translateY(16px)}}
 @keyframes gm-pulse{0%,100%{box-shadow:0 0 0 0 var(--c-emeraldAlpha14)}50%{box-shadow:0 0 0 8px transparent}}
 @keyframes gm-scan{0%,100%{top:8%}50%{top:86%}}
 

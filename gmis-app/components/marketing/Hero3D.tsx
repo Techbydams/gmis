@@ -14,6 +14,7 @@
 import { useEffect, useRef, useState } from "react";
 import { marketing as m } from "@/theme/tokens";
 import { prefersReducedMotion } from "./motion";
+import { whenSiteReady } from "./Preloader";
 
 // three.js is NOT imported here: Metro would put it in the shared web
 // chunk loaded by every portal. It is prebuilt into
@@ -52,19 +53,26 @@ export function Hero3D() {
     let disposed = false;
     let cleanup = () => {};
 
-    // Phones and low-memory devices get the light CSS fallback: WebGL here made
-    // iOS Safari slow to load and, under memory pressure, reload the page mid-scroll.
-    const small = window.matchMedia("(max-width: 820px), (pointer: coarse)").matches;
-    const lowMem = ((navigator as any).deviceMemory ?? 8) <= 4;
-    if (small || lowMem) { setFailed(true); return; }
+    // Every device gets the 3D scene. Phones and small-memory devices run a "lite"
+    // build of it: no glass refraction pass (the costly, memory-heavy part that made
+    // iOS Safari stutter), no antialiasing, 30 fps. Only data-saver mode or a
+    // missing WebGL falls back to the CSS orb.
+    const nav = navigator as any;
+    if (nav.connection?.saveData) { setFailed(true); return; }
+    const lite = window.matchMedia("(max-width: 820px), (pointer: coarse)").matches || (nav.deviceMemory ?? 8) <= 2;
+    const three = loadThree(); // starts downloading while the preloader is up
 
     (async () => {
       try {
-        const { THREE, RoundedBoxGeometry, RoomEnvironment } = await loadThree();
+        const { THREE, RoundedBoxGeometry, RoomEnvironment } = await three;
+        await whenSiteReady(); // first paint and text animations get the main thread first
         if (disposed) return;
 
-        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+        const renderer = new THREE.WebGLRenderer({ antialias: !lite, alpha: true, powerPreference: lite ? "default" : "high-performance" });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, lite ? 1.5 : 1.75));
+        renderer.domElement.addEventListener("webglcontextlost", (e) => { e.preventDefault(); setFailed(true); });
+        renderer.domElement.style.opacity = "0";
+        renderer.domElement.style.transition = "opacity 1.2s cubic-bezier(.16,1,.3,1)";
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.toneMappingExposure = 1.05;
         el.appendChild(renderer.domElement);
@@ -82,10 +90,12 @@ export function Hero3D() {
         // Core: glass shell + glowing inner nucleus
         const glass = new THREE.Mesh(
           new THREE.IcosahedronGeometry(1.45, 1),
-          new THREE.MeshPhysicalMaterial({
-            color: 0xffffff, metalness: 0, roughness: 0.06, transmission: 1, thickness: 1.4,
-            ior: 1.45, clearcoat: 1, clearcoatRoughness: 0.08, flatShading: true, iridescence: 0.35,
-          }),
+          lite
+            ? new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 0, roughness: 0.08, transparent: true, opacity: 0.32, clearcoat: 1, flatShading: true, iridescence: 0.35 })
+            : new THREE.MeshPhysicalMaterial({
+              color: 0xffffff, metalness: 0, roughness: 0.06, transmission: 1, thickness: 1.4,
+              ior: 1.45, clearcoat: 1, clearcoatRoughness: 0.08, flatShading: true, iridescence: 0.35,
+            }),
         );
         world.add(glass);
         const nucleus = new THREE.Mesh(
@@ -119,7 +129,7 @@ export function Hero3D() {
           for (let i = 0; i < ring.count; i++) {
             const color = new THREE.Color(palette[k++ % palette.length]);
             const mesh = new THREE.Mesh(tileGeo, new THREE.MeshPhysicalMaterial({
-              color, roughness: 0.18, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.1, transmission: 0.25, thickness: 0.5,
+              color, roughness: 0.18, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.1, transmission: lite ? 0 : 0.25, thickness: 0.5,
             }));
             world.add(mesh);
             const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
@@ -133,7 +143,7 @@ export function Hero3D() {
 
         // Floating dust
         const dustGeo = new THREE.BufferGeometry();
-        const N = 160, pos = new Float32Array(N * 3);
+        const N = lite ? 90 : 160, pos = new Float32Array(N * 3);
         for (let i = 0; i < N; i++) {
           const r = 2 + Math.random() * 4, a = Math.random() * Math.PI * 2, b = (Math.random() - 0.5) * 2.4;
           pos.set([Math.cos(a) * r, b, Math.sin(a) * r], i * 3);
@@ -145,6 +155,11 @@ export function Hero3D() {
         const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(4, 6, 6); scene.add(key);
         const fill = new THREE.PointLight(new THREE.Color(m.gold), 6, 20); fill.position.set(-4, -2, 3); scene.add(fill);
         scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+
+        // Compile shaders without blocking the page (parallel compile where supported),
+        // so the first frame never freezes scrolling or taps.
+        try { await (renderer as any).compileAsync?.(scene, camera); } catch { /* falls back to compile on first render */ }
+        if (disposed) { pmrem.dispose(); renderer.dispose(); renderer.domElement.remove(); return; }
 
         // Sizing
         const resize = () => {
@@ -176,10 +191,13 @@ export function Hero3D() {
         const reduced = prefersReducedMotion();
         const clock = new THREE.Clock();
         const tmp = new THREE.Vector3();
-        let raf = 0;
-        const frame = () => {
+        let raf = 0, last = 0, shown = false;
+        const minGap = lite ? 1000 / 31 : 0;
+        const frame = (now = 0) => {
           raf = requestAnimationFrame(frame);
-          if (!visible) return;
+          if (!visible || document.hidden) return;
+          if (now - last < minGap) return;
+          last = now;
           const t = reduced ? 2 : clock.getElapsedTime();
           cur.x += (target.x - cur.x) * 0.05; cur.y += (target.y - cur.y) * 0.05;
           world.rotation.y = cur.x + t * 0.05 + scrollT * 0.8;
@@ -204,6 +222,7 @@ export function Hero3D() {
             (tile.pulse.material as any).opacity = 1;
           });
           renderer.render(scene, camera);
+          if (!shown) { shown = true; requestAnimationFrame(() => { renderer.domElement.style.opacity = "1"; }); }
           if (reduced) cancelAnimationFrame(raf);
         };
         frame();

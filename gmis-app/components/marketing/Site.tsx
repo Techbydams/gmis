@@ -15,6 +15,8 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { marketing as m } from "@/theme/tokens";
 import { SITE_CSS, FONT_HREF } from "./styles";
 import { initMotion } from "./motion";
+import { BOOT_CSS, Preloader, usePreloader, whenSiteReady } from "./Preloader";
+import { usePrefetchSite } from "./prefetch";
 import { NAV, CONTACT, type Tone } from "./content";
 import type { Media } from "./media";
 
@@ -338,6 +340,8 @@ export function SiteShell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const [stuck, setStuck] = useState(false);
   const [js, setJs] = useState(false);
+  const boot = usePreloader();
+  usePrefetchSite(boot !== "on");
 
   useEffect(() => {
     // Always open a page at the top: the browser's own scroll restoration (and
@@ -364,14 +368,17 @@ export function SiteShell({ children }: { children: ReactNode }) {
     else setTimeout(() => document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ behavior: "smooth" }), 300);
     let cleanup: (() => void) | undefined;
     let alive = true;
-    initMotion(page, window).then((fn) => { if (alive) cleanup = fn; else fn(); });
+    // Scroll effects start once the preloader has handed over (at once on later pages).
+    whenSiteReady().then(() => alive ? initMotion(page, window) : null)
+      .then((fn) => { if (!fn) return; if (alive) cleanup = fn; else fn(); });
     return () => { alive = false; cleanup?.(); };
   }, [path, js]);
 
   return (
-    <div ref={rootRef} className={`gm-root ${js ? "gm-js" : ""}`}>
+    <div ref={rootRef} className={`gm-root ${js ? "gm-js" : ""} ${boot === "on" ? "gm-booting" : "gm-ready"}`}>
       <link rel="stylesheet" href={FONT_HREF} />
-      <style dangerouslySetInnerHTML={{ __html: SITE_CSS }} />
+      <style dangerouslySetInnerHTML={{ __html: SITE_CSS + BOOT_CSS }} />
+      <Preloader phase={boot} />
       <div className="gm-progress" />
       <Nav stuck={stuck} path={path} />
       <main ref={pageRef} key={path} className="gm-page">{children}</main>

@@ -25,9 +25,10 @@ import { AppShell } from "@/components/layout";
 import { useTheme }      from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
 import { useAutoLoad }    from "@/lib/useAutoLoad";
-import { brand, spacing, radius, fontSize, fontWeight, light } from "@/theme/tokens";
+import { brand, spacing, radius, fontSize, fontWeight, light, marketing } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
-import { PremiumSkeleton } from "@/components/premium/Kit";
+import { useTerminology } from "@/hooks/useTerminology";
+import { ACCENT, EmptyNote, Glass, GradientHero, PremiumSkeleton, Reveal, Segmented } from "@/components/premium/Kit";
 
 /** DB conflict / validation errors (migration 0009) → plain language. */
 function friendlyTimetableError(msg: string): string {
@@ -111,6 +112,7 @@ export default function AdminTimetable() {
   const { tenant, slug } = useTenant();
   const { colors }       = useTheme();
   const { pagePadding }  = useResponsive();
+  const { terms, k12 } = useTerminology();
 
   const [entries,    setEntries]    = useState<TTEntry[]>([]);
   const [courses,    setCourses]    = useState<Course[]>([]);
@@ -321,30 +323,17 @@ export default function AdminTimetable() {
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadAll(true); }} tintColor={brand.blue} />}
       >
-        <Text variant="heading" color="primary">Timetable</Text>
-        <Text variant="caption" color="muted">{entries.length} total slots across the week</Text>
+        <Reveal>
+          <GradientHero minHeight={120}>
+            <Text variant="micro" weight="semibold" style={{ color: marketing.onBrandSoft, letterSpacing: 0.8, textTransform: "uppercase" }}>Timetable</Text>
+            <Text variant="title" color="white" style={{ marginTop: spacing[2] }}>{entries.length} slot{entries.length !== 1 ? "s" : ""} across the week</Text>
+            <Text variant="caption" style={{ color: marketing.onBrandSoft, marginTop: spacing[1] }}>Room, teacher and class clashes are blocked automatically.</Text>
+          </GradientHero>
+        </Reveal>
 
         {/* Entry Mode Toggle */}
-        <View style={[styles.modeToggleWrap, { backgroundColor: colors.bg.card, borderColor: colors.border.DEFAULT }]}>
-          <TouchableOpacity
-            activeOpacity={0.75}
-            onPress={() => { setEntryMode("single"); setShowForm(false); }}
-            style={[styles.modeBtn, entryMode === "single" && { backgroundColor: brand.blue }]}
-          >
-            <Text style={{ fontSize: fontSize.sm, fontWeight: fontWeight.semibold, color: entryMode === "single" ? light.text.inverse : colors.text.secondary }}>
-              Single Entry
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            activeOpacity={0.75}
-            onPress={() => { setEntryMode("bulk"); setShowForm(false); }}
-            style={[styles.modeBtn, entryMode === "bulk" && { backgroundColor: brand.blue }]}
-          >
-            <Text style={{ fontSize: fontSize.sm, fontWeight: fontWeight.semibold, color: entryMode === "bulk" ? light.text.inverse : colors.text.secondary }}>
-              Bulk Import
-            </Text>
-          </TouchableOpacity>
-        </View>
+        <Segmented<"single" | "bulk"> value={entryMode} onChange={(m) => { setEntryMode(m); setShowForm(false); }}
+          options={[{ id: "single", label: "Single entry" }, { id: "bulk", label: "Bulk import" }]} />
 
         {/* ── SINGLE ENTRY MODE ─────────────────────────────── */}
         {entryMode === "single" && (
@@ -357,9 +346,9 @@ export default function AdminTimetable() {
                     key={d}
                     onPress={() => setActiveDay(d)}
                     activeOpacity={0.75}
-                    style={[styles.dayTab, { backgroundColor: activeDay === d ? brand.blue : colors.bg.card, borderColor: activeDay === d ? brand.blue : colors.border.DEFAULT }]}
+                    style={[styles.dayTab, { backgroundColor: activeDay === d ? ACCENT : light.bg.card, borderColor: activeDay === d ? ACCENT : light.border.subtle }]}
                   >
-                    <Text style={{ fontSize: fontSize.sm, fontWeight: activeDay === d ? fontWeight.bold : fontWeight.normal, color: activeDay === d ? light.text.inverse : colors.text.secondary }}>
+                    <Text variant="caption" weight="semibold" style={{ color: activeDay === d ? light.text.inverse : light.text.secondary }}>
                       {DAY_LABELS[d]}
                     </Text>
                     {dayCounts[d] > 0 && (
@@ -380,7 +369,7 @@ export default function AdminTimetable() {
                   onChange={setFilterDept}
                 />
               </View>
-              <Button label="+ Add slot" variant="primary" size="md" onPress={() => openForm()} />
+              <Button label="Add slot" variant="primary" size="md" iconLeft="ui-add" onPress={() => openForm()} />
             </View>
 
             {/* Single entry form */}
@@ -430,19 +419,12 @@ export default function AdminTimetable() {
             </Text>
 
             {dayEntries.length === 0 ? (
-              <Card>
-                <View style={[layout.centredH, { paddingVertical: spacing[6] }]}>
-                  <Icon name="nav-timetable" size="2xl" color={colors.text.muted} />
-                  <Text variant="body" color="muted" align="center" style={{ marginTop: spacing[2] }}>
-                    No classes on {activeDay.charAt(0).toUpperCase() + activeDay.slice(1)}.
-                  </Text>
-                </View>
-              </Card>
+              <EmptyNote icon="nav-timetable" title={`Nothing on ${activeDay.charAt(0).toUpperCase() + activeDay.slice(1)}`} body='Tap "Add slot" to schedule one.' />
             ) : (
-              <Card>
+              <Glass pad={spacing[3]}>
                 {dayEntries.map((e, i) => {
                   const course = courses.find((c) => c.id === e.course_id);
-                  const accent = [brand.blue, light.status.success, light.status.warning, "#8b5cf6", light.status.error][i % 5];
+                  const accent = [brand.blue, light.status.success, light.status.warning, brand.purple, light.status.error][i % 5];
                   return (
                     <View key={e.id} style={[styles.entryRow, { borderBottomWidth: i < dayEntries.length - 1 ? 1 : 0, borderBottomColor: colors.border.subtle }]}>
                       <View style={[styles.entryAccent, { backgroundColor: accent }]} />
@@ -453,7 +435,7 @@ export default function AdminTimetable() {
                         <View style={[layout.row, { gap: spacing[2], marginTop: 2, flexWrap: "wrap" }]}>
                           <Text style={styles.timeBadge}>{fmtTime(e.start_time)} – {fmtTime(e.end_time)}</Text>
                           {e.venue && <Text variant="micro" color="muted">{e.venue}</Text>}
-                          {course && <Text variant="micro" color="muted">{course.level} Level</Text>}
+                          {course?.level ? <Text variant="micro" color="muted">{k12 ? course.level : `${course.level} ${terms.cohort.toLowerCase()}`}</Text> : null}
                           {course?.department_id && <Text variant="micro" color="muted">{deptName(course.department_id)}</Text>}
                         </View>
                       </View>
@@ -468,7 +450,7 @@ export default function AdminTimetable() {
                     </View>
                   );
                 })}
-              </Card>
+              </Glass>
             )}
           </>
         )}

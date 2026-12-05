@@ -20,9 +20,10 @@ import { isFeatureEnabledForTenant, ROUTE_FEATURE_MAP } from "@/lib/features";
 import { formatMoney } from "@/lib/helpers";
 import { PAYMENT_STATUS } from "@/lib/payments/api";
 import { AppShell } from "@/components/layout";
-import { Badge, SkeletonDashboard, Text } from "@/components/ui";
+import { Badge, Text } from "@/components/ui";
 import type { IconName } from "@/components/ui/Icon";
 import { ActionGrid, DashHero, DashList, DashRow, DashSection, DashTopBar, Reveal, StatTiles, TaskRow, type Tile } from "@/components/dashboard/Kit";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 import { spacing } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 
@@ -129,7 +130,7 @@ export default function AdminDashboard() {
       {body}
     </AppShell>
   );
-  if (loading) return shell(<ScrollView style={[layout.fill, { backgroundColor: colors.bg.primary }]}><SkeletonDashboard /></ScrollView>);
+  if (loading) return shell(<ScrollView style={[layout.fill, { backgroundColor: colors.bg.primary }]}><PremiumSkeleton /></ScrollView>);
 
   const periodLine = [period.semester, period.session].filter(Boolean).join(" · ");
   const attendancePct = n.present >= 0 && n.marked > 0 ? Math.round((n.present / n.marked) * 100) : null;

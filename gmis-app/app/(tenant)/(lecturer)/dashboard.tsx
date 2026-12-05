@@ -17,8 +17,9 @@ import { useAutoLoad } from "@/lib/useAutoLoad";
 import { useTerminology } from "@/hooks/useTerminology";
 import { isFeatureEnabledForTenant, ROUTE_FEATURE_MAP } from "@/lib/features";
 import { AppShell } from "@/components/layout";
-import { SkeletonDashboard, Text } from "@/components/ui";
+import { Text } from "@/components/ui";
 import { ActionGrid, DashHero, DashList, DashRow, DashSection, DashTopBar, Reveal, StatTiles, TaskRow, type QuickAction, type Tile } from "@/components/dashboard/Kit";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 import { spacing } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 
@@ -119,7 +120,7 @@ export default function LecturerDashboard() {
       {body}
     </AppShell>
   );
-  if (loading) return shell(<ScrollView style={[layout.fill, { backgroundColor: colors.bg.primary }]}><SkeletonDashboard /></ScrollView>);
+  if (loading) return shell(<ScrollView style={[layout.fill, { backgroundColor: colors.bg.primary }]}><PremiumSkeleton /></ScrollView>);
 
   const now = new Date().getHours() * 60 + new Date().getMinutes();
   const upcoming = slots.filter((s) => mins(s.end_time) > now);

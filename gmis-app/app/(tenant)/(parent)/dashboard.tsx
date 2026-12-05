@@ -20,9 +20,10 @@ import { isFeatureEnabledForTenant, ROUTE_FEATURE_MAP } from "@/lib/features";
 import { formatGPA, formatMoney } from "@/lib/helpers";
 import { loadMyWards, type WardLink } from "@/lib/guardians/api";
 import { AppShell } from "@/components/layout";
-import { SkeletonDashboard, Text } from "@/components/ui";
+import { Text } from "@/components/ui";
 import { LinkChildCard } from "@/components/guardians/LinkChildCard";
 import { ACCENT, ACCENT_SOFT, ActionGrid, DashHero, DashList, DashRow, DashSection, DashTopBar, Reveal, StatTiles, TaskRow, type QuickAction, type Tile } from "@/components/dashboard/Kit";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 import { radius, spacing } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 
@@ -106,7 +107,7 @@ export default function ParentDashboard() {
     <AppShell role="parent" user={{ name, role: "parent" }} schoolName={tenant?.name || ""} schoolLogoUrl={tenant?.logo_url}
       onLogout={async () => { await signOut(); router.replace("/(tenant)/login"); }}>{body}</AppShell>
   );
-  if (loading) return shell(<ScrollView style={[layout.fill, { backgroundColor: colors.bg.primary }]}><SkeletonDashboard /></ScrollView>);
+  if (loading) return shell(<ScrollView style={[layout.fill, { backgroundColor: colors.bg.primary }]}><PremiumSkeleton /></ScrollView>);
 
   if (!wards.length) {
     return shell(

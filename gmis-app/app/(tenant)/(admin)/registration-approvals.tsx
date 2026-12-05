@@ -12,7 +12,7 @@ import { useTenant } from "@/context/TenantContext";
 import { useTheme } from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
 import { AppShell } from "@/components/layout";
-import { Spinner } from "@/components/ui";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 import { UpgradeNotice } from "@/components/reports/UpgradeNotice";
 import { ApprovalQueue } from "@/components/registration/ApprovalQueue";
 import { hasRegistrationEngine } from "@/lib/registration/api";
@@ -31,7 +31,7 @@ export default function AdminRegistrationApprovals() {
     <AppShell role="admin" user={{ name: user?.email || "Admin", role: "admin" }} schoolName={tenant?.name || ""} pageTitle="Registration approvals"
       onLogout={async () => { await signOut(); router.replace("/(tenant)/login"); }}>
       <ScrollView style={[layout.fill, { backgroundColor: colors.bg.primary }]} contentContainerStyle={{ padding: pagePadding, gap: spacing[4] }}>
-        {ready === null || !db ? <Spinner size="lg" /> : !ready ? <UpgradeNotice feature="Registration approvals" /> : <ApprovalQueue db={db} role="admin" />}
+        {ready === null || !db ? <PremiumSkeleton /> : !ready ? <UpgradeNotice feature="Registration approvals" /> : <ApprovalQueue db={db} role="admin" />}
         <View style={{ height: spacing[8] }} />
       </ScrollView>
     </AppShell>

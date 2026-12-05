@@ -386,7 +386,17 @@ export const SITE_CSS = `
 .gm-js .gm-tilt[data-reveal].gm-done{transition:transform .6s var(--ease-out)}
 .gm-js .gm-tilt[data-reveal].gm-done.live{transition:transform .08s linear}
 @media (max-width:760px){.gm-js [data-reveal],.gm-js [data-reveal="left"],.gm-js [data-reveal="right"],.gm-js [data-reveal="flip"]{transform:translateY(22px)}}
-.gm-page{animation:gm-page .7s var(--ease-out) both}
+.gm-page{animation:gm-page .7s var(--ease-out) backwards}
+/* Touch screens (iOS Safari above all): no hover tilt to drive, and many large GPU
+   layers (3D tilt cards, background blur on glass, animated blurred blobs) exceed
+   Safari's layer memory and it paints blank white areas mid-scroll. Flatten them. */
+@media (hover:none),(pointer:coarse){
+  .gm-tilt,.gm-js .gm-tilt[data-reveal].gm-in{transform-style:flat;transform:none}
+  .gm-tilt .pop{transform:none}
+  .gm-tilt::after{display:none}
+  .gm-card.glass,.gm-glass,.gm-btn.ghost{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--c-white)}
+  .gm-aurora b{animation:none;filter:blur(48px)}
+}
 /* When the preloader hands over, the headline and page entrance replay from the start (renamed keyframes restart a CSS animation). */
 .gm-ready .gm-words .w>span{animation-name:gm-word-in}
 .gm-ready .gm-page{animation-name:gm-page-in}

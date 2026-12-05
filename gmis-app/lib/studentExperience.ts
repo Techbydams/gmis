@@ -29,6 +29,7 @@ const S = "/(tenant)/(student)";
 
 export const STUDENT_ROUTES = {
   dashboard:    `${S}/dashboard`,
+  academics:    `${S}/academics`,
   results:      `${S}/results`,
   reportCards:  `${S}/report-cards`,
   transcript:   `${S}/transcript`,
@@ -45,9 +46,14 @@ export const STUDENT_ROUTES = {
   calendar:     `${S}/calendar`,
   ai:           `${S}/ai`,
   qr:           `${S}/qr-attendance`,
+  attendance:   `${S}/attendance`,
   notifications:`${S}/notifications`,
   profile:      `${S}/profile`,
   more:         `${S}/more`,
+  registration: `${S}/registration`,
+  requests:     `${S}/requests`,
+  progress:     `${S}/progress`,
+  settings:     `${S}/settings`,
 } as const;
 
 /** Tertiary-only screens, hidden for nursery/primary/secondary learners. */
@@ -55,10 +61,14 @@ const TERTIARY_ONLY = new Set<string>([
   STUDENT_ROUTES.courses, STUDENT_ROUTES.courseForm, STUDENT_ROUTES.gpa,
   STUDENT_ROUTES.clearance, STUDENT_ROUTES.voting, STUDENT_ROUTES.social,
   STUDENT_ROUTES.transcript, STUDENT_ROUTES.qr,
+  STUDENT_ROUTES.registration, STUDENT_ROUTES.requests, STUDENT_ROUTES.progress,
 ]);
 
+/** School-only screens, hidden for tertiary learners (they use results + transcript). */
+const SCHOOL_ONLY = new Set<string>([STUDENT_ROUTES.reportCards]);
+
 export function isStudentRouteForSector(href: string, k12: boolean): boolean {
-  return !(k12 && TERTIARY_ONLY.has(href));
+  return k12 ? !TERTIARY_ONLY.has(href) : !SCHOOL_ONLY.has(href);
 }
 
 /** Institution-aware label for a student route (null = keep the item's own label). */
@@ -89,11 +99,10 @@ export function adaptStudentNav<T extends NavLike>(items: T[], terms: Terms, k12
     return label && item.label !== "Home" ? ({ ...item, label } as T) : item;
   }).filter((item) => isStudentRouteForSector(item.href, k12));
 
-  // Schools: the bottom bar loses Social; give that slot to Timetable / Fees.
+  // Schools: the bottom bar loses Community (social); give that slot to Fees.
   if (bottom && k12) {
     const have = new Set(out.map((i) => i.href));
     const fill: NavLike[] = [
-      { label: "Timetable", icon: "nav-timetable", href: STUDENT_ROUTES.timetable },
       { label: "Fees",      icon: "nav-payments",  href: STUDENT_ROUTES.payments },
     ];
     const more = out.findIndex((i) => i.href === STUDENT_ROUTES.more);

@@ -56,6 +56,7 @@ export const ROUTE_FEATURE_MAP: Record<string, string> = {
   "/(tenant)/(student)/calendar":    FEATURE_KEYS.CALENDAR,
   "/(tenant)/(student)/ai":          FEATURE_KEYS.AI,
   "/(tenant)/(student)/qr-attendance": FEATURE_KEYS.ATTENDANCE,
+  "/(tenant)/(student)/attendance":  FEATURE_KEYS.ATTENDANCE,
   // Lecturer
   "/(tenant)/(lecturer)/dashboard":  FEATURE_KEYS.LECTURER_DASHBOARD,
   "/(tenant)/(lecturer)/courses":    FEATURE_KEYS.COURSE_MANAGEMENT,

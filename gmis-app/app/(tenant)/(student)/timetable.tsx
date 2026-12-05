@@ -19,6 +19,7 @@ import { scheduleClassReminder, cancelClassReminder } from "@/lib/notifications"
 import { useAutoLoad } from "@/lib/useAutoLoad";
 import { Text, Card, Badge, Spinner, EmptyState } from "@/components/ui";
 import { Icon } from "@/components/ui/Icon";
+import { useStudentShellUser } from "@/hooks/useStudentShellUser";
 import { AppShell } from "@/components/layout";
 import { useTheme }    from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
@@ -179,7 +180,7 @@ export default function StudentTimetable() {
 
   const CLASS_COLORS = [brand.blue, "#10b981", "#f59e0b", "#8b5cf6", "#ef4444", "#ec4899"];
 
-  const shellUser = { name: user?.email?.split("@")[0] || "Student", role: "student" as const };
+  const shellUser = useStudentShellUser();
 
   if (loading) return (
     <AppShell role="student" user={shellUser} schoolName={tenant?.name || ""} pageTitle="Timetable">

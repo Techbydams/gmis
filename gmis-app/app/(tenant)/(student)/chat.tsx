@@ -36,6 +36,7 @@ import { cache } from "@/lib/cache";
 import { timeAgo } from "@/lib/helpers";
 import { Text, Spinner, EmptyState } from "@/components/ui";
 import { Icon } from "@/components/ui/Icon";
+import { useStudentShellUser } from "@/hooks/useStudentShellUser";
 import { AppShell } from "@/components/layout";
 import { useTheme }   from "@/context/ThemeContext";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
@@ -60,28 +61,6 @@ interface Course {
   course_name: string;
 }
 
-// ── Conversation list top bar ──────────────────────────────
-function ListTopBar({ onBack }: { onBack: () => void }) {
-  const { colors, isDark } = useTheme();
-  const insets             = useSafeAreaInsets();
-  const GMIS_LOGO          = isDark ? GMIS_LOGO_DARK : GMIS_LOGO_LIGHT;
-
-  return (
-    <View style={[styles.listTopBar, {
-      backgroundColor:   colors.bg.card,
-      borderBottomColor: colors.border.DEFAULT,
-      paddingTop:        insets.top + spacing[2],
-    }]}>
-      <TouchableOpacity onPress={onBack} activeOpacity={0.7} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-        <Icon name="ui-back" size="md" color={colors.text.secondary} />
-      </TouchableOpacity>
-      <Text style={{ fontSize: fontSize.lg, fontWeight: fontWeight.bold, color: colors.text.primary }}>
-        Chats
-      </Text>
-      <Image source={GMIS_LOGO} style={{ width: 52, height: 20 }} resizeMode="contain" />
-    </View>
-  );
-}
 
 // ── Chat room top bar ──────────────────────────────────────
 function ChatTopBar({
@@ -297,13 +276,12 @@ export default function Chat() {
     // and the duplicate-check above will prevent showing it twice.
   };
 
-  const shellUser = { name: user?.email?.split("@")[0] || "Student", role: "student" as const };
+  const shellUser = useStudentShellUser();
 
   // ── Course list (no active chat) ─────────────────────────
   if (!activeCourse) {
     return (
-      <AppShell role="student" user={shellUser} schoolName={tenant?.name || ""} onLogout={async () => signOut()}>
-        <ListTopBar onBack={() => router.back()} />
+      <AppShell role="student" user={shellUser} schoolName={tenant?.name || ""} schoolLogoUrl={tenant?.logo_url} pageTitle="Messages" onLogout={async () => signOut()}>
 
         {loading ? (
           <View style={[layout.fill, layout.centred]}><Spinner size="lg" /></View>

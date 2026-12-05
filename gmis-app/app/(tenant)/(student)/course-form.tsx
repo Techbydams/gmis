@@ -20,6 +20,7 @@ import { outputDocument } from "@/lib/print/output";
 import { useAutoLoad }   from "@/lib/useAutoLoad";
 import { Text, Card, Badge, Button, Spinner, EmptyState } from "@/components/ui";
 import { Icon } from "@/components/ui/Icon";
+import { useStudentShellUser } from "@/hooks/useStudentShellUser";
 import { AppShell } from "@/components/layout";
 import { useTheme }      from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
@@ -171,7 +172,7 @@ export default function CourseForm() {
       showToast({ message: "Could not create the document. Please try again.", variant: "error" }));
   };
 
-  const shellUser = { name: user?.email?.split("@")[0] || "Student", role: "student" as const };
+  const shellUser = useStudentShellUser();
 
   return (
     <AppShell role="student" user={shellUser} schoolName={tenant?.name || ""} pageTitle="Course Form"

@@ -16,6 +16,8 @@ import { getTenantClient } from "@/lib/supabase";
 import { formatDate } from "@/lib/helpers";
 import { Text, Card, Badge, Spinner, EmptyState } from "@/components/ui";
 import { Icon, type IconName } from "@/components/ui/Icon";
+import { useStudentShellUser } from "@/hooks/useStudentShellUser";
+import { MonthCalendar, Reveal } from "@/components/premium/Kit";
 import { AppShell } from "@/components/layout";
 import { useTheme }    from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
@@ -76,17 +78,18 @@ export default function CalendarPage() {
   const past       = events.filter((e) => e.event_date < today);
   const displayed  = filter === "all" ? upcoming : upcoming.filter((e) => e.event_type === filter);
 
-  const shellUser = { name: user?.email?.split("@")[0] || "Student", role: "student" as const };
+  const shellUser = useStudentShellUser();
 
   return (
-    <AppShell role="student" user={shellUser} schoolName={tenant?.name || ""} pageTitle="Calendar" onLogout={async () => signOut()}>
+    <AppShell role="student" user={shellUser} schoolName={tenant?.name || ""} pageTitle="Calendar & Events" onLogout={async () => signOut()}>
       <ScrollView
         style={[layout.fill, { backgroundColor: colors.bg.primary }]}
         contentContainerStyle={{ padding: pagePadding, gap: spacing[4] }}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} tintColor={brand.blue} />}
       >
-        <Text variant="heading" color="primary">Academic Calendar</Text>
+        <Reveal><MonthCalendar marked={events.map((e: any) => e.event_date)} /></Reveal>
+        <Text variant="subtitle" color="primary">Upcoming events</Text>
 
         {/* Filter chips */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>

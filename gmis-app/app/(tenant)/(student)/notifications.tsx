@@ -28,6 +28,7 @@ import { useRealtimeTable } from "@/lib/realtime";
 import { cache } from "@/lib/cache";
 import { Text, Spinner, EmptyState } from "@/components/ui";
 import { Icon, type IconName } from "@/components/ui/Icon";
+import { useStudentShellUser } from "@/hooks/useStudentShellUser";
 import { AppShell }    from "@/components/layout";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { useTheme }    from "@/context/ThemeContext";
@@ -395,7 +396,7 @@ export default function Notifications() {
     return Array.from(map.entries());
   }, [notifs]);
 
-  const shellUser = { name: user?.email?.split("@")[0] || "Student", role: "student" as const };
+  const shellUser = useStudentShellUser();
 
   return (
     <AppShell role="student" user={shellUser} schoolName={tenant?.name || ""}>

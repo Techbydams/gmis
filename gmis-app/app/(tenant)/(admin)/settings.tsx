@@ -48,7 +48,7 @@ export default function AdminSettings() {
   const router             = useRouter();
   const { user, signOut }  = useAuth();
   const { tenant, slug, refreshFeatures } = useTenant();
-  const { colors, isDark, toggleTheme } = useTheme();
+  const { colors, isDark } = useTheme();
   const { pagePadding }    = useResponsive();
 
   const { showToast }     = useToast();
@@ -155,12 +155,6 @@ export default function AdminSettings() {
   const adminUser = { name: user?.email || "Admin", role: "admin" as const };
 
   const SETTING_SECTIONS = [
-    {
-      title: "Appearance",
-      items: [
-        { label: "Dark mode", description: "Toggle dark/light theme", right: <Switch value={isDark} onValueChange={toggleTheme} trackColor={{ false: colors.border.DEFAULT, true: brand.blue }} thumbColor="#fff" /> },
-      ],
-    },
     {
       title: "Account",
       items: [

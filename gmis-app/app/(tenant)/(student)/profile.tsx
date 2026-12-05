@@ -22,6 +22,7 @@ import { useTenant } from "@/context/TenantContext";
 import { getTenantClient } from "@/lib/supabase";
 import { Text, Spinner, Badge } from "@/components/ui";
 import { Icon } from "@/components/ui/Icon";
+import { useStudentShellUser } from "@/hooks/useStudentShellUser";
 import { AppShell } from "@/components/layout";
 import { useTheme } from "@/context/ThemeContext";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
@@ -195,7 +196,7 @@ export default function StudentProfile() {
     setStudent((prev: any) => ({ ...prev, phone, address }));
   };
 
-  const shellUser = { name: user?.email?.split("@")[0] || "Student", role: "student" as const };
+  const shellUser = useStudentShellUser();
 
   return (
     <AppShell role="student" user={shellUser} schoolName={tenant?.name || ""}>

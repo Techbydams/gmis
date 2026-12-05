@@ -26,6 +26,7 @@ import { useTenant } from "@/context/TenantContext";
 import { getTenantClient } from "@/lib/supabase";
 import { Text, Spinner, Input, Button } from "@/components/ui";
 import { Icon } from "@/components/ui/Icon";
+import { useStudentShellUser } from "@/hooks/useStudentShellUser";
 import { AppShell } from "@/components/layout";
 import { useTheme } from "@/context/ThemeContext";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
@@ -349,7 +350,7 @@ export default function QRAttendance() {
     }
   };
 
-  const shellUser = { name: user?.email?.split("@")[0] || "Student", role: "student" as const };
+  const shellUser = useStudentShellUser();
 
   // ── Web: no camera API — show manual code entry ──────────
   if (Platform.OS === "web") {

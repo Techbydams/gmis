@@ -18,12 +18,14 @@ import { calcGPA, formatGPA, getHonourClass, gradeColor } from "@/lib/grading";
 import { useGradingEngine, getStudentStanding, loadScales, type Standing } from "@/lib/grading/api";
 import { gpa as engineGpa } from "@/lib/grading/engine";
 import { Text, Card, Badge, SkeletonDashboard, EmptyState } from "@/components/ui";
+import { GradientHero, Chip, Reveal } from "@/components/premium/Kit";
 import { Icon } from "@/components/ui/Icon";
+import { useStudentShellUser } from "@/hooks/useStudentShellUser";
 import { AppShell } from "@/components/layout";
 import { useTheme }     from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
 import { useAutoLoad } from "@/lib/useAutoLoad";
-import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
+import { brand, spacing, radius, fontSize, fontWeight, marketing } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 
 interface Result {
@@ -110,7 +112,7 @@ export default function StudentResults() {
     ? (engineGpa(rows.map((r) => ({ score: null, grade_point: r.grade_point ?? null, credit_units: r.courses?.credit_units ?? 0 }))) ?? 0)
     : calcGPA(rows.map((r) => ({ credit_units: r.courses?.credit_units || 0, grade: r.grade })));
 
-  const shellUser = { name: user?.email?.split("@")[0] || "Student", role: "student" as const };
+  const shellUser = useStudentShellUser();
 
   // Grade distribution for active semester
   const gradeDistribution = useMemo(() => {
@@ -131,37 +133,29 @@ export default function StudentResults() {
   );
 
   return (
-    <AppShell role="student" user={shellUser} schoolName={tenant?.name || ""} pageTitle="My Results" onLogout={async () => signOut()}>
+    <AppShell role="student" user={shellUser} schoolName={tenant?.name || ""} pageTitle="Results" onLogout={async () => signOut()}>
       <ScrollView
         style={[layout.fill, { backgroundColor: colors.bg.primary }]}
         contentContainerStyle={{ padding: pagePadding, gap: spacing[4] }}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} tintColor={brand.blue} />}
       >
-        {/* Header */}
-        <View>
-          <Text variant="heading" color="primary">Academic Results</Text>
-          <Text variant="caption" color="muted">{engine ? "Totals follow your school's assessment structure" : "CA (40) + Exam (60) = Total (100)"}</Text>
-        </View>
-
-        {/* CGPA banner */}
-        {cgpa > 0 && pointMax !== null && (
-          <Card variant="brand">
-            <View style={[layout.rowBetween, { flexWrap: "wrap", gap: spacing[3] }]}>
-              <View>
-                <Text variant="caption" color="secondary">Cumulative GPA</Text>
-                <Text style={{ fontSize: fontSize["4xl"], fontWeight: fontWeight.black, color: brand.blue }}>
-                  {formatGPA(cgpa, pointMax ?? 5)}
-                </Text>
-                {honour ? <Text variant="caption" color="brand">{honour}</Text> : null}
-              </View>
-              <View>
-                <Text variant="caption" color="muted" align="right">Scale</Text>
-                <Text variant="title" weight="bold" color="primary" align="right">{Number(pointMax).toFixed(1)}</Text>
-              </View>
+        {/* GPA hero */}
+        <Reveal>
+          <GradientHero photo="/media/solutions/universities-640.webp" minHeight={150}>
+            <Text variant="caption" weight="semibold" style={{ color: marketing.onBrand }}>Cumulative GPA</Text>
+            <Text variant="micro" style={{ color: marketing.onBrandSoft, marginTop: 2 }}>
+              {engine ? "Follows your school's assessment structure" : "CA (40) + Exam (60) = Total (100)"}
+            </Text>
+            <View style={[layout.row, { alignItems: "flex-end", gap: spacing[2], marginTop: spacing[3] }]}>
+              <Text style={{ fontSize: 46, lineHeight: 52, fontWeight: "800", color: marketing.onBrand, letterSpacing: -1 }}>
+                {cgpa > 0 && pointMax !== null ? formatGPA(cgpa, pointMax ?? 5) : "—"}
+              </Text>
+              {pointMax !== null ? <Text variant="caption" weight="semibold" style={{ color: marketing.onBrandSoft, marginBottom: spacing[2] }}>/ {Number(pointMax).toFixed(2)}</Text> : null}
             </View>
-          </Card>
-        )}
+            {honour ? <View style={{ marginTop: spacing[3] }}><Chip onBrand icon="status-success" label={honour} /></View> : null}
+          </GradientHero>
+        </Reveal>
 
         {/* Grade distribution bar chart — shown when active semester has results */}
         {gradeDistribution.length > 0 && (

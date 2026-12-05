@@ -16,7 +16,7 @@
 import { useState } from "react";
 import { View, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useRouter, usePathname } from "expo-router";
 import { Sidebar }       from "./Sidebar";
 import { BottomNav }     from "./BottomNav";
 import { PageHeader }    from "./PageHeader";
@@ -103,6 +103,16 @@ export function AppShell({
     item.label === "More" || isFeatureEnabledForTenant(tenant, ROUTE_FEATURE_MAP[item.href]),
   );
 
+  // Back arrow only on inner pages. Tab roots (bottom-nav items, the dashboard)
+  // have nowhere sensible to go back to; with no history, back goes home.
+  const pathname = usePathname();
+  const strip    = (h: string) => h.replace(/\/\([^)]+\)/g, "") || "/";
+  const isRoot   = visibleBottomItems.some((i) => strip(i.href) === pathname) || /\/dashboard$/.test(pathname);
+  const goBack   = onBack ?? (() => {
+    if (router.canGoBack()) router.back();
+    else router.replace((role === "student" ? "/(tenant)/(student)/dashboard" : `/(tenant)/(${role})/dashboard`) as any);
+  });
+
   const handleNavigate = (path: string) => {
     router.push(path as any);
   };
@@ -130,15 +140,13 @@ export function AppShell({
           {/* Main content column */}
           <View style={[layout.fillCol, styles.main]}>
 
-            {/* Page header — desktop sidebar pages AND mobile inner pages.
-                On mobile, the back arrow is always shown so inner pages
-                never have a dead/empty left slot. */}
+            {/* Page header — desktop sidebar pages AND mobile inner pages. */}
             {pageTitle ? (
               <PageHeader
                 title={pageTitle}
                 subtitle={pageSubtitle}
-                showBack={showBack || !showSidebar}
-                onBack={onBack}
+                showBack={showBack || (!showSidebar && !isRoot)}
+                onBack={goBack}
                 rightSlot={headerRight}
                 showLogo={showLogo}
               />

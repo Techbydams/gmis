@@ -16,7 +16,7 @@ import {
   StyleSheet,
 } from "react-native";
 import { useThemeColors } from "@/context/ThemeContext";
-import { radius, spacing } from "@/theme/tokens";
+import { brand, radius, spacing } from "@/theme/tokens";
 
 type CardVariant = "default" | "elevated" | "brand" | "success" | "warning" | "error" | "info";
 type CardPadding = "none" | "xs" | "sm" | "md" | "lg";
@@ -49,7 +49,7 @@ export function Card({
   const colors = useThemeColors();
 
   const variantMap: Record<CardVariant, { bg: string; border: string }> = {
-    default:  { bg: colors.bg.card,              border: colors.border.DEFAULT         },
+    default:  { bg: colors.bg.card,              border: colors.border.subtle          },
     elevated: { bg: colors.bg.elevated,          border: colors.border.strong          },
     brand:    { bg: colors.bg.card,              border: colors.border.brand           },
     success:  { bg: colors.status.successBg,     border: colors.status.successBorder   },
@@ -67,6 +67,8 @@ export function Card({
       borderColor:     v.border,
       padding:         paddingMap[padding],
     },
+    // Premium light surface: soft blue-tinted lift on neutral cards.
+    (variant === "default" || variant === "elevated" || variant === "brand") && styles.lift,
     style,
   ];
 
@@ -119,7 +121,14 @@ export function Card({
 
 const styles = StyleSheet.create({
   base: {
-    borderRadius: radius.xl,
+    borderRadius: radius["2xl"],
     borderWidth:  1,
+  },
+  lift: {
+    shadowColor:   brand.blue,
+    shadowOpacity: 0.07,
+    shadowRadius:  18,
+    shadowOffset:  { width: 0, height: 6 },
+    elevation:     2,
   },
 });

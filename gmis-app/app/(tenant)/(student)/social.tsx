@@ -28,6 +28,7 @@ import { getTenantClient } from "@/lib/supabase";
 import { timeAgo } from "@/lib/helpers";
 import { Text, Avatar, Spinner, EmptyState } from "@/components/ui";
 import { Icon } from "@/components/ui/Icon";
+import { useStudentShellUser } from "@/hooks/useStudentShellUser";
 import { AppShell } from "@/components/layout";
 import { useTheme }   from "@/context/ThemeContext";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
@@ -57,40 +58,6 @@ interface Comment {
   author_name: string;
 }
 
-// ── Top bar ────────────────────────────────────────────────
-function TopBar({ onBack, onCompose }: { onBack: () => void; onCompose: () => void }) {
-  const { colors, isDark } = useTheme();
-  const insets             = useSafeAreaInsets();
-  const GMIS_LOGO          = isDark ? GMIS_LOGO_DARK : GMIS_LOGO_LIGHT;
-
-  return (
-    <View
-      style={[
-        styles.topBar,
-        {
-          backgroundColor:   colors.bg.card,
-          borderBottomColor: colors.border.DEFAULT,
-          paddingTop:        insets.top + spacing[2],
-        },
-      ]}
-    >
-      <TouchableOpacity onPress={onBack} activeOpacity={0.7} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-        <Icon name="ui-back" size="md" color={colors.text.secondary} />
-      </TouchableOpacity>
-
-      <Image source={GMIS_LOGO} style={styles.topLogo} resizeMode="contain" />
-
-      <TouchableOpacity
-        onPress={onCompose}
-        activeOpacity={0.8}
-        style={[styles.composeFab, { backgroundColor: brand.blue }]}
-        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-      >
-        <Icon name="action-send" size="sm" color="#fff" />
-      </TouchableOpacity>
-    </View>
-  );
-}
 
 // ── Post card (Twitter/X style) ────────────────────────────
 function PostCard({
@@ -468,13 +435,16 @@ function StudentSocial() {
     await openComments(openPost);
   };
 
-  const shellUser = { name: studentName || user?.email || "", role: "student" as const };
+  const shellUser = useStudentShellUser();
 
   return (
-    <AppShell role="student" user={shellUser} schoolName={tenant?.name || ""} onLogout={async () => signOut()}>
-
-      {/* Native top bar */}
-      <TopBar onBack={() => router.back()} onCompose={() => setShowCompose(true)} />
+    <AppShell role="student" user={shellUser} schoolName={tenant?.name || ""} schoolLogoUrl={tenant?.logo_url} pageTitle="Community"
+      onLogout={async () => signOut()}
+      headerRight={
+        <TouchableOpacity onPress={() => router.push("/(tenant)/(student)/chat" as any)} accessibilityLabel="Messages" hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+          <Icon name="nav-chat" size="md" color={brand.blue} />
+        </TouchableOpacity>
+      }>
 
       {/* Feed */}
       {loading ? (
@@ -494,6 +464,16 @@ function StudentSocial() {
               onRefresh={() => { setRefreshing(true); loadPosts(studentId).finally(() => setRefreshing(false)); }}
               tintColor={brand.blue}
             />
+          }
+          ListHeaderComponent={
+            <TouchableOpacity onPress={() => setShowCompose(true)} activeOpacity={0.85}
+              style={{ flexDirection: "row", alignItems: "center", gap: spacing[3], margin: spacing[4], padding: spacing[3], paddingLeft: spacing[4],
+                       borderRadius: radius["2xl"], backgroundColor: colors.bg.card, borderWidth: 1, borderColor: colors.border.subtle }}>
+              <Text variant="body" color="muted" style={{ flex: 1 }}>Share something…</Text>
+              <View style={{ width: 36, height: 36, borderRadius: radius.full, backgroundColor: brand.blue, alignItems: "center", justifyContent: "center" }}>
+                <Icon name="action-send" size="sm" color={colors.text.inverse} />
+              </View>
+            </TouchableOpacity>
           }
           ListEmptyComponent={
             <EmptyState

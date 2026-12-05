@@ -41,6 +41,7 @@ export interface SidebarUser {
 // ── Nav items per role ─────────────────────────────────────
 export const studentNav: NavItem[] = [
   { label: "Dashboard",    icon: "nav-home",      href: "/(tenant)/(student)/dashboard"    },
+  { label: "Academics",    icon: "nav-academic",  href: "/(tenant)/(student)/academics"    },
   { label: "Results",      icon: "nav-results",   href: "/(tenant)/(student)/results"      },
   { label: "Timetable",    icon: "nav-timetable", href: "/(tenant)/(student)/timetable"    },
   { label: "Payments",     icon: "nav-payments",  href: "/(tenant)/(student)/payments"     },
@@ -151,7 +152,7 @@ function stripGroups(path: string): string {
 }
 
 export function Sidebar({ items, user, schoolName, schoolLogoUrl, onLogout }: SidebarProps) {
-  const { colors, toggleTheme, isDark } = useTheme();
+  const { colors, isDark } = useTheme();
   const { tenant } = useTenant();
   const router    = useRouter();
   const pathname  = usePathname();
@@ -262,18 +263,6 @@ export function Sidebar({ items, user, schoolName, schoolLogoUrl, onLogout }: Si
           { borderTopColor: colors.border.subtle },
         ]}
       >
-        {/* Theme toggle */}
-        <TouchableOpacity
-          onPress={toggleTheme}
-          style={[styles.footerBtn, layout.row, { backgroundColor: colors.bg.hover }]}
-          activeOpacity={0.7}
-        >
-          <Icon name={isDark ? "ui-sun" : "ui-moon"} size="md" color={colors.text.secondary} />
-          <Text variant="caption" color="secondary" style={{ marginLeft: spacing[2] }}>
-            {isDark ? "Light mode" : "Dark mode"}
-          </Text>
-        </TouchableOpacity>
-
         {/* Logout */}
         <TouchableOpacity
           onPress={onLogout}

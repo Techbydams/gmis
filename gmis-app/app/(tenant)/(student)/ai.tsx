@@ -13,6 +13,7 @@ import { useAuth }    from "@/context/AuthContext";
 import { useTenant }  from "@/context/TenantContext";
 import { Text }       from "@/components/ui/Text";
 import { Icon }       from "@/components/ui/Icon";
+import { useStudentShellUser } from "@/hooks/useStudentShellUser";
 import { AppShell }   from "@/components/layout";
 import { useTheme }   from "@/context/ThemeContext";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
@@ -40,7 +41,7 @@ export default function AIAssistant() {
   const [sending, setSending] = useState(false);
   const scrollRef = useRef<ScrollViewInstance>(null);
 
-  const shellUser = { name: user?.email || "Student", role: "student" as const };
+  const shellUser = useStudentShellUser();
 
   const send = async (text = input.trim()) => {
     if (!text || sending) return;

@@ -20,6 +20,8 @@ import { useAutoLoad }   from "@/lib/useAutoLoad";
 import { calcGPA, calcCGPA, formatGPA, getHonourClass } from "@/lib/grading";
 import { Text, Card, Badge, Button, Spinner, EmptyState } from "@/components/ui";
 import { Icon } from "@/components/ui/Icon";
+import { Glass, Chip } from "@/components/premium/Kit";
+import { useStudentShellUser } from "@/hooks/useStudentShellUser";
 import { AppShell } from "@/components/layout";
 import { useTheme }      from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
@@ -233,7 +235,7 @@ ${semesterSections}
       showToast({ message: "Could not create the document. Please try again.", variant: "error" }));
   };
 
-  const shellUser = { name: user?.email?.split("@")[0] || "Student", role: "student" as const };
+  const shellUser = useStudentShellUser();
 
   return (
     <AppShell role="student" user={shellUser} schoolName={tenant?.name || ""} pageTitle="Transcript"
@@ -244,11 +246,6 @@ ${semesterSections}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} tintColor={brand.blue} />}
       >
-        <View>
-          <Text variant="heading" color="primary">Academic Transcript</Text>
-          <Text variant="caption" color="muted">Full record of published results</Text>
-        </View>
-
         {loading ? (
           <View style={[layout.centred, { paddingVertical: spacing[12] }]}><Spinner size="lg" /></View>
         ) : !student ? (
@@ -257,7 +254,8 @@ ${semesterSections}
           <>
             {/* Student info */}
             <Card>
-              <Text variant="label" weight="bold" color="primary" style={{ marginBottom: spacing[3] }}>Student Information</Text>
+              <Text variant="subtitle" color="primary" align="center">Academic Transcript</Text>
+              <Text variant="caption" color="muted" align="center" style={{ marginBottom: spacing[4] }}>{tenant?.name}</Text>
               {[
                 { label: "Name",         value: `${student.last_name} ${student.first_name}` },
                 { label: "Matric No.",   value: student.matric_number },
@@ -275,22 +273,12 @@ ${semesterSections}
 
             {/* CGPA summary */}
             {results.length > 0 && (
-              <Card variant="brand">
-                <View style={[layout.rowBetween, { flexWrap: "wrap", gap: spacing[3] }]}>
-                  <View>
-                    <Text variant="caption" color="secondary">Cumulative GPA</Text>
-                    <Text style={{ fontSize: fontSize["4xl"], fontWeight: fontWeight.black, color: brand.blue }}>
-                      {formatGPA(cgpa)}
-                    </Text>
-                    <Text variant="caption" color="brand">{getHonourClass(cgpa)}</Text>
-                  </View>
-                  <View style={{ alignItems: "flex-end" }}>
-                    <Text variant="micro" color="muted">Total units</Text>
-                    <Text variant="title" weight="bold" color="primary">{totalUnits}</Text>
-                    <Text variant="micro" color="muted" style={{ marginTop: spacing[1] }}>{groups.length} semester{groups.length !== 1 ? "s" : ""}</Text>
-                  </View>
-                </View>
-              </Card>
+              <Glass style={{ alignItems: "center", paddingVertical: spacing[6] }}>
+                <Text variant="caption" color="muted">Cumulative GPA</Text>
+                <Text style={{ fontSize: 44, lineHeight: 50, fontWeight: "800", color: brand.blue }}>{formatGPA(cgpa)}</Text>
+                <Chip tone="good" label={getHonourClass(cgpa)} />
+                <Text variant="micro" color="muted" style={{ marginTop: spacing[2] }}>{totalUnits} units · {groups.length} semester{groups.length !== 1 ? "s" : ""}</Text>
+              </Glass>
             )}
 
             {/* Semester results */}
@@ -334,7 +322,7 @@ ${semesterSections}
             {/* Print button */}
             {results.length > 0 && (
               <Button
-                label="Print / Download Transcript"
+                label="Download PDF"
                 variant="primary"
                 size="lg"
                 full

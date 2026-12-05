@@ -16,11 +16,13 @@ import { getTenantClient } from "@/lib/supabase";
 import { useAutoLoad } from "@/lib/useAutoLoad";
 import { Text, Card, Badge, Button, Input, Spinner, EmptyState } from "@/components/ui";
 import { Icon } from "@/components/ui/Icon";
+import { useStudentShellUser } from "@/hooks/useStudentShellUser";
+import { GradientHero, Chip, Reveal } from "@/components/premium/Kit";
 import { AppShell } from "@/components/layout";
 import { useTheme }    from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
 import { useToast }    from "@/components/ui/Toast";
-import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
+import { brand, spacing, radius, fontSize, fontWeight, marketing } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 
 interface Course {
@@ -204,7 +206,7 @@ export default function CourseRegistration() {
     return matchSearch && matchLevel;
   });
 
-  const shellUser = { name: user?.email?.split("@")[0] || "Student", role: "student" as const };
+  const shellUser = useStudentShellUser();
 
   return (
     <AppShell role="student" user={shellUser} schoolName={tenant?.name || ""} pageTitle="Course Registration" onLogout={async () => signOut()}>
@@ -267,32 +269,20 @@ export default function CourseRegistration() {
         contentContainerStyle={{ padding: pagePadding, gap: spacing[4] }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} tintColor={brand.blue} />}
       >
-        <View>
-          <Text variant="heading" color="primary">Course Registration</Text>
-          <Text variant="caption" color={regOpen ? "success" : "error"}>
-            {regOpen ? "Registration is open" : "Registration is currently closed"}
-          </Text>
-          {(currentSession || currentSemester) && (
-            <Text variant="micro" color="muted" style={{ marginTop: 2 }}>
-              {[currentSession, currentSemester ? `${currentSemester} Semester` : ""].filter(Boolean).join(" · ")}
+        <Reveal>
+          <GradientHero minHeight={150}>
+            <Text style={{ fontSize: 26, lineHeight: 32, fontWeight: "800", color: marketing.onBrand }}>
+              Register for your{"\n"}{currentSemester ? `${currentSemester} semester` : "next semester"}
             </Text>
-          )}
-        </View>
-
-        {/* Summary */}
-        <Card variant={totalUnits > 0 ? "brand" : "default"}>
-          <View style={[layout.rowBetween, { flexWrap: "wrap", gap: spacing[3] }]}>
-            <View>
-              <Text variant="caption" color="secondary">Registered courses</Text>
-              <Text style={{ fontSize: fontSize["3xl"], fontWeight: fontWeight.black, color: brand.blue }}>{registered.length}</Text>
+            <Text variant="caption" style={{ color: marketing.onBrandSoft, marginTop: spacing[1] }}>
+              {[currentSession, "Build your academic path with ease."].filter(Boolean).join(" · ")}
+            </Text>
+            <View style={[layout.row, { gap: spacing[2], marginTop: spacing[3], flexWrap: "wrap" }]}>
+              <Chip onBrand icon={regOpen ? "status-success" : "status-locked"} label={regOpen ? "Registration open" : "Registration closed"} />
+              <Chip onBrand label={`${registered.length} courses · ${totalUnits} units`} />
             </View>
-            <View>
-              <Text variant="caption" color="secondary">Total units</Text>
-              <Text style={{ fontSize: fontSize["3xl"], fontWeight: fontWeight.black, color: totalUnits >= 15 ? colors.status.success : colors.status.warning }}>{totalUnits}</Text>
-            </View>
-            <Badge label={regOpen ? "Open" : "Closed"} variant={regOpen ? "green" : "red"} dot size="md" />
-          </View>
-        </Card>
+          </GradientHero>
+        </Reveal>
 
         {/* My registered courses */}
         {registered.length > 0 && (

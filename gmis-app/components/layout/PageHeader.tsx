@@ -61,8 +61,7 @@ export function PageHeader({
         styles.container,
         layout.rowBetween,
         {
-          backgroundColor:   colors.bg.card,
-          borderBottomColor: colors.border.DEFAULT,
+          backgroundColor:   colors.bg.primary,
           paddingTop:        topPadding,
         },
       ]}
@@ -144,7 +143,6 @@ const styles = StyleSheet.create({
   container: {
     paddingHorizontal: spacing[4],
     paddingBottom:     spacing[3],
-    borderBottomWidth: 1,
     minHeight:         sizes.headerHeight,
   },
   side: {

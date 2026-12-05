@@ -52,7 +52,7 @@ function stripGroups(path: string | undefined): string {
 export function DrawerOverlay({
   visible, onClose, onNavigate, items, user, schoolName, schoolLogoUrl, onLogout,
 }: DrawerOverlayProps) {
-  const { colors, toggleTheme, isDark } = useTheme();
+  const { colors, isDark } = useTheme();
   const { tenant }  = useTenant();
   const pathname    = usePathname();
   const { width }   = useWindowDimensions();
@@ -219,16 +219,6 @@ export function DrawerOverlay({
 
           {/* Footer */}
           <View style={[styles.footer, { borderTopColor: colors.border.DEFAULT }]}>
-            <TouchableOpacity
-              onPress={toggleTheme}
-              style={[styles.footerBtn, { backgroundColor: colors.bg.hover }]}
-              activeOpacity={0.75}
-            >
-              <Icon name={isDark ? "ui-sun" : "ui-moon"} size="md" color={colors.text.secondary} />
-              <Text variant="label" color="secondary" style={{ marginLeft: spacing[3] }}>
-                {isDark ? "Light mode" : "Dark mode"}
-              </Text>
-            </TouchableOpacity>
             {onLogout && (
               <TouchableOpacity
                 onPress={() => { onClose(); onLogout(); }}

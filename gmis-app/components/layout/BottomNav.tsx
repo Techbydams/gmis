@@ -43,11 +43,10 @@ export interface BottomNavItem {
 
 // ── Role nav configs ───────────────────────────────────────
 export const studentBottomNav: BottomNavItem[] = [
-  { label: "Home",    icon: "nav-home",    href: "/(tenant)/(student)/dashboard" },
-  { label: "Results", icon: "nav-results", href: "/(tenant)/(student)/results"   },
-  { label: "Social",  icon: "nav-social",  href: "/(tenant)/(student)/social"    },
-  { label: "Chat",    icon: "nav-chat",    href: "/(tenant)/(student)/chat"       },
-  { label: "More",    icon: "ui-menu",     href: "/(tenant)/(student)/more"       },
+  { label: "Home",      icon: "nav-home",     href: "/(tenant)/(student)/dashboard" },
+  { label: "Academics", icon: "nav-academic", href: "/(tenant)/(student)/academics" },
+  { label: "Community", icon: "nav-social",   href: "/(tenant)/(student)/social"    },
+  { label: "More",      icon: "ui-more-h",    href: "/(tenant)/(student)/more"      },
 ];
 
 export const adminBottomNav: BottomNavItem[] = [

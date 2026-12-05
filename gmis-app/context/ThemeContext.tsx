@@ -37,38 +37,22 @@ interface ThemeContextValue {
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const { colorScheme, setColorScheme } = useColorScheme();
+  const { setColorScheme } = useColorScheme();
 
-  // ── On mount: restore saved preference or use device setting ─
+  // Light only for now (product decision, Dec 2026): dark theme is stripped
+  // from every dashboard. The toggle API stays so callers keep compiling, but
+  // it no longer switches. Restore the saved-preference logic to bring dark back.
   useEffect(() => {
-    AsyncStorage.getItem(STORAGE_KEY).then((saved) => {
-      if (saved === "light" || saved === "dark") {
-        setColorScheme(saved);
-      } else {
-        // No saved preference → light. The product is designed light-first for
-        // now; dark stays available only when a user picks it explicitly.
-        setColorScheme("light");
-      }
-    });
+    setColorScheme("light");
+    AsyncStorage.removeItem(STORAGE_KEY).catch(() => {});
   }, []);
 
-  const isDark  = colorScheme !== "light";
-  const theme   = isDark ? "dark" : "light";
-  const colors  = isDark ? dark : light;
+  const isDark  = false;
+  const theme   = "light" as const;
+  const colors  = light;
 
-  const toggleTheme = useCallback(() => {
-    const next: ThemeMode = isDark ? "light" : "dark";
-    setColorScheme(next);
-    AsyncStorage.setItem(STORAGE_KEY, next);
-  }, [isDark, setColorScheme]);
-
-  const setTheme = useCallback(
-    (mode: ThemeMode) => {
-      setColorScheme(mode);
-      AsyncStorage.setItem(STORAGE_KEY, mode);
-    },
-    [setColorScheme]
-  );
+  const toggleTheme = useCallback(() => {}, []);
+  const setTheme = useCallback((_mode: ThemeMode) => {}, []);
 
   return (
     <ThemeContext.Provider value={{ theme, isDark, colors, toggleTheme, setTheme }}>

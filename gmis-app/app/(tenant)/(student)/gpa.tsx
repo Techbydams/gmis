@@ -8,7 +8,7 @@
    GMIS · A product of DAMS Technologies · gmis.app
    · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { View, ScrollView, TouchableOpacity, StyleSheet } from "react-native";
 import { useAuth }   from "@/context/AuthContext";
 import { useTenant } from "@/context/TenantContext";
@@ -18,9 +18,11 @@ import { Text, Card, Input, Button } from "@/components/ui";
 import { Icon } from "@/components/ui/Icon";
 import { SelectModal } from "@/components/ui";
 import { AppShell } from "@/components/layout";
+import { GradientHero, Glass, Reveal, ACCENT } from "@/components/premium/Kit";
+import { useStudentShellUser } from "@/hooks/useStudentShellUser";
 import { useTheme }    from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
-import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
+import { brand, spacing, radius, fontSize, fontWeight, marketing } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 
 interface CourseRow { id: number; code: string; units: string; grade: string }
@@ -47,6 +49,19 @@ export default function GPACalculator() {
 
   const [courses, setCourses] = useState<CourseRow[]>(DEFAULT_COURSES);
   const [cgpa,    setCgpa]    = useState("");
+  const { tenantDb } = useTenant();
+
+  // Start from the student's registered courses instead of sample rows.
+  useEffect(() => {
+    if (!tenantDb || !user) return;
+    (async () => {
+      const { data: st } = await tenantDb.from("students").select("id").eq("supabase_uid", user.id).maybeSingle();
+      if (!st) return;
+      const { data } = await tenantDb.from("semester_registrations").select("courses(course_code, credit_units)").eq("student_id", (st as any).id).eq("status", "registered");
+      const rows = ((data ?? []) as any[]).filter((r) => r.courses).map((r) => ({ id: nextId++, code: r.courses.course_code, units: String(r.courses.credit_units ?? 3), grade: "B" }));
+      if (rows.length) setCourses(rows);
+    })().catch(() => {});
+  }, [tenantDb, user]);
 
   const totalUnits  = courses.reduce((s, c) => s + (parseFloat(c.units) || 0), 0);
   const totalPoints = courses.reduce((s, c) => s + (GRADE_POINTS[c.grade] || 0) * (parseFloat(c.units) || 0), 0);
@@ -65,7 +80,7 @@ export default function GPACalculator() {
   const update      = (id: number, field: keyof CourseRow, val: string) => setCourses((p) => p.map((c) => c.id === id ? { ...c, [field]: val } : c));
   const reset       = () => { setCourses(DEFAULT_COURSES); setCgpa(""); };
 
-  const shellUser = { name: user?.email?.split("@")[0] || "Student", role: "student" as const };
+  const shellUser = useStudentShellUser();
 
   return (
     <AppShell role="student" user={shellUser} schoolName={tenant?.name || ""} pageTitle="GPA Calculator" onLogout={async () => signOut()}>
@@ -74,59 +89,19 @@ export default function GPACalculator() {
         contentContainerStyle={{ padding: pagePadding, gap: spacing[4] }}
         showsVerticalScrollIndicator={false}
       >
-        <View>
-          <Text variant="heading" color="primary">GPA Calculator</Text>
-          <Text variant="caption" color="muted">Simulate your GPA. Grades are not saved.</Text>
-        </View>
-
-        {/* GPA display + grade scale + CGPA projection */}
-        <View style={[layout.rowWrap, { gap: spacing[4], alignItems: "flex-start" }]}>
-
-          {/* GPA result */}
-          <Card variant="brand" style={{ flex: 1, minWidth: 200, alignItems: "center" as any, paddingVertical: spacing[8] }}>
-            <Text variant="micro" color="muted" style={{ textTransform: "uppercase" as any, letterSpacing: 1.5, marginBottom: spacing[2] }}>Calculated GPA</Text>
-            <Text style={{ fontSize: fontSize["6xl"], fontWeight: fontWeight.black, color: gpaColor, lineHeight: fontSize["6xl"] }}>
-              {formatGPA(gpa)}
-            </Text>
-            <Text style={{ fontSize: fontSize.base, fontWeight: fontWeight.bold, color: gpaColor, marginTop: spacing[2] }}>{honour}</Text>
-            <Text variant="caption" color="muted" style={{ marginTop: spacing[1] }}>{totalUnits} credit units</Text>
-          </Card>
-
-          {/* Grade scale */}
-          <Card style={{ flex: 1, minWidth: 180 }}>
-            <Text variant="label" weight="bold" color="primary" style={{ marginBottom: spacing[3] }}>Grade scale</Text>
-            {Object.entries(GRADE_POINTS).map(([g, pts]) => (
-              <View key={g} style={[layout.rowBetween, { paddingVertical: spacing[1], borderBottomWidth: 1, borderBottomColor: colors.border.subtle }]}>
-                <Text style={{ fontSize: fontSize.sm, fontWeight: fontWeight.bold, color: colors.text.primary, width: spacing[4] }}>{g}</Text>
-                <Text variant="caption" color="secondary">{pts}.0 pts</Text>
-                <Text variant="caption" color="muted">{GRADE_RANGES[g as keyof typeof GRADE_RANGES]}</Text>
+        <Reveal>
+          <GradientHero minHeight={120}>
+            <View style={[layout.row, { gap: spacing[4] }]}>
+              <View style={{ width: 52, height: 52, borderRadius: radius.lg, backgroundColor: marketing.onBrandFaint, alignItems: "center", justifyContent: "center" }}>
+                <Icon name="nav-gpa" size="xl" color={marketing.onBrand} />
               </View>
-            ))}
-          </Card>
-
-          {/* CGPA projection */}
-          <Card style={{ flex: 1, minWidth: 200 }}>
-            <Text variant="label" weight="bold" color="primary" style={{ marginBottom: spacing[1] }}>Projected CGPA</Text>
-            <Text variant="caption" color="muted" style={{ marginBottom: spacing[3] }}>Enter your current CGPA to estimate after this semester</Text>
-            <Input
-              label="Current CGPA"
-              value={cgpa}
-              onChangeText={setCgpa}
-              placeholder="e.g. 3.85"
-              keyboardType="decimal-pad"
-              containerStyle={{ marginBottom: spacing[3] }}
-            />
-            {projectedCGPA() && (
-              <Card variant="success" padding="sm">
-                <Text variant="micro" color="muted" align="center" style={{ marginBottom: spacing[1] }}>Estimated new CGPA</Text>
-                <Text style={{ fontSize: fontSize["3xl"], fontWeight: fontWeight.black, color: colors.status.success, textAlign: "center" as any }}>
-                  {projectedCGPA()}
-                </Text>
-                <Text variant="caption" color="success" align="center">{getHonourClass(parseFloat(projectedCGPA()!))}</Text>
-              </Card>
-            )}
-          </Card>
-        </View>
+              <View style={{ flex: 1 }}>
+                <Text variant="title" color="white">Calculate your GPA</Text>
+                <Text variant="caption" style={{ color: marketing.onBrandSoft, marginTop: 2 }}>Enter grades and credit units. Nothing is saved.</Text>
+              </View>
+            </View>
+          </GradientHero>
+        </Reveal>
 
         {/* Course list */}
         <Card>
@@ -190,6 +165,21 @@ export default function GPACalculator() {
             <View style={{ width: spacing[6] + spacing[4] }} />
           </View>
         </Card>
+
+        <View style={[layout.row, { gap: spacing[3], flexWrap: "wrap" }]}>
+          <Glass style={{ flex: 1, minWidth: 220 }}>
+            <Text variant="caption" color="muted">This semester's GPA</Text>
+            <Text style={{ fontSize: 40, lineHeight: 46, fontWeight: "800", color: gpaColor }}>{formatGPA(gpa)}</Text>
+            <Text variant="caption" weight="semibold" style={{ color: gpaColor }}>{honour} · {totalUnits} units</Text>
+          </Glass>
+          <Glass style={{ flex: 1, minWidth: 220 }}>
+            <Text variant="caption" color="muted">Projected CGPA (estimate)</Text>
+            <Input value={cgpa} onChangeText={setCgpa} placeholder="Your current CGPA, e.g. 3.85" keyboardType="decimal-pad" containerStyle={{ marginTop: spacing[2], marginBottom: spacing[2] }} />
+            {projectedCGPA() ? (
+              <Text style={{ fontSize: 32, lineHeight: 38, fontWeight: "800", color: ACCENT }}>{projectedCGPA()} <Text variant="caption" color="muted">{getHonourClass(parseFloat(projectedCGPA()!))}</Text></Text>
+            ) : null}
+          </Glass>
+        </View>
       </ScrollView>
     </AppShell>
   );

@@ -30,7 +30,8 @@
 import { useEffect, useRef }            from "react";
 import { Slot, useRouter, useSegments } from "expo-router";
 import { View }                         from "react-native";
-import { Spinner, EmptyState }          from "@/components/ui";
+import { EmptyState }                   from "@/components/ui";
+import { PortalLoader }                 from "@/components/app/PortalLoader";
 import { Text }                         from "@/components/ui/Text";
 import { useTenant }                    from "@/context/TenantContext";
 import { AuthProvider, useAuth }        from "@/context/AuthContext";
@@ -171,9 +172,7 @@ function AuthGate() {
   // ── Loading state ──────────────────────────────────────
   if (loading) {
     return (
-      <View style={[layout.fill, layout.centred, { backgroundColor: colors.bg.primary }]}>
-        <Spinner size="lg" label="Loading..." />
-      </View>
+      <PortalLoader name={tenant?.name} logoUrl={tenant?.logo_url} label="Signing you in" />
     );
   }
 
@@ -229,9 +228,7 @@ export default function TenantLayout() {
   // Waiting for tenant resolution
   if (loading || !tenantClient) {
     return (
-      <View style={[layout.fill, layout.centred, { backgroundColor: colors.bg.primary }]}>
-        <Spinner size="lg" label="Connecting to school portal..." />
-      </View>
+      <PortalLoader label="Connecting to your school" />
     );
   }
 

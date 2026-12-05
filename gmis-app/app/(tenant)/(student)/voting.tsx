@@ -32,10 +32,11 @@ import { useTenant } from "@/context/TenantContext";
 import { getTenantClient } from "@/lib/supabase";
 import { Text, Card, Badge, Button, Spinner, Avatar, EmptyState } from "@/components/ui";
 import { Icon } from "@/components/ui/Icon";
+import { GradientHero, Chip, Reveal } from "@/components/premium/Kit";
 import { AppShell } from "@/components/layout";
 import { useTheme }      from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
-import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
+import { brand, spacing, radius, fontSize, fontWeight, marketing } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 
 const GMIS_LOGO_LIGHT = require("@/assets/gmis_logo_light.png");
@@ -71,31 +72,6 @@ interface StudentProfile {
   last_name:     string;
 }
 
-// ── Top bar ────────────────────────────────────────────────
-function TopBar({ onBack, schoolName }: { onBack: () => void; schoolName: string }) {
-  const { colors, isDark } = useTheme();
-  const insets             = useSafeAreaInsets();
-  const GMIS_LOGO          = isDark ? GMIS_LOGO_DARK : GMIS_LOGO_LIGHT;
-
-  return (
-    <View style={[styles.topBar, {
-      backgroundColor:   colors.bg.card,
-      borderBottomColor: colors.border.DEFAULT,
-      paddingTop:        insets.top + spacing[2],
-    }]}>
-      <TouchableOpacity onPress={onBack} activeOpacity={0.7} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-        <Icon name="ui-back" size="md" color={colors.text.secondary} />
-      </TouchableOpacity>
-      <View style={layout.fill}>
-        <Text style={{ fontSize: fontSize.base, fontWeight: fontWeight.bold, color: colors.text.primary }}>
-          Elections
-        </Text>
-        <Text style={{ fontSize: fontSize.xs, color: colors.text.muted }}>{schoolName}</Text>
-      </View>
-      <Image source={GMIS_LOGO} style={{ width: 52, height: 20 }} resizeMode="contain" />
-    </View>
-  );
-}
 
 // ── Candidate row ──────────────────────────────────────────
 function CandidateRow({
@@ -351,10 +327,7 @@ function Voting() {
   };
 
   return (
-    <AppShell role="student" user={shellUser} schoolName={tenant?.name || ""} onLogout={async () => signOut()}>
-
-      {/* Native top bar */}
-      <TopBar onBack={() => router.back()} schoolName={tenant?.name || ""} />
+    <AppShell role="student" user={shellUser} schoolName={tenant?.name || ""} schoolLogoUrl={tenant?.logo_url} pageTitle="Student Elections" onLogout={async () => signOut()}>
 
       {/* Toast */}
       {toast && (
@@ -388,13 +361,21 @@ function Voting() {
           />
         }
       >
-        {/* Section header */}
-        <View>
-          <Text variant="heading" color="primary">Elections & Voting</Text>
-          <Text variant="caption" color="muted" style={{ marginTop: spacing[1] }}>
-            Vote once per election · Results appear when polls close
-          </Text>
-        </View>
+        {/* Hero */}
+        {(() => {
+          const live = elections.filter((e) => e.status === "active" && e.end_date).sort((a, b) => +new Date(a.end_date!) - +new Date(b.end_date!))[0];
+          const ms = live ? +new Date(live.end_date!) - Date.now() : 0;
+          const left = ms > 0 ? `${Math.floor(ms / 864e5)}d ${Math.floor(ms / 36e5) % 24}h ${Math.floor(ms / 6e4) % 60}m` : null;
+          return (
+            <Reveal>
+              <GradientHero minHeight={140}>
+                <Text style={{ fontSize: 28, lineHeight: 34, fontWeight: "800", color: marketing.onBrand }}>Your voice.{"\n"}Our future.</Text>
+                <Text variant="caption" style={{ color: marketing.onBrandSoft, marginTop: spacing[2] }}>Vote once per election. Results appear when polls close.</Text>
+                {left ? <View style={{ marginTop: spacing[3] }}><Chip onBrand icon="mk-time" label={`Election ends in ${left}`} /></View> : null}
+              </GradientHero>
+            </Reveal>
+          );
+        })()}
 
         {loading ? (
           <View style={[layout.centred, { paddingVertical: spacing[12] }]}>

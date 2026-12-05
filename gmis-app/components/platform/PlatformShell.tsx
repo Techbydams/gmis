@@ -80,7 +80,7 @@ export function PlatformShell<T extends string>(props: Props<T>) {
 
 // ── Sidebar / drawer content ───────────────────────────────
 function ConsoleNav<T extends string>({ items, active, onSelect, adminName, adminEmail, onSignOut }: Props<T>) {
-  const { colors, isDark, toggleTheme } = useTheme();
+  const { colors, isDark } = useTheme();
   const reduced = useReducedMotion();
   const idx     = Math.max(0, items.findIndex((i) => i.id === active));
   const groupsBefore = (i: number) => items.slice(0, i + 1).filter((it) => it.group).length;
@@ -147,10 +147,6 @@ function ConsoleNav<T extends string>({ items, active, onSelect, adminName, admi
             {!!adminEmail && <Text variant="micro" color="muted" numberOfLines={1}>{adminEmail}</Text>}
           </View>
         </View>
-        <TouchableOpacity onPress={toggleTheme} activeOpacity={0.7} style={[styles.footerBtn, { backgroundColor: colors.bg.hover }]}>
-          <Icon name={isDark ? "ui-sun" : "ui-moon"} size="sm" color={colors.text.secondary} />
-          <Text variant="caption" color="secondary">{isDark ? "Light mode" : "Dark mode"}</Text>
-        </TouchableOpacity>
         <TouchableOpacity onPress={onSignOut} activeOpacity={0.7} style={[styles.footerBtn, { backgroundColor: colors.status.errorBg }]}>
           <Icon name="auth-logout" size="sm" color={colors.status.error} />
           <Text variant="caption" color="error" weight="medium">Sign out</Text>

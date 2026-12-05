@@ -23,7 +23,7 @@ import { useResponsive } from "@/lib/responsive";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 
-type Tab = "profile" | "security" | "appearance" | "account";
+type Tab = "profile" | "security" | "account";
 
 interface StudentProfile {
   id: string; first_name: string; last_name: string;
@@ -35,7 +35,7 @@ export default function Settings() {
   const router               = useRouter();
   const { user, signOut }    = useAuth();
   const { tenant, slug }     = useTenant();
-  const { colors, isDark, toggleTheme } = useTheme();
+  const { colors, isDark } = useTheme();
   const { pagePadding }      = useResponsive();
 
   const [tab,      setTab]      = useState<Tab>("profile");
@@ -103,7 +103,6 @@ export default function Settings() {
   const TABS: { id: Tab; label: string; icon: "user-account"|"auth-password"|"ui-theme"|"nav-settings" }[] = [
     { id: "profile",    label: "Profile",    icon: "user-account"  },
     { id: "security",   label: "Security",   icon: "auth-password" },
-    { id: "appearance", label: "Appearance", icon: "ui-theme"      },
     { id: "account",    label: "Account",    icon: "nav-settings"  },
   ];
 
@@ -162,24 +161,6 @@ export default function Settings() {
                 <Input label="New password" value={newPass} onChangeText={setNewPass} placeholder="8+ chars, letters & numbers" secureTextEntry iconLeft="auth-password" />
                 <Input label="Confirm new password" value={confPass} onChangeText={setConfPass} placeholder="Repeat password" secureTextEntry iconLeft="auth-password" error={passErr} />
                 <Button label={saving ? "Updating..." : "Update password"} variant="primary" size="md" full loading={saving} onPress={changePassword} />
-              </Card>
-            )}
-
-            {/* Appearance tab */}
-            {tab === "appearance" && (
-              <Card>
-                <Text variant="label" weight="bold" color="primary" style={{ marginBottom: spacing[4] }}>Theme</Text>
-                <TouchableOpacity onPress={toggleTheme} activeOpacity={0.75}
-                  style={[layout.rowBetween, styles.themeRow, { backgroundColor: colors.bg.hover, borderColor: colors.border.DEFAULT }]}>
-                  <View style={[layout.row, { gap: spacing[3] }]}>
-                    <Icon name={isDark ? "ui-moon" : "ui-sun"} size="lg" color={isDark ? brand.blue : brand.gold} />
-                    <View>
-                      <Text variant="label" weight="semibold" color="primary">{isDark ? "Dark mode" : "Light mode"}</Text>
-                      <Text variant="caption" color="muted">Tap to switch themes</Text>
-                    </View>
-                  </View>
-                  <Badge label={isDark ? "Dark" : "Light"} variant={isDark ? "blue" : "amber"} />
-                </TouchableOpacity>
               </Card>
             )}
 

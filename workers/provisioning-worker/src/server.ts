@@ -14,10 +14,15 @@ import { HmacAuthError, verifyWorkerSignature } from "./security/hmac.js";
 import { HttpManagementApiAdapter } from "./adapters/managementApi.js";
 import {
   HttpAuthAdminAdapter,
-  ResendEmailAdapter,
   SupabasePlatformAdapter,
+  ResendEmailAdapter,
 } from "./adapters/platformSupabase.js";
-import { runProvisioningPipeline, type PipelineDeps } from "./services/provisionPipeline.js";
+import {
+  JobAlreadyClaimedError,
+  runProvisioningPipeline,
+  runResendInvite,
+  type PipelineDeps,
+} from "./services/provisionPipeline.js";
 import { runTenantHealthCheck } from "./services/healthChecker.js";
 import type { ProvisioningDispatchPayload } from "./types.js";
 
@@ -80,18 +85,29 @@ export function createWorkerHttpHandler(params: {
         return;
       }
 
+      const resend = payload.action === "resend_invite";
+      const run = () =>
+        resend
+          ? runResendInvite(payload.job_id, params.pipelineDeps)
+          : runProvisioningPipeline(payload.job_id, params.pipelineDeps);
+
       if (params.runInBackground) {
         sendJson(res, 202, { accepted: true, job_id: payload.job_id });
-        void runProvisioningPipeline(payload.job_id, params.pipelineDeps).catch((err) => {
+        void run().catch((err) => {
+          if (err instanceof JobAlreadyClaimedError) return; // a failover twin is running it
           console.error("[provisioning-worker] background job failed:", err?.message ?? err);
         });
         return;
       }
 
       try {
-        const outcome = await runProvisioningPipeline(payload.job_id, params.pipelineDeps);
+        const outcome = await run();
         sendJson(res, 200, { accepted: true, ...outcome });
       } catch (err) {
+        if (err instanceof JobAlreadyClaimedError) {
+          sendJson(res, 200, { accepted: true, job_id: payload.job_id, already_running: true });
+          return;
+        }
         sendJson(res, 500, {
           accepted: false,
           job_id: payload.job_id,
@@ -145,6 +161,7 @@ export function startWorkerServer(config: WorkerConfig = loadWorkerConfigFromEnv
         apiKey: config.provisioningEmailApiKey,
         fromEmail: config.provisioningEmailFrom,
       }),
+      dbCaPem: config.dbCaPem,
       supabaseOrgId: config.supabaseOrgId,
       defaultRegion: config.supabaseDefaultRegion,
       portalDomain: config.portalDomain,

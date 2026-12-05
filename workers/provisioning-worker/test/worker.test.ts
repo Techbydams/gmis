@@ -8,11 +8,17 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { signWorkerRequest, verifyWorkerSignature, HmacAuthError } from "../src/security/hmac.js";
 import {
+  buildConfigFromConnectionString,
   buildSupavisorConfig,
   runTransactionalTenantMigrations,
 } from "../src/adapters/postgresRunner.js";
 import { loadCanonicalTenantMigrations, TENANT_MIGRATION_FILES, TENANT_SCHEMA_VERSION } from "../src/sql/tenantBaselineMigrations.js";
-import { runProvisioningPipeline } from "../src/services/provisionPipeline.js";
+import {
+  JobAlreadyClaimedError,
+  runProvisioningPipeline,
+  runResendInvite,
+} from "../src/services/provisionPipeline.js";
+import { ResendEmailAdapter, buildInviteMessage } from "../src/adapters/platformSupabase.js";
 import { createWorkerHttpHandler } from "../src/server.js";
 import type {
   ApplicationDetail,
@@ -24,6 +30,7 @@ import type {
   PlatformDataPlane,
   PostgresConnectConfig,
   ProvisioningJobDetail,
+  SchoolConnection,
   TemplateSeedData,
   VaultAdapter,
 } from "../src/types.js";
@@ -37,7 +44,10 @@ function createTestHarness() {
   const audits: Array<{ action: string; details: string }> = [];
   const healthChecks: Array<{ org_id: string; status: string }> = [];
   const orgFeatures = new Map<string, string[]>();
-  const emailsSent: Array<{ toEmail: string; inviteLink: string | null }> = [];
+  const emailsSent: Array<{ toEmail: string; inviteLink: string | null; portalUrl: string; logoUrl: string | null }> = [];
+  let inviteCounter = 0;
+  const connections = new Map<string, SchoolConnection>();
+  const claim = { allow: true, calls: 0 };
 
   // Mock Supabase Management cloud state + call counters
   const cloudProjects = new Map<string, ManagedProjectInfo>();
@@ -163,6 +173,16 @@ function createTestHarness() {
   ]);
 
   const platform: PlatformDataPlane = {
+    async getOrganizationLogoUrl() {
+      return "https://cdn.example/logo.png";
+    },
+    async getSchoolConnection(applicationId) {
+      return connections.get(applicationId) ?? null;
+    },
+    async claimJob() {
+      claim.calls++;
+      return claim.allow;
+    },
     async getJob(id) {
       const j = jobs.get(id);
       return j ? { ...j, completed_steps: [...j.completed_steps] } : null;
@@ -264,9 +284,10 @@ function createTestHarness() {
 
   const authAdmin: AuthAdminAdapter = {
     async ensureTenantSuperAdmin(input) {
+      inviteCounter++;
       return {
         uid: `auth-${input.email}`,
-        inviteLink: `${input.redirectTo}?token=invite-123`,
+        inviteLink: `https://tenant.supabase.co/auth/v1/verify?token=INVITE-SECRET-${inviteCounter}&redirect_to=${encodeURIComponent(input.redirectTo)}`,
         createdNewAuthUser: true,
       };
     },
@@ -274,7 +295,12 @@ function createTestHarness() {
 
   const emailSender: EmailSenderAdapter = {
     async sendAdminOnboardingInvite(input) {
-      emailsSent.push({ toEmail: input.toEmail, inviteLink: input.inviteLink });
+      emailsSent.push({
+        toEmail: input.toEmail,
+        inviteLink: input.inviteLink,
+        portalUrl: input.portalUrl,
+        logoUrl: input.logoUrl ?? null,
+      });
     },
   };
 
@@ -288,6 +314,8 @@ function createTestHarness() {
     healthChecks,
     orgFeatures,
     emailsSent,
+    connections,
+    claim,
     cloudProjects,
     getCreateProjectCalls: () => createProjectCalls,
     pgStores,
@@ -474,9 +502,14 @@ test("AC-1.3 Interrupted Provisioning & Retry: Aborts cleanly after project crea
   assert.ok(finalOrg.vault_db_pass_id);
   assert.deepEqual(finalOrg.enabled_stages, ["nursery", "primary", "junior_secondary", "senior_secondary"]);
 
-  // Confirm onboarding invite email was sent and super_admin row exists in tenant DB
+  // Invite e-mail sent once and super_admin row exists in tenant DB
   assert.equal(h.emailsSent.length, 1);
   assert.equal(h.emailsSent[0].toEmail, "grace@stjude.edu.ng");
+  assert.equal(h.emailsSent[0].portalUrl, "https://stjude-k12.gmis.app");
+  assert.equal(h.jobs.get(jobId)?.credentials_status, "sent");
+  assert.ok(h.jobs.get(jobId)?.completed_steps.includes("STEP_8_SEND_INVITE"));
+  assert.ok(h.emailsSent[0].inviteLink?.includes("/auth/v1/verify"));
+  assert.ok(decodeURIComponent(h.emailsSent[0].inviteLink!).includes("https://stjude-k12.gmis.app/set-password"));
   const pgData = h.pgStores.get("suparef00001")!;
   assert.equal(pgData.adminUsers.length, 1);
   assert.equal(pgData.semesters, 3); // 3 Nigerian school terms seeded
@@ -634,4 +667,210 @@ test("Worker HTTP server enforces HMAC on POST /jobs/provision and serves GET /h
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
+});
+
+function seedByoApp(h: ReturnType<typeof createTestHarness>, appId: string, jobId: string) {
+  h.apps.set(appId, {
+    id: appId,
+    org_id: null,
+    name: "Manual Connect Academy",
+    proposed_slug: "manual-academy",
+    category_id: "cat-combined",
+    selected_stages: ["primary"],
+    template_id: "tpl-ng-k12",
+    hosting_mode: "byo_verified",
+    country_code: "NG",
+    country: "Nigeria",
+    region_state: null,
+    currency_code: "NGN",
+    currency_minor_units: 2,
+    locale: "en-NG",
+    timezone: "Africa/Lagos",
+    default_language: "en",
+    date_format: "DD/MM/YYYY",
+    address: null,
+    phone: null,
+    website: null,
+    admin_name: "Ada Obi",
+    admin_email: "Ada@Academy.test",
+    admin_phone: null,
+    byo_supabase_url: "https://manualref0123456789.supabase.co",
+    byo_supabase_anon_key: "anon-public-key-value-0001",
+    byo_vault_service_key_id: null,
+    byo_vault_db_pass_id: null,
+    status: "provisioning",
+  });
+  h.connections.set(appId, {
+    supabase_url: "https://manualref0123456789.supabase.co",
+    project_ref: "manualref0123456789",
+    anon_key: "anon-public-key-value-0001",
+    service_role_key: "SERVICE-ROLE-KEY-SHOULD-NEVER-LEAK",
+    db_url: "postgresql://postgres.manualref0123456789:Db%40Pass-SHOULD-NEVER-LEAK@aws-0-eu-west-1.pooler.supabase.com:5432/postgres",
+  });
+  h.jobs.set(jobId, {
+    id: jobId,
+    application_id: appId,
+    org_id: null,
+    idempotency_key: `prov:${appId}`,
+    hosting_mode: "byo_verified",
+    status: "queued",
+    current_step: null,
+    completed_steps: [],
+    supabase_project_ref: null,
+    external_request_id: null,
+    attempt_count: 1,
+    heartbeat_at: new Date().toISOString(),
+    error_message: null,
+    triggered_by: "adm-1",
+  });
+}
+
+test("Manual connect: steps 1-3 skip cloud creation, migrations run on the school's pooler, invite e-mailed once, nothing leaks", async () => {
+  const h = createTestHarness();
+  seedByoApp(h, "app-manual", "job-manual");
+  const outcome = await runProvisioningPipeline("job-manual", h.pipelineDeps);
+
+  assert.equal(h.getCreateProjectCalls(), 0);
+  assert.equal(outcome.projectRef, "manualref0123456789");
+  const job = h.jobs.get("job-manual")!;
+  assert.equal(job.status, "completed");
+  assert.equal(job.completed_steps.length, 8);
+  assert.equal(h.apps.get("app-manual")?.status, "active");
+  assert.equal(h.claim.calls, 1);
+
+  const pg = h.pgStores.get("manualref0123456789")!;
+  assert.equal(pg.configsSeen[0].host, "aws-0-eu-west-1.pooler.supabase.com");
+  assert.equal(pg.configsSeen[0].password, "Db@Pass-SHOULD-NEVER-LEAK");
+  assert.equal(pg.configsSeen[0].ssl.rejectUnauthorized, true);
+  assert.equal(pg.schemaMigrations.size, TENANT_MIGRATION_FILES.length);
+  assert.equal(pg.adminUsers.length, 1);
+
+  assert.equal(h.emailsSent.length, 1);
+  const mail = h.emailsSent[0];
+  assert.equal(mail.toEmail, "Ada@Academy.test");
+  assert.equal(mail.portalUrl, "https://manual-academy.gmis.app");
+  assert.equal(mail.logoUrl, "https://cdn.example/logo.png");
+  assert.match(mail.inviteLink ?? "", /INVITE-SECRET-[0-9]+/);
+
+  // neither the invite link nor the school's secrets appear anywhere stored
+  const stored = JSON.stringify([h.logs, h.audits, [...h.jobs.values()], [...h.orgsBySlug.values()], [...h.apps.values()]]);
+  for (const secret of ["INVITE-SECRET", "SERVICE-ROLE-KEY-SHOULD-NEVER-LEAK", "Db@Pass-SHOULD-NEVER-LEAK", "Db%40Pass"]) {
+    assert.ok(!stored.includes(secret), "secret leaked into stored telemetry");
+  }
+});
+
+test("Manual connect is idempotent: re-running a finished job changes nothing and sends no second e-mail", async () => {
+  const h = createTestHarness();
+  seedByoApp(h, "app-manual", "job-manual");
+  await runProvisioningPipeline("job-manual", h.pipelineDeps);
+  const before = h.pgStores.get("manualref0123456789")!.schemaMigrations.size;
+  await runProvisioningPipeline("job-manual", h.pipelineDeps);
+  assert.equal(h.emailsSent.length, 1);
+  assert.equal(h.pgStores.get("manualref0123456789")!.schemaMigrations.size, before);
+  assert.equal(h.getCreateProjectCalls(), 0);
+});
+
+test("Manual connect resumes after an interruption using completed_steps", async () => {
+  const h = createTestHarness();
+  seedByoApp(h, "app-manual", "job-manual");
+  await assert.rejects(
+    runProvisioningPipeline("job-manual", {
+      ...h.pipelineDeps,
+      onBeforeStep: async (step) => {
+        if (step === "STEP_5_SEED_TENANT") throw new Error("simulated crash");
+      },
+    }),
+    /simulated crash/,
+  );
+  assert.equal(h.jobs.get("job-manual")!.completed_steps.length, 4);
+  assert.equal(h.apps.get("app-manual")?.status, "provision_failed");
+  await runProvisioningPipeline("job-manual", h.pipelineDeps);
+  assert.equal(h.jobs.get("job-manual")!.status, "completed");
+  assert.equal(h.emailsSent.length, 1);
+  assert.equal(h.getCreateProjectCalls(), 0);
+});
+
+test("Job lease: a second worker that cannot claim the job exits without touching anything", async () => {
+  const h = createTestHarness();
+  seedByoApp(h, "app-manual", "job-manual");
+  h.claim.allow = false;
+  await assert.rejects(runProvisioningPipeline("job-manual", h.pipelineDeps), JobAlreadyClaimedError);
+  assert.equal(h.jobs.get("job-manual")!.status, "queued");
+  assert.equal(h.pgStores.size, 0);
+  assert.equal(h.emailsSent.length, 0);
+});
+
+test("Invite e-mail failure keeps the school set up and is recoverable with Resend invite link (new link each time)", async () => {
+  const h = createTestHarness();
+  seedByoApp(h, "app-manual", "job-manual");
+  let fail = true;
+  const deps = {
+    ...h.pipelineDeps,
+    emailSender: {
+      async sendAdminOnboardingInvite(input: { inviteLink: string | null; toEmail: string; portalUrl: string; logoUrl?: string | null }) {
+        if (fail) throw new Error("Invite e-mail was not accepted by Resend (403)");
+        h.emailsSent.push({ toEmail: input.toEmail, inviteLink: input.inviteLink, portalUrl: input.portalUrl, logoUrl: input.logoUrl ?? null });
+      },
+    } as EmailSenderAdapter,
+  };
+  await runProvisioningPipeline("job-manual", deps);
+  const job = h.jobs.get("job-manual")!;
+  assert.equal(job.status, "completed");
+  assert.equal(job.credentials_status, "failed");
+  assert.equal(h.apps.get("app-manual")?.status, "active");
+  assert.ok(!job.completed_steps.includes("STEP_8_SEND_INVITE"));
+  assert.ok(!JSON.stringify(job).includes("INVITE-SECRET"));
+
+  fail = false;
+  await runResendInvite("job-manual", deps);
+  assert.equal(h.jobs.get("job-manual")!.credentials_status, "sent");
+  assert.equal(h.emailsSent.length, 1);
+  assert.equal(h.emailsSent[0].inviteLink?.includes("INVITE-SECRET-2"), false); // not the link from setup
+  assert.match(h.emailsSent[0].inviteLink ?? "", /INVITE-SECRET-[0-9]+/); // a NEW link
+  assert.ok(h.audits.some((a) => a.action === "ADMIN_INVITE_REISSUED"));
+  assert.ok(!JSON.stringify([h.logs, h.audits]).includes("INVITE-SECRET"));
+});
+
+test("Resend invite refuses a school that is not set up yet", async () => {
+  const h = createTestHarness();
+  seedByoApp(h, "app-manual", "job-manual");
+  await assert.rejects(runResendInvite("job-manual", h.pipelineDeps), /set up/);
+});
+
+test("Connection string parser: strict TLS, session pooler only, no secret in errors", () => {
+  const cfg = buildConfigFromConnectionString("postgresql://postgres.abc:p%40ss@aws-0-eu-west-1.pooler.supabase.com:5432/postgres", "PEM");
+  assert.equal(cfg.user, "postgres.abc");
+  assert.equal(cfg.password, "p@ss");
+  assert.equal(cfg.ssl.rejectUnauthorized, true);
+  assert.equal(cfg.ssl.ca, "PEM");
+  assert.throws(() => buildConfigFromConnectionString("postgresql://u:SECRETPW@h.supabase.com:6543/postgres"), (e: Error) => !e.message.includes("SECRETPW") && /Session pooler/.test(e.message));
+  assert.throws(() => buildConfigFromConnectionString("not a url SECRETPW"), (e: Error) => !e.message.includes("SECRETPW"));
+  assert.throws(() => buildConfigFromConnectionString("mysql://u:p@h/db"), /postgresql/);
+});
+
+test("Invite e-mail: official, shows school name and logo, escapes values; Resend errors never echo the link", async () => {
+  const input = {
+    toEmail: "a@b.test", adminName: "<b>Ada</b>", institutionName: "School <script>", portalUrl: "https://x.gmis.app",
+    inviteLink: "https://t.supabase.co/auth/v1/verify?token=LINK-SECRET&type=recovery", logoUrl: "https://cdn.example/l.png",
+  };
+  const msg = buildInviteMessage(input);
+  assert.ok(!msg.html.includes("<script>") && !msg.html.includes("<b>Ada</b>"));
+  assert.ok(msg.html.includes("School &lt;script&gt;") && msg.html.includes('src="https://cdn.example/l.png"'));
+  assert.ok(msg.html.includes("token=LINK-SECRET&amp;type=recovery") && msg.text.includes("token=LINK-SECRET&type=recovery"));
+  assert.ok(/never emails a password/i.test(msg.html));
+  assert.ok(!buildInviteMessage({ ...input, logoUrl: "javascript:alert(1)" }).html.includes("javascript:"));
+
+  const calls: Array<{ url: string; headers: Record<string, string> }> = [];
+  const okFetch = (async (url: string, init: { headers: Record<string, string> }) => {
+    calls.push({ url, headers: init.headers });
+    return new Response("{}", { status: 200 });
+  }) as unknown as typeof fetch;
+  await new ResendEmailAdapter({ apiKey: "re_k", fromEmail: "GMIS <noreply@gmis.app>", fetchImpl: okFetch }).sendAdminOnboardingInvite(input);
+  assert.equal(calls[0].url, "https://api.resend.com/emails");
+
+  const badFetch = (async () => new Response("echo LINK-SECRET", { status: 422 })) as unknown as typeof fetch;
+  await assert.rejects(
+    new ResendEmailAdapter({ apiKey: "k", fromEmail: "o@gmis.app", fetchImpl: badFetch }).sendAdminOnboardingInvite(input),
+    (e: Error) => !e.message.includes("LINK-SECRET") && /422/.test(e.message),
+  );
 });

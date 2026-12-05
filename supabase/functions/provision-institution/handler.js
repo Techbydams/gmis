@@ -57,6 +57,9 @@ async function handleProvisionRequest(req, deps) {
     if (!admin || !admin.is_active) {
         return jsonResponse({ error: "Active platform administrator privileges required" }, 403);
     }
+    if (user.aal !== "aal2") {
+        return jsonResponse({ error: "Two-step verification is required" }, 403);
+    }
     let body;
     try {
         body = (await req.json());
@@ -71,6 +74,9 @@ async function handleProvisionRequest(req, deps) {
     const app = await deps.store.getApplicationById(applicationId);
     if (!app) {
         return jsonResponse({ error: "Institution application not found" }, 404);
+    }
+    if (body.action === "resend_invite") {
+        return await handleResendInvite(app, admin, deps);
     }
     // Strict approval gate: provisioning NEVER starts unless already approved or retryable failure
     if (app.status !== "approved" && app.status !== "provision_failed") {
@@ -150,52 +156,16 @@ async function handleProvisionRequest(req, deps) {
             attempt_count: job.attempt_count,
         }),
     });
-    // HMAC-SHA256 dispatch to dedicated Provisioning Worker
-    const timestampSec = Math.floor(nowMs / 1000);
-    const dispatchPayload = {
+    const dispatch = await dispatchWithFailover({
         job_id: job.id,
         application_id: applicationId,
         org_id: app.org_id,
         idempotency_key: job.idempotency_key,
         hosting_mode: job.hosting_mode,
         trigger_source: isRetry ? "retry" : "initial",
-        exp: timestampSec + 120,
-        nonce: (deps.uuidGenerator ?? (() => crypto.randomUUID()))(),
-    };
-    const rawBody = JSON.stringify(dispatchPayload);
-    const signatureHex = await signHmacSha256Hex(deps.workerSigningSecret, `${timestampSec}.${rawBody}`);
-    const workerEndpoint = `${deps.workerUrl.replace(/\/$/, "")}/jobs/provision`;
-    const fetchFn = deps.fetchImpl ?? fetch;
-    try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 8000);
-        const workerRes = await fetchFn(workerEndpoint, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "X-GMIS-Timestamp": String(timestampSec),
-                "X-GMIS-Signature": `sha256=${signatureHex}`,
-                "X-GMIS-Idempotency-Key": job.idempotency_key,
-            },
-            body: rawBody,
-            signal: controller.signal,
-        });
-        clearTimeout(timer);
-        if (!workerRes.ok && workerRes.status !== 202) {
-            const detail = await workerRes.text().catch(() => "");
-            const msg = `Provisioning worker rejected dispatch (${workerRes.status}): ${detail.slice(0, 200)}`;
-            await deps.store.markJobFailed(job.id, applicationId, msg);
-            await deps.store.appendProvisioningLog({
-                job_id: job.id,
-                step_name: "STEP_0_DISPATCH",
-                level: "error",
-                message: msg,
-            });
-            return jsonResponse({ error: msg, job_id: job.id }, 502);
-        }
-    }
-    catch (err) {
-        const msg = `Provisioning worker unreachable: ${err instanceof Error ? err.message : String(err)}`;
+    }, deps, job.id);
+    if (!dispatch.ok) {
+        const msg = `Provisioning worker unavailable: ${dispatch.summary}`;
         await deps.store.markJobFailed(job.id, applicationId, msg);
         await deps.store.appendProvisioningLog({
             job_id: job.id,
@@ -214,4 +184,126 @@ async function handleProvisionRequest(req, deps) {
         attempt_count: job.attempt_count,
         status: "provisioning",
     }, 202);
+}
+async function resolveEndpoints(deps) {
+    const fromTable = deps.store.listWorkerEndpoints ? await deps.store.listWorkerEndpoints() : [];
+    const list = fromTable.map((e) => ({ ...e, url: e.url.replace(/\/$/, "") }));
+    const legacy = (deps.workerUrl || "").replace(/\/$/, "");
+    if (legacy && !list.some((e) => e.url === legacy)) {
+        list.push({ id: "env", label: "default", url: legacy, signing_secret: null });
+    }
+    return list;
+}
+/**
+ * Sends the signed dispatch to each endpoint in order until one accepts it.
+ * Every attempt is a fresh signature over the SAME job id and idempotency key.
+ */
+async function dispatchWithFailover(payloadBase, deps, jobId) {
+    const endpoints = await resolveEndpoints(deps);
+    const attempts = [];
+    if (endpoints.length === 0) {
+        return { ok: false, summary: "no worker endpoint is configured", attempts };
+    }
+    const nowFn = deps.nowMs ?? Date.now;
+    const startedMs = nowFn();
+    const budget = deps.totalBudgetMs ?? 135000;
+    const fetchFn = deps.fetchImpl ?? fetch;
+    for (let i = 0; i < endpoints.length; i++) {
+        const ep = endpoints[i];
+        if (i > 0 && nowFn() - startedMs > budget) {
+            attempts.push({ label: ep.label, outcome: "skipped_time_budget" });
+            break;
+        }
+        const ts = Math.floor(nowFn() / 1000);
+        const rawBody = JSON.stringify({
+            ...payloadBase,
+            exp: ts + 120,
+            nonce: (deps.uuidGenerator ?? (() => crypto.randomUUID()))(),
+        });
+        const secret = ep.signing_secret || deps.workerSigningSecret;
+        const signatureHex = await signHmacSha256Hex(secret, `${ts}.${rawBody}`);
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), i === 0 ? (deps.firstAttemptTimeoutMs ?? 65000) : (deps.nextAttemptTimeoutMs ?? 25000));
+        let outcome = "unreachable";
+        try {
+            const res = await fetchFn(`${ep.url}/jobs/provision`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-GMIS-Timestamp": String(ts),
+                    "X-GMIS-Signature": `sha256=${signatureHex}`,
+                    "X-GMIS-Idempotency-Key": String(payloadBase.idempotency_key ?? ""),
+                },
+                body: rawBody,
+                signal: controller.signal,
+            });
+            if (res.ok || res.status === 202) {
+                attempts.push({ label: ep.label, outcome: "accepted" });
+                if (i > 0) {
+                    await deps.store.appendProvisioningLog({
+                        job_id: jobId,
+                        step_name: "STEP_0_DISPATCH",
+                        level: "warn",
+                        message: `Dispatched via fallback worker '${ep.label}' after: ${attempts.slice(0, -1).map((a) => `${a.label}=${a.outcome}`).join(", ")}`,
+                    });
+                }
+                return { ok: true, summary: "accepted", attempts };
+            }
+            outcome = `http_${res.status}`;
+        }
+        catch (err) {
+            outcome = err?.name === "AbortError" ? "timeout" : "unreachable";
+        }
+        finally {
+            clearTimeout(timer);
+        }
+        attempts.push({ label: ep.label, outcome });
+        await deps.store
+            .appendProvisioningLog({
+            job_id: jobId,
+            step_name: "STEP_0_DISPATCH",
+            level: "warn",
+            message: `Worker '${ep.label}' did not accept the job (${outcome})${i < endpoints.length - 1 ? "; trying the next one" : ""}`,
+        })
+            .catch(() => undefined);
+    }
+    return {
+        ok: false,
+        summary: attempts.map((a) => `${a.label}=${a.outcome}`).join(", "),
+        attempts,
+    };
+}
+const RESEND_COOLDOWN_MS = 60 * 1000;
+async function handleResendInvite(app, admin, deps) {
+    if (app.status !== "active" && app.status !== "provisioned") {
+        return jsonResponse({ error: `An invite can only be resent for a school that is set up (status '${app.status}').`, status: app.status }, 403);
+    }
+    const job = await deps.store.getProvisioningJobByAppId(app.id);
+    if (!job || job.status !== "completed") {
+        return jsonResponse({ error: "Setup has not completed for this school yet." }, 403);
+    }
+    const nowMs = (deps.nowMs ?? Date.now)();
+    const lastSent = job.credentials_sent_at ? Date.parse(job.credentials_sent_at) : 0;
+    if (Number.isFinite(lastSent) && nowMs - lastSent < RESEND_COOLDOWN_MS) {
+        return jsonResponse({ error: "An invite was sent a moment ago. Wait a minute before resending." }, 429);
+    }
+    const dispatch = await dispatchWithFailover({
+        action: "resend_invite",
+        job_id: job.id,
+        application_id: app.id,
+        org_id: app.org_id,
+        idempotency_key: job.idempotency_key,
+        hosting_mode: job.hosting_mode,
+        trigger_source: "retry",
+    }, deps, job.id);
+    if (!dispatch.ok) {
+        return jsonResponse({ error: `Provisioning worker unavailable: ${dispatch.summary}`, job_id: job.id }, 502);
+    }
+    await deps.store.writeAuditLog({
+        admin_id: admin.id,
+        org_id: app.org_id,
+        action: "INVITE_RESEND_REQUESTED",
+        details: JSON.stringify({ application_id: app.id, job_id: job.id }),
+    });
+    return jsonResponse({ accepted: true, job_id: job.id, action: "resend_invite" }, 202);
 }

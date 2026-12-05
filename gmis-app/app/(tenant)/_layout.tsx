@@ -45,9 +45,9 @@ import { useT }                         from "@/lib/i18n";
 
 // ── Constants ──────────────────────────────────────────────
 // Pages inside /(tenant)/ that don't require auth
-const PUBLIC_SEGMENTS = new Set(["login", "admin-login", "signup", "setup", "forgot-password", "verify-form"]);
+const PUBLIC_SEGMENTS = new Set(["login", "admin-login", "signup", "setup", "forgot-password", "verify-form", "set-password", "reset-password"]);
 // Public pages a signed-in user may also open without being sent to their dashboard.
-const OPEN_TO_ALL = new Set(["verify-form"]);
+const OPEN_TO_ALL = new Set(["verify-form", "set-password", "reset-password"]);
 
 // Where each role goes after login
 const ROLE_DASHBOARDS: Record<string, string> = {

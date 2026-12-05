@@ -35,9 +35,14 @@ export type ProvisioningStepName =
   | "STEP_4_TLS_MIGRATE"
   | "STEP_5_SEED_TENANT"
   | "STEP_6_CREATE_ADMIN"
-  | "STEP_7_ACTIVATE_PORTAL";
+  | "STEP_7_ACTIVATE_PORTAL"
+  | "STEP_8_SEND_INVITE";
+
+export type DispatchAction = "provision" | "resend_invite";
 
 export interface ProvisioningDispatchPayload {
+  /** Absent means "provision" (the original contract). */
+  action?: DispatchAction;
   job_id: string;
   application_id: string;
   org_id: string | null;
@@ -138,6 +143,20 @@ export interface ProvisioningJobDetail {
   heartbeat_at: string | null;
   error_message: string | null;
   triggered_by: string | null;
+  credentials_sent_at?: string | null;
+  credentials_status?: "sent" | "failed" | null;
+  credentials_error?: string | null;
+  claimed_by?: string | null;
+  claimed_at?: string | null;
+}
+
+/** Credentials a platform admin saved for a school's own Supabase project. Server-only. */
+export interface SchoolConnection {
+  supabase_url: string;
+  project_ref: string;
+  anon_key: string;
+  service_role_key: string;
+  db_url: string;
 }
 
 export interface ManagedProjectInfo {
@@ -177,6 +196,7 @@ export interface PostgresConnectConfig {
   password: string;
   ssl: {
     rejectUnauthorized: true;
+    ca?: string;
   };
   connectionTimeoutMillis?: number;
   statement_timeout?: number;
@@ -188,6 +208,13 @@ export interface PlatformDataPlane {
   getJob(jobId: string): Promise<ProvisioningJobDetail | null>;
   getApplication(applicationId: string): Promise<ApplicationDetail | null>;
   getTemplate(templateId: string | null): Promise<TemplateSeedData | null>;
+  /** Saved "connect your database" credentials (service role only). */
+  getSchoolConnection?(applicationId: string): Promise<SchoolConnection | null>;
+  /** Lease so two workers never run one job; false means someone else holds it. */
+  claimJob?(jobId: string, workerId: string): Promise<boolean>;
+  releaseJob?(jobId: string): Promise<void>;
+  /** The school's logo URL, if branding is set (best effort, may return null). */
+  getOrganizationLogoUrl?(slug: string): Promise<string | null>;
   getOrganizationBySlug(slug: string): Promise<{ id: string; vault_db_pass_id: string | null; vault_service_key_id: string | null } | null>;
   updateJob(jobId: string, patch: Partial<ProvisioningJobDetail> & { completed_at?: string | null }): Promise<void>;
   updateApplication(applicationId: string, patch: Record<string, unknown>): Promise<void>;
@@ -254,5 +281,7 @@ export interface EmailSenderAdapter {
     institutionName: string;
     portalUrl: string;
     inviteLink: string | null;
+    /** School logo (https URL) shown in the e-mail header when the school has one. */
+    logoUrl?: string | null;
   }): Promise<void>;
 }

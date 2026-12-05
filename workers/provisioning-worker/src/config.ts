@@ -20,6 +20,8 @@ export interface WorkerConfig {
   supabaseDefaultRegion: string;
   provisioningEmailApiKey: string;
   provisioningEmailFrom: string;
+  /** Optional PEM for verifying the Supabase pooler certificate. */
+  dbCaPem: string | undefined;
   portalDomain: string;
   readyPollIntervalMs: number;
   readyTimeoutMs: number;
@@ -60,10 +62,11 @@ export function loadWorkerConfigFromEnv(
     "PROVISIONING_WORKER_SIGNING_SECRET",
     "SUPABASE_MANAGEMENT_TOKEN",
     "SUPABASE_ORG_ID",
-    "PROVISIONING_EMAIL_API_KEY",
   ] as const;
 
-  const missing = required.filter((k) => !env[k] || !env[k]!.trim());
+  const emailKey = (env.PLATFORM_EMAIL_API_KEY || env.PROVISIONING_EMAIL_API_KEY || "").trim();
+  const missing: string[] = required.filter((k) => !env[k] || !env[k]!.trim());
+  if (!emailKey) missing.push("PLATFORM_EMAIL_API_KEY (or PROVISIONING_EMAIL_API_KEY)");
   if (missing.length > 0) {
     throw new Error(`Missing required provisioning worker secrets: ${missing.join(", ")}`);
   }
@@ -76,8 +79,11 @@ export function loadWorkerConfigFromEnv(
     supabaseManagementToken: env.SUPABASE_MANAGEMENT_TOKEN!.trim(),
     supabaseOrgId: env.SUPABASE_ORG_ID!.trim(),
     supabaseDefaultRegion: (env.SUPABASE_DEFAULT_REGION || "eu-west-1").trim(),
-    provisioningEmailApiKey: env.PROVISIONING_EMAIL_API_KEY!.trim(),
-    provisioningEmailFrom: (env.PROVISIONING_EMAIL_FROM || "onboarding@gmis.app").trim(),
+    provisioningEmailApiKey: emailKey,
+    provisioningEmailFrom: (env.PLATFORM_EMAIL_FROM || env.PROVISIONING_EMAIL_FROM || "GMIS <noreply@gmis.app>").trim(),
+    dbCaPem: env.GMIS_DB_CA_PEM?.trim()
+      ? env.GMIS_DB_CA_PEM.split("\\n").join("\n").trim()
+      : undefined,
     portalDomain: (env.GMIS_PORTAL_DOMAIN || "gmis.app").trim(),
     readyPollIntervalMs: Number(env.READY_POLL_INTERVAL_MS || "5000"),
     readyTimeoutMs: Number(env.READY_TIMEOUT_MS || "240000"),

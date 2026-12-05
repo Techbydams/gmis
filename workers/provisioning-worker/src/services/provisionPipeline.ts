@@ -24,6 +24,7 @@ import { randomBytes } from "node:crypto";
 import { redactSecrets, resolveRegionForCountry } from "../config.js";
 import { extractProjectRefFromUrl } from "../adapters/managementApi.js";
 import {
+  buildConfigFromConnectionString,
   buildSupavisorConfig,
   createDefaultPgClient,
   runTenantSeedQueries,
@@ -40,7 +41,9 @@ import type {
   ManagementApiAdapter,
   PgClientFactory,
   PlatformDataPlane,
+  PostgresConnectConfig,
   ProvisioningStepName,
+  SchoolConnection,
   VaultAdapter,
 } from "../types.js";
 
@@ -56,6 +59,10 @@ export interface PipelineDeps {
   secretValuesToRedact?: string[];
   pgClientFactory?: PgClientFactory;
   poolerHostOverride?: string;
+  /** PEM used to verify the Supabase pooler certificate (GMIS_DB_CA_PEM). */
+  dbCaPem?: string;
+  /** Unique per process; identifies this worker in the job lease. */
+  workerId?: string;
   readyPollIntervalMs?: number;
   readyTimeoutMs?: number;
   sleep?: (ms: number) => Promise<void>;
@@ -76,11 +83,143 @@ function generateStrongPassword(length = 32): string {
   return randomBytes(length).toString("base64url").slice(0, length);
 }
 
+/** Thrown when another worker already holds this job's lease. */
+export class JobAlreadyClaimedError extends Error {
+  constructor(jobId: string) {
+    super(`Provisioning job '${jobId}' is already being run by another worker`);
+    this.name = "JobAlreadyClaimedError";
+  }
+}
+
 async function waitMs(ms: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/**
+ * Creates (or finds) the school's first administrator, generates a NEW
+ * single-use set-password link on the school's own Auth, and e-mails only that
+ * link. No password is generated, e-mailed, logged or stored anywhere; the
+ * link is kept out of every log and error message.
+ */
+async function issueAdminInvite(p: {
+  deps: PipelineDeps;
+  app: { name: string; proposed_slug: string; admin_email: string; admin_name: string };
+  tenantUrl: string;
+  serviceRoleKey: string;
+  secrets: string[];
+}): Promise<void> {
+  const { deps, app } = p;
+  const portalUrl = `https://${app.proposed_slug}.${deps.portalDomain}`;
+  const user = await deps.authAdmin.ensureTenantSuperAdmin({
+    tenantUrl: p.tenantUrl,
+    serviceRoleKey: p.serviceRoleKey,
+    email: app.admin_email,
+    fullName: app.admin_name,
+    redirectTo: `${portalUrl}/set-password`,
+  });
+  if (!user.inviteLink) {
+    throw new Error("The school's Auth did not return a set-password link. Check that its Redirect URLs allow https://*.gmis.app/**");
+  }
+  p.secrets.push(user.inviteLink);
+  const logoUrl = deps.platform.getOrganizationLogoUrl
+    ? await deps.platform.getOrganizationLogoUrl(app.proposed_slug)
+    : null;
+  await deps.emailSender.sendAdminOnboardingInvite({
+    toEmail: app.admin_email,
+    adminName: app.admin_name,
+    institutionName: app.name,
+    portalUrl,
+    inviteLink: user.inviteLink,
+    logoUrl,
+  });
+}
+
+/** Resolves how to reach a provisioned school's Auth (BYO credentials or Vault). */
+async function resolveTenantAccess(
+  deps: PipelineDeps,
+  app: { id: string; proposed_slug: string },
+  projectRef: string | null,
+  secrets: string[],
+): Promise<{ tenantUrl: string; serviceRoleKey: string }> {
+  const connection = deps.platform.getSchoolConnection
+    ? await deps.platform.getSchoolConnection(app.id)
+    : null;
+  if (connection) {
+    secrets.push(connection.service_role_key);
+    return { tenantUrl: connection.supabase_url, serviceRoleKey: connection.service_role_key };
+  }
+  const org = await deps.platform.getOrganizationBySlug(app.proposed_slug);
+  if (!org?.vault_service_key_id || !projectRef) {
+    throw new Error("School database credentials are not available; connect the database first");
+  }
+  const serviceRoleKey = await deps.vault.readSecret(org.vault_service_key_id);
+  secrets.push(serviceRoleKey);
+  return { tenantUrl: `https://${projectRef}.supabase.co`, serviceRoleKey };
+}
+
+/** Admin "Resend invite link": a NEW link (the previous one stops working). */
+export async function runResendInvite(
+  jobId: string,
+  deps: PipelineDeps,
+): Promise<{ jobId: string; applicationId: string }> {
+  const job = await deps.platform.getJob(jobId);
+  if (!job) throw new Error(`Provisioning job '${jobId}' not found`);
+  const app = await deps.platform.getApplication(job.application_id);
+  if (!app) throw new Error(`Application '${job.application_id}' not found`);
+  if (app.status !== "active" && app.status !== "provisioned") {
+    throw new Error(`An invite can only be resent for a school that is set up (status '${app.status}')`);
+  }
+  const secrets = [...(deps.secretValuesToRedact ?? [])];
+  try {
+    const access = await resolveTenantAccess(deps, app, job.supabase_project_ref, secrets);
+    await issueAdminInvite({ deps, app, ...access, secrets });
+    await deps.platform.updateJob(job.id, {
+      credentials_status: "sent",
+      credentials_sent_at: new Date().toISOString(),
+      credentials_error: null,
+    });
+    await deps.platform.appendLog({
+      job_id: job.id,
+      step_name: "STEP_8_SEND_INVITE",
+      level: "info",
+      message: `New invite link e-mailed to ${app.admin_email}`,
+    });
+    await deps.platform.writeAuditLog({
+      admin_id: job.triggered_by,
+      org_id: job.org_id,
+      action: "ADMIN_INVITE_REISSUED",
+      details: JSON.stringify({ application_id: app.id, job_id: job.id }),
+    });
+    return { jobId: job.id, applicationId: app.id };
+  } catch (err) {
+    const safe = redactSecrets(err instanceof Error ? err.message : String(err), secrets);
+    await deps.platform
+      .updateJob(job.id, { credentials_status: "failed", credentials_error: safe })
+      .catch(() => undefined);
+    await deps.platform
+      .appendLog({ job_id: job.id, step_name: "STEP_8_SEND_INVITE", level: "error", message: `Invite could not be sent: ${safe}` })
+      .catch(() => undefined);
+    throw new Error(safe);
+  }
+}
+
 export async function runProvisioningPipeline(
+  jobId: string,
+  deps: PipelineDeps,
+): Promise<PipelineOutcome> {
+  const workerId = deps.workerId ?? `worker-${randomBytes(6).toString("hex")}`;
+  if (deps.platform.claimJob) {
+    const claimed = await deps.platform.claimJob(jobId, workerId);
+    if (!claimed) throw new JobAlreadyClaimedError(jobId);
+  }
+  try {
+    return await runPipelineInner(jobId, deps);
+  } finally {
+    await deps.platform.releaseJob?.(jobId).catch(() => undefined);
+  }
+}
+
+async function runPipelineInner(
   jobId: string,
   deps: PipelineDeps,
 ): Promise<PipelineOutcome> {
@@ -120,6 +259,18 @@ export async function runProvisioningPipeline(
     dbPassVaultId = existingOrg.vault_db_pass_id;
     serviceKeyVaultId = existingOrg.vault_service_key_id;
   }
+  const connection: SchoolConnection | null =
+    job.hosting_mode === "byo_verified" && deps.platform.getSchoolConnection
+      ? await deps.platform.getSchoolConnection(app.id)
+      : null;
+  if (connection) {
+    secretsList.push(connection.service_role_key, connection.db_url);
+  }
+  let byoPgConfig: PostgresConnectConfig | null = null;
+  if (connection) {
+    byoPgConfig = buildConfigFromConnectionString(connection.db_url, deps.dbCaPem);
+    secretsList.push(byoPgConfig.password);
+  }
   if (app.hosting_mode === "byo_verified") {
     dbPassVaultId = dbPassVaultId ?? app.byo_vault_db_pass_id;
     serviceKeyVaultId = serviceKeyVaultId ?? app.byo_vault_service_key_id;
@@ -148,7 +299,22 @@ export async function runProvisioningPipeline(
     currentStep = "STEP_1_PROJECT_CREATE";
     await deps.onBeforeStep?.(currentStep);
 
-    if (job.hosting_mode === "byo_verified") {
+    if (job.hosting_mode === "byo_verified" && connection) {
+      projectRef = connection.project_ref;
+      tenantUrl = connection.supabase_url.replace(/\/$/, "");
+      anonKey = connection.anon_key;
+      serviceRoleKey = connection.service_role_key;
+      await deps.managementApi.verifyExternalSupabaseReachable(tenantUrl, serviceRoleKey);
+      if (!completed.has(currentStep)) {
+        await deps.platform.appendLog({
+          job_id: job.id,
+          step_name: currentStep,
+          level: "info",
+          message: `Connected to the school's own Supabase project '${projectRef}' (no new project is created)`,
+        });
+        await markStepDone(currentStep, { supabase_project_ref: projectRef });
+      }
+    } else if (job.hosting_mode === "byo_verified") {
       if (!app.byo_supabase_url || !app.byo_supabase_anon_key || !dbPassVaultId || !serviceKeyVaultId) {
         throw new Error("BYO Supabase project requires verified URL, anon key, Vault service key ID, and Vault DB password ID");
       }
@@ -303,7 +469,9 @@ export async function runProvisioningPipeline(
         job_id: job.id,
         step_name: currentStep,
         level: "info",
-        message: `Project '${projectRef}' reported ACTIVE_HEALTHY in region '${region}'`,
+        message: connection
+          ? "Skipped: the school's own project is already running"
+          : `Project '${projectRef}' reported ACTIVE_HEALTHY in region '${region}'`,
       });
       await markStepDone(currentStep);
     }
@@ -327,6 +495,39 @@ export async function runProvisioningPipeline(
       }
     }
 
+    if (connection && byoPgConfig) {
+      // Keep the school's service key + DB password in Vault so the rest of the
+      // platform (health checks, group summaries) reads them the usual way.
+      // Ids are saved on the draft organization at once so a retry never
+      // tries to create the same Vault names twice.
+      if (!serviceKeyVaultId) {
+        serviceKeyVaultId = await deps.vault.createSecret(
+          `tenant_${app.proposed_slug}_service_role`,
+          connection.service_role_key,
+          `Supabase service_role key for ${app.name}`,
+        );
+      }
+      if (!dbPassVaultId) {
+        dbPassVaultId = await deps.vault.createSecret(
+          `tenant_${app.proposed_slug}_db_pass`,
+          byoPgConfig.password,
+          `Postgres pooler password for ${app.name}`,
+        );
+      }
+      const draft = await deps.platform.upsertOrganization({
+        name: app.name,
+        slug: app.proposed_slug,
+        email: app.admin_email,
+        hosting_mode: "byo_verified",
+        supabase_project_id: projectRef,
+        vault_service_key_id: serviceKeyVaultId,
+        vault_db_pass_id: dbPassVaultId,
+        supabase_service_key: null,
+        ...(existingOrg ? {} : { status: "pending" }),
+      });
+      orgId = draft.id;
+      dbPassword = byoPgConfig.password;
+    }
     if (!dbPassword && dbPassVaultId) {
       dbPassword = await deps.vault.readSecret(dbPassVaultId);
       secretsList.push(dbPassword);
@@ -351,12 +552,15 @@ export async function runProvisioningPipeline(
     currentStep = "STEP_4_TLS_MIGRATE";
     await deps.onBeforeStep?.(currentStep);
 
-    const pgConfig = buildSupavisorConfig({
-      projectRef: projectRef!,
-      region,
-      dbPassword,
-      poolerHostOverride: deps.poolerHostOverride,
-    });
+    const pgConfig: PostgresConnectConfig =
+      byoPgConfig ??
+      buildSupavisorConfig({
+        projectRef: projectRef!,
+        region,
+        dbPassword,
+        poolerHostOverride: deps.poolerHostOverride,
+        caPem: deps.dbCaPem,
+      });
 
     const migRes = await runTransactionalTenantMigrations({
       config: pgConfig,
@@ -436,19 +640,11 @@ export async function runProvisioningPipeline(
         await pgClient.end().catch(() => undefined);
       }
 
-      await deps.emailSender.sendAdminOnboardingInvite({
-        toEmail: app.admin_email,
-        adminName: app.admin_name,
-        institutionName: app.name,
-        portalUrl,
-        inviteLink: authUser.inviteLink,
-      });
-
       await deps.platform.appendLog({
         job_id: job.id,
         step_name: currentStep,
         level: "info",
-        message: `Super admin provisioned and onboarding invite dispatched to ${app.admin_email}`,
+        message: `School administrator account ready for ${app.admin_email} (the invite link follows after activation)`,
       });
       await markStepDone(currentStep);
     }
@@ -533,6 +729,41 @@ export async function runProvisioningPipeline(
         schema_version: migRes.latestVersion,
       }),
     });
+
+    // ── STEP 8: E-mail the single-use set-password link ───────
+    // After activation, so the portal address works. A failure here does not
+    // undo the setup: the admin console offers "Resend invite link".
+    currentStep = "STEP_8_SEND_INVITE";
+    await deps.onBeforeStep?.(currentStep);
+    if (!completed.has(currentStep)) {
+      try {
+        await issueAdminInvite({ deps, app, tenantUrl, serviceRoleKey, secrets: secretsList });
+        await markStepDone(currentStep, {
+          credentials_status: "sent",
+          credentials_sent_at: new Date().toISOString(),
+          credentials_error: null,
+        });
+        await deps.platform.appendLog({
+          job_id: job.id,
+          step_name: currentStep,
+          level: "info",
+          message: `Set-password invite e-mailed to ${app.admin_email}`,
+        });
+      } catch (inviteErr) {
+        const safeInvite = redactSecrets(inviteErr instanceof Error ? inviteErr.message : String(inviteErr), secretsList);
+        await deps.platform
+          .updateJob(job.id, { credentials_status: "failed", credentials_error: safeInvite })
+          .catch(() => undefined);
+        await deps.platform
+          .appendLog({
+            job_id: job.id,
+            step_name: currentStep,
+            level: "error",
+            message: `Invite e-mail failed (the school is set up; use Resend invite link): ${safeInvite}`,
+          })
+          .catch(() => undefined);
+      }
+    }
 
     return {
       jobId: job.id,

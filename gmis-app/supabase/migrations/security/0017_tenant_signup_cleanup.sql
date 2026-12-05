@@ -32,7 +32,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.cleanup_unlinked_student_signup(UUID, TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.cleanup_unlinked_student_signup(UUID, TEXT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.cleanup_unlinked_student_signup(UUID, TEXT) TO authenticated, service_role;
 
 COMMIT;

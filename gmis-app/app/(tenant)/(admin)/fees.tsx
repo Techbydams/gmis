@@ -30,9 +30,13 @@ import { useTheme }        from "@/context/ThemeContext";
 import { useResponsive }   from "@/lib/responsive";
 import { formatMoney }     from "@/lib/helpers";
 import { useAutoLoad }     from "@/lib/useAutoLoad";
-import { brand, spacing, radius, fontSize, fontWeight, light } from "@/theme/tokens";
+import { brand, spacing, radius, fontSize, fontWeight, light, marketing } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
-import { PremiumSkeleton } from "@/components/premium/Kit";
+import {
+  ACCENT, Chip, GradientHero, ListCard, ListItem, PremiumSkeleton, Reveal, SectionHead, Segmented, StatRow,
+} from "@/components/premium/Kit";
+import { Button } from "@/components/ui";
+import { useTerminology } from "@/hooks/useTerminology";
 
 // ── Types ──────────────────────────────────────────────────
 
@@ -265,6 +269,7 @@ export default function AdminFees() {
   const { tenant, slug }  = useTenant();
   const { colors }        = useTheme();
   const { pagePadding }   = useResponsive();
+  const { terms, k12 }    = useTerminology();
   const { showToast }     = useToast();
 
   const [fees,           setFees]           = useState<FeeItem[]>([]);
@@ -412,113 +417,70 @@ export default function AdminFees() {
   ];
 
   return (
-    <AppShell role="admin" user={adminUser} schoolName={tenant?.name || ""} pageTitle="Fee Structure"
+    <AppShell role="admin" user={adminUser} schoolName={tenant?.name || ""} pageTitle="Fees"
       onLogout={async () => { await signOut(); router.replace("/(tenant)/login"); }}>
-      <View style={[layout.fill, { backgroundColor: colors.bg.primary }]}>
+      <ScrollView
+        style={{ backgroundColor: light.bg.primary }}
+        contentContainerStyle={{ padding: pagePadding, gap: spacing[5], paddingBottom: spacing[20] }}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} tintColor={ACCENT} />}
+      >
+        {loading ? (
+          <PremiumSkeleton />
+        ) : (
+          <>
+            <Reveal>
+              <GradientHero minHeight={140}>
+                <Text variant="micro" weight="semibold" style={{ color: marketing.onBrandSoft, letterSpacing: 0.8, textTransform: "uppercase" }}>
+                  Fee structure{currentSession ? ` · ${currentSession}` : ""}
+                </Text>
+                <Text variant="title" color="white" style={{ marginTop: spacing[2] }}>{formatMoney(totalCollected)} collected</Text>
+                <Text variant="caption" style={{ color: marketing.onBrandSoft, marginTop: spacing[1] }}>
+                  {fees.length} fee item{fees.length !== 1 ? "s" : ""} · {formatMoney(expectedRevenue)} expected
+                </Text>
+                <View style={{ marginTop: spacing[4], alignSelf: "flex-start" }}>
+                  <Button label="Add fee" variant="secondary" size="sm" iconLeft="ui-add" onPress={() => { setEditTarget(null); setSheetOpen(true); }} />
+                </View>
+              </GradientHero>
+            </Reveal>
 
-        {/* Top bar */}
-        <View style={[s.topBar, { backgroundColor: colors.bg.card, borderBottomColor: colors.border.DEFAULT }]}>
-          <View>
-            <Text variant="heading" color="primary">Fee Structure</Text>
-            <Text variant="caption" color="muted">{fees.length} fee item{fees.length !== 1 ? "s" : ""} · {currentSession}</Text>
-          </View>
-          <TouchableOpacity onPress={() => { setEditTarget(null); setSheetOpen(true); }} activeOpacity={0.75}
-            style={[s.addBtn, { backgroundColor: brand.blue }]}>
-            <Icon name="ui-add" size="sm" color={light.text.inverse} />
-            <Text style={{ color: light.text.inverse, fontWeight: fontWeight.bold, fontSize: fontSize.sm }}>Add Fee</Text>
-          </TouchableOpacity>
-        </View>
+            <Reveal index={1}>
+              <StatRow stats={[
+                { label: "Active fees", value: String(activeFeeCount) },
+                { label: "Pending payments", value: String(pendingCount), tone: pendingCount > 0 ? "warn" : "good" },
+              ]} />
+            </Reveal>
 
-        {/* Filter tabs */}
-        <View style={[s.tabBar, { backgroundColor: colors.bg.card, borderBottomColor: colors.border.DEFAULT }]}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            <View style={[layout.row, { gap: spacing[2], paddingHorizontal: spacing[4], paddingVertical: spacing[3] }]}>
-              {FILTER_TABS.map((t) => {
-                const active = filterTab === t.key;
-                return (
-                  <TouchableOpacity key={t.key} onPress={() => setFilterTab(t.key)} activeOpacity={0.75}
-                    style={[s.tab, { backgroundColor: active ? brand.blue : colors.bg.hover, borderColor: active ? brand.blue : colors.border.DEFAULT }]}>
-                    <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: active ? light.text.inverse : colors.text.secondary }}>
-                      {t.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </ScrollView>
-        </View>
+            <Reveal index={2}>
+              <Segmented<FilterTab> value={filterTab} onChange={setFilterTab}
+                options={FILTER_TABS.map((t) => ({ id: t.key, label: t.label }))} />
+            </Reveal>
 
-        <ScrollView
-          style={layout.fill}
-          contentContainerStyle={{ padding: pagePadding, gap: spacing[4], paddingBottom: spacing[20] }}
-          showsVerticalScrollIndicator={false}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} tintColor={brand.gold} />}
-        >
-          {loading ? (
-            <PremiumSkeleton />
-          ) : (
-            <>
-              {/* Stats row */}
-              <View style={[layout.row, { flexWrap: "wrap", gap: spacing[3] }]}>
-                <StatCard icon="nav-payments" label="Collected" value={formatMoney(totalCollected)} color="success" style={{ flex: 1, minWidth: 140 }} />
-                <StatCard icon="status-pending" label="Pending" value={String(pendingCount)} color={pendingCount > 0 ? "warning" : "success"} style={{ flex: 1, minWidth: 140 }} />
-                <StatCard icon="nav-fees" label="Active Fees" value={String(activeFeeCount)} color="brand" style={{ flex: 1, minWidth: 140 }} />
-                <StatCard icon="nav-paystack" label="Expected" value={formatMoney(expectedRevenue)} color="gold" style={{ flex: 1, minWidth: 140 }} />
-              </View>
-
-              {/* Fee items list */}
-              <Card>
-                <Text variant="label" weight="bold" color="primary" style={{ marginBottom: spacing[3] }}>Fee Items</Text>
-                {filteredFees.length === 0 ? (
-                  <EmptyState icon="nav-fees" title="No fee items"
-                    description={filterTab === "all" ? 'Tap "Add Fee" to create your first fee.' : `No ${filterTab} fees.`} />
-                ) : (
-                  filteredFees.map((fee, i) => (
-                    <TouchableOpacity key={fee.id} activeOpacity={0.75} onPress={() => openActions(fee)}
-                      style={[s.feeRow, { borderBottomColor: colors.border.subtle, borderBottomWidth: i < filteredFees.length - 1 ? 1 : 0 }]}>
-                      <View style={layout.fill}>
-                        <View style={[layout.row, { gap: spacing[2], flexWrap: "wrap", marginBottom: 2 }]}>
-                          <Text variant="label" weight="semibold" color="primary">{fee.name}</Text>
-                          {fee.fee_type_name ? <Badge label={fee.fee_type_name} variant="blue" size="xs" /> : null}
-                        </View>
-                        <Text variant="micro" color="muted">
-                          {fee.level ? `${fee.level}L` : "All levels"}
-                          {fee.session  ? ` · ${fee.session}`  : ""}
-                          {fee.semester ? ` · ${fee.semester.charAt(0).toUpperCase() + fee.semester.slice(1)} Sem` : ""}
-                        </Text>
-                        {fee.description ? <Text variant="micro" color="muted" numberOfLines={1}>{fee.description}</Text> : null}
-                      </View>
-                      <View style={{ alignItems: "flex-end", gap: spacing[2] }}>
+            <Reveal index={3}>
+              <SectionHead title="Fee items" />
+              <ListCard empty={filterTab === "all" ? 'Tap "Add fee" to create your first fee.' : `No ${filterTab} fees.`}>
+                {filteredFees.map((fee) => (
+                  <ListItem key={fee.id} icon="nav-fees" iconTone={fee.is_active ? "accent" : "muted"}
+                    title={fee.name}
+                    subtitle={[
+                      fee.fee_type_name,
+                      fee.level ? (k12 ? fee.level : `${fee.level} ${terms.cohort.toLowerCase()}`) : `All ${terms.cohortPlural.toLowerCase()}`,
+                      fee.session,
+                      fee.semester && fee.semester !== "all" ? `${fee.semester.charAt(0).toUpperCase() + fee.semester.slice(1)} ${terms.period.toLowerCase()}` : null,
+                    ].filter(Boolean).join(" · ")}
+                    onPress={() => openActions(fee)}
+                    right={
+                      <View style={{ alignItems: "flex-end", gap: spacing[1] }}>
                         <Text variant="label" weight="bold" color="primary">{formatMoney(fee.amount)}</Text>
-                        <Badge label={fee.is_active ? "Active" : "Inactive"} variant={fee.is_active ? "green" : "gray"} size="sm" />
+                        <Chip label={fee.is_active ? "Active" : "Inactive"} tone={fee.is_active ? "good" : "muted"} />
                       </View>
-                    </TouchableOpacity>
-                  ))
-                )}
-              </Card>
-
-              {/* Revenue summary */}
-              {totalCollected > 0 && (
-                <Card>
-                  <Text variant="label" weight="bold" color="primary" style={{ marginBottom: spacing[3] }}>Payment Summary</Text>
-                  <View style={[layout.rowBetween, { paddingVertical: spacing[2] }]}>
-                    <Text variant="caption" color="secondary">Total collected</Text>
-                    <Text variant="label" weight="bold" color="success">{formatMoney(totalCollected)}</Text>
-                  </View>
-                  <View style={[layout.rowBetween, { paddingVertical: spacing[2] }]}>
-                    <Text variant="caption" color="secondary">Pending payments</Text>
-                    <Text variant="label" weight="bold" color="warning">{pendingCount}</Text>
-                  </View>
-                  <View style={[layout.rowBetween, { paddingVertical: spacing[2] }]}>
-                    <Text variant="caption" color="secondary">Expected revenue</Text>
-                    <Text variant="label" weight="bold" color="primary">{formatMoney(expectedRevenue)}</Text>
-                  </View>
-                </Card>
-              )}
-            </>
-          )}
-        </ScrollView>
-      </View>
+                    } />
+                ))}
+              </ListCard>
+            </Reveal>
+          </>
+        )}
+      </ScrollView>
 
       <FeeSheet
         visible={sheetOpen}

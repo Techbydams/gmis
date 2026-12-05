@@ -17,6 +17,7 @@ import {
   deleteProvisioningWorker,
   listProvisioningWorkers,
   resendAdminInvite,
+  runSchoolSetup,
   saveProvisioningWorker,
   type ProvisioningWorkerRow,
 } from "@/lib/phase1/connect";
@@ -89,6 +90,12 @@ export function ProvisioningPanel({ jobs, onRefresh, onToast }: Props) {
   const handleRetry = async (job: JobWithApp) => {
     setRetryingAppId(job.application_id);
     try {
+      if (job.hosting_mode === "byo_verified") {
+        const r = await runSchoolSetup(job.application_id);
+        onToast(r.message, r.done || r.status === "continue");
+        onRefresh();
+        return;
+      }
       await triggerProvisioningEdgeFunction({
         applicationId: job.application_id,
         hostingMode: job.hosting_mode,
@@ -168,9 +175,9 @@ export function ProvisioningPanel({ jobs, onRefresh, onToast }: Props) {
                       onPress={() => handleResendInvite(job)}
                     />
                   )}
-                  {job.status === "failed" && (
+                  {(job.status === "failed" || (job.hosting_mode === "byo_verified" && (job.status === "running" || job.status === "queued"))) && (
                     <Button
-                      label="Retry Safely"
+                      label={job.status === "failed" ? "Retry Safely" : "Continue setup"}
                       variant="primary"
                       size="xs"
                       iconLeft="action-refresh"

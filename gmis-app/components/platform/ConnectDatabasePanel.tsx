@@ -8,11 +8,11 @@ import { Text, Badge, Button, Input } from "@/components/ui";
 import { useThemeColors } from "@/context/ThemeContext";
 import { radius, spacing } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
-import { triggerProvisioningEdgeFunction } from "@/lib/phase1/api";
 import {
   clearSchoolConnection,
   getSchoolConnectionStatus,
   projectRefFromUrl,
+  runSchoolSetup,
   saveSchoolConnection,
   testSchoolConnection,
   type ConnectionCheck,
@@ -48,6 +48,7 @@ export function ConnectDatabasePanel({ applicationId, schoolName, onRefresh, onT
   const [dbUrl, setDbUrl] = useState("");
   const [busy, setBusy] = useState<"save" | "test" | "run" | "clear" | null>(null);
   const [checks, setChecks] = useState<ConnectionCheck[]>([]);
+  const [needsContinue, setNeedsContinue] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -111,10 +112,11 @@ export function ConnectDatabasePanel({ applicationId, schoolName, onRefresh, onT
   const run = async () => {
     setBusy("run");
     try {
-      const res = await triggerProvisioningEdgeFunction({ applicationId, hostingMode: "byo_verified" });
+      const res = await runSchoolSetup(applicationId);
+      setNeedsContinue(!res.done);
       onToast(
-        res.deduplicated ? "Setup is already running." : `Setup started for ${schoolName}. Follow it under Provisioning.`,
-        true,
+        res.done ? `${schoolName} is set up. The invite e-mail is on its way.` : res.message,
+        res.done || res.status === "continue",
       );
       onRefresh();
     } catch (err) {
@@ -230,7 +232,7 @@ export function ConnectDatabasePanel({ applicationId, schoolName, onRefresh, onT
           onPress={test}
         />
         <Button
-          label="Run setup"
+          label={needsContinue ? "Continue setup" : "Run setup"}
           variant="success"
           size="sm"
           iconLeft="status-success"

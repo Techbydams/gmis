@@ -27,6 +27,18 @@ function safeHttps(u: string): URL | null {
   } catch { return null; }
 }
 
+// The content-type header comes from the logo's host, so never trust it: decode only files whose
+// bytes really are PNG, JPEG, WebP or GIF (no SVG/HEIF/TIFF loaders), and cap the pixel count.
+const MAX_PIXELS = 16_000_000;
+function isRasterImage(b: Buffer): boolean {
+  if (b.length < 12) return false;
+  const png = b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+  const jpeg = b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+  const gif = b.toString("ascii", 0, 3) === "GIF";
+  const webp = b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WEBP";
+  return png || jpeg || gif || webp;
+}
+
 export default async function handler(req: any, res: any) {
   const q = req.query ?? {};
   const size = SIZES.includes(Number(q.size)) ? Number(q.size) : 192;
@@ -40,13 +52,13 @@ export default async function handler(req: any, res: any) {
     const type = r.headers.get("content-type") ?? "";
     if (!r.ok || !/^image\/(png|jpe?g|webp|gif)/.test(type)) return fallback(res, size, maskable);
     const buf = Buffer.from(await r.arrayBuffer());
-    if (buf.length > MAX_BYTES) return fallback(res, size, maskable);
+    if (buf.length > MAX_BYTES || !isRasterImage(buf)) return fallback(res, size, maskable);
 
     const sharp = (await import("sharp")).default;
     // Maskable icons keep the logo inside the central ~60% safe zone on a solid field.
     const inner = Math.round(size * (maskable ? 0.6 : 0.84));
     const pad = Math.floor((size - inner) / 2);
-    const logoPng = await sharp(buf).resize(inner, inner, { fit: "contain", background: { r: 255, g: 255, b: 255, alpha: 0 } }).png().toBuffer();
+    const logoPng = await sharp(buf, { limitInputPixels: MAX_PIXELS, failOn: "error" }).resize(inner, inner, { fit: "contain", background: { r: 255, g: 255, b: 255, alpha: 0 } }).png().toBuffer();
     const out = await sharp({ create: { width: size, height: size, channels: 4, background: { r: 255, g: 255, b: 255, alpha: 1 } } })
       .composite([{ input: logoPng, top: pad, left: pad }]).png().toBuffer();
 

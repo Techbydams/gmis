@@ -16,15 +16,23 @@ import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supa
 export type Gateway = "paystack" | "flutterwave" | "stripe";
 export const ONLINE_GATEWAYS: Gateway[] = ["paystack", "flutterwave", "stripe"];
 
-export const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
+const CORS_BASE = {
+  "Vary": "Origin",
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type, x-paystack-signature, verif-hash, stripe-signature",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-export const json = (status: number, body: Record<string, unknown>) =>
-  new Response(JSON.stringify(body), { status, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
+export function corsHeaders(origin?: string): Record<string, string> {
+  const value = origin?.trim() ?? "";
+  const allowed = /^https:\/\/(?:gmis\.app|[a-z0-9-]+\.gmis\.app)$/i.test(value);
+  return { ...CORS_BASE, "Access-Control-Allow-Origin": allowed ? value : "https://gmis.app" };
+}
+
+export const CORS_HEADERS = corsHeaders();
+
+export const json = (status: number, body: Record<string, unknown>, origin?: string) =>
+  new Response(JSON.stringify(body), { status, headers: { ...corsHeaders(origin), "Content-Type": "application/json" } });
 
 // ISO 4217 currencies with no minor unit, as Stripe expects them
 // (https://docs.stripe.com/currencies#zero-decimal).

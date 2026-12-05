@@ -20,17 +20,16 @@ Deno.serve(async (_req: Request): Promise<Response> => {
   const serviceRoleKey  = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 
   if (!supabaseUrl || !serviceRoleKey) {
-    // Still return 200 so the cron considers it alive — env vars
-    // are missing only in misconfigured deployments.
+    console.error("[keep-alive] Required Supabase environment variables are missing");
     return new Response(
       JSON.stringify({
-        status:    "alive",
+        status:    "error",
         timestamp,
         db:        "skipped",
-        warning:   "SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY not set",
+        error:     "Supabase environment is not configured",
       }),
       {
-        status:  200,
+        status:  503,
         headers: { "Content-Type": "application/json" },
       },
     );
@@ -50,7 +49,6 @@ Deno.serve(async (_req: Request): Promise<Response> => {
       .limit(1);
 
     if (error) {
-      // Log the error but still return 200 — the ping itself succeeded.
       console.error("[keep-alive] DB query error:", error.message);
       dbStatus = `error: ${error.message}`;
     }
@@ -59,14 +57,15 @@ Deno.serve(async (_req: Request): Promise<Response> => {
     dbStatus = `exception: ${String(err)}`;
   }
 
+  const ok = dbStatus === "ok";
   return new Response(
     JSON.stringify({
-      status:    "alive",
+      status:    ok ? "alive" : "error",
       timestamp,
       db:        dbStatus,
     }),
     {
-      status:  200,
+      status:  ok ? 200 : 503,
       headers: { "Content-Type": "application/json" },
     },
   );

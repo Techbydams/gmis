@@ -157,6 +157,8 @@ export const TENANT_MIGRATION_FILES: ReadonlyArray<{ version: string; path: stri
     description: "GMIS registration operations: windows, course rules, adviser approval, approval chains, ledger, degree progress" },
   { version: "0016_tenant_group_summary", path: "migrations/phase7/0016_tenant_group_summary.sql",
     description: "GMIS Phase 7 service-only school summary for multi-school groups (counts and totals, no personal data)" },
+  { version: "0017_tenant_signup_cleanup", path: "migrations/security/0017_tenant_signup_cleanup.sql",
+    description: "GMIS authenticated-only cleanup for rejected, unlinked student signups" },
 ];
 
 export function loadCanonicalTenantMigrations(overrideSupabaseDir?: string): MigrationScript[] {

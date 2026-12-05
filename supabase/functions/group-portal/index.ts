@@ -23,13 +23,18 @@
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
 // Self-contained (no ../_shared imports) so the deployed bundle is exactly this file.
-const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
+const CORS_BASE = {
+  "Vary": "Origin",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
-const json = (status: number, body: Record<string, unknown>) =>
-  new Response(JSON.stringify(body), { status, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
+const corsHeaders = (origin?: string) => {
+  const value = origin?.trim() ?? "";
+  const allowed = /^https:\/\/(?:gmis\.app|[a-z0-9-]+\.gmis\.app)$/i.test(value);
+  return { ...CORS_BASE, "Access-Control-Allow-Origin": allowed ? value : "https://gmis.app" };
+};
+const json = (status: number, body: Record<string, unknown>, origin?: string) =>
+  new Response(JSON.stringify(body), { status, headers: { ...corsHeaders(origin), "Content-Type": "application/json" } });
 
 function masterClient(): SupabaseClient | null {
   const url = Deno.env.get("PLATFORM_SUPABASE_URL") || Deno.env.get("SUPABASE_URL");
@@ -99,10 +104,11 @@ async function inBatches<T>(items: T[], size: number, fn: (item: T) => Promise<v
   for (let i = 0; i < items.length; i += size) await Promise.all(items.slice(i, i + size).map(fn));
 }
 
-async function summary(master: SupabaseClient, groupId: string, refresh: boolean) {
+async function summary(master: SupabaseClient, groupId: string, refresh: boolean, origin?: string) {
+  const respond = (status: number, body: Record<string, unknown>) => json(status, body, origin);
   const { data: group } = await master.from("institution_groups")
     .select("id, name, slug, country_code, default_language, is_active").eq("id", groupId).maybeSingle();
-  if (!group) return json(404, { error: "Group not found" });
+  if (!group) return respond(404, { error: "Group not found" });
 
   const { data: memberRows } = await master.from("institution_group_members")
     .select("org_id, role, joined_at, organizations!inner(id, name, slug, status, country_code, currency_code, logo_url, supabase_url, supabase_service_key, vault_service_key_id)")
@@ -132,7 +138,7 @@ async function summary(master: SupabaseClient, groupId: string, refresh: boolean
     snaps.set(m.org_id, row);
   });
 
-  return json(200, {
+  return respond(200, {
     group,
     schools: members
       .map((m) => {
@@ -157,17 +163,18 @@ function tempPassword(): string {
   return out.slice(0, 14) + "a" + String(bytes[17] % 10) + "Q" + String(bytes[16] % 10);
 }
 
-async function addAdmin(master: SupabaseClient, adminId: string, body: Record<string, unknown>) {
+async function addAdmin(master: SupabaseClient, adminId: string, body: Record<string, unknown>, origin?: string) {
+  const respond = (status: number, body: Record<string, unknown>) => json(status, body, origin);
   const groupId  = String(body.groupId ?? "");
   const email    = String(body.email ?? "").trim().toLowerCase();
   const fullName = String(body.fullName ?? "").trim().slice(0, 160) || null;
   const role     = String(body.role ?? "analyst");
-  if (!UUID_RE.test(groupId)) return json(400, { error: "Invalid group" });
-  if (!EMAIL_RE.test(email) || email.length > 254) return json(400, { error: "Enter a valid email address" });
-  if (!["owner", "analyst", "academic_lead"].includes(role)) return json(400, { error: "Invalid role" });
+  if (!UUID_RE.test(groupId)) return respond(400, { error: "Invalid group" });
+  if (!EMAIL_RE.test(email) || email.length > 254) return respond(400, { error: "Enter a valid email address" });
+  if (!["owner", "analyst", "academic_lead"].includes(role)) return respond(400, { error: "Invalid role" });
 
   const { data: group } = await master.from("institution_groups").select("id").eq("id", groupId).maybeSingle();
-  if (!group) return json(404, { error: "Group not found" });
+  if (!group) return respond(404, { error: "Group not found" });
 
   let uid: string | null = null;
   let password: string | null = null;
@@ -180,7 +187,7 @@ async function addAdmin(master: SupabaseClient, adminId: string, body: Record<st
       email, password, email_confirm: true,
       user_metadata: { full_name: fullName, must_change_password: true, gmis_role: "group_admin" },
     });
-    if (error || !created?.user) return json(400, { error: "Could not create the account. Check the email address." });
+    if (error || !created?.user) return respond(400, { error: "Could not create the account. Check the email address." });
     uid = created.user.id;
   }
 
@@ -188,50 +195,52 @@ async function addAdmin(master: SupabaseClient, adminId: string, body: Record<st
     .upsert({ group_id: groupId, supabase_uid: uid, email, full_name: fullName, role, is_active: true, created_by: adminId },
             { onConflict: "group_id,supabase_uid" })
     .select("id").maybeSingle();
-  if (insErr || !row) return json(500, { error: "Could not add the group admin" });
+  if (insErr || !row) return respond(500, { error: "Could not add the group admin" });
 
   await master.from("audit_logs").insert({
     admin_id: adminId, action: "GROUP_ADMIN_ADDED",
     details: { group_id: groupId, group_admin_id: (row as { id: string }).id, role, new_account: !!password },
   });
 
-  return json(200, { id: (row as { id: string }).id, newAccount: !!password, temporaryPassword: password });
+  return respond(200, { id: (row as { id: string }).id, newAccount: !!password, temporaryPassword: password });
 }
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
-  if (req.method !== "POST") return json(405, { error: "Method not allowed" });
+  const origin = req.headers.get("origin") ?? undefined;
+  const respond = (status: number, body: Record<string, unknown>) => json(status, body, origin);
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders(origin) });
+  if (req.method !== "POST") return respond(405, { error: "Method not allowed" });
 
   const master = masterClient();
-  if (!master) return json(500, { error: "Missing platform configuration" });
+  if (!master) return respond(500, { error: "Missing platform configuration" });
 
   const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
-  if (!token) return json(401, { error: "Sign in again" });
+  if (!token) return respond(401, { error: "Sign in again" });
   const { data: auth } = await master.auth.getUser(token);
   const uid = auth?.user?.id;
-  if (!uid) return json(401, { error: "Sign in again" });
-  if (claims(token).aal !== "aal2") return json(403, { error: "Two-step verification is required" });
+  if (!uid) return respond(401, { error: "Sign in again" });
+  if (claims(token).aal !== "aal2") return respond(403, { error: "Two-step verification is required" });
 
   let body: Record<string, unknown>;
-  try { body = await req.json(); } catch { return json(400, { error: "Invalid JSON" }); }
+  try { body = await req.json(); } catch { return respond(400, { error: "Invalid JSON" }); }
   const action = String(body.action ?? "");
 
   try {
     if (action === "summary") {
       const groupId = String(body.groupId ?? "");
-      if (!UUID_RE.test(groupId)) return json(400, { error: "Invalid group" });
+      if (!UUID_RE.test(groupId)) return respond(400, { error: "Invalid group" });
       const allowed = (await isGroupAdmin(master, uid, groupId)) || !!(await platformAdminId(master, uid));
-      if (!allowed) return json(403, { error: "You don't have access to this group" });
-      return await summary(master, groupId, body.refresh === true);
+      if (!allowed) return respond(403, { error: "You don't have access to this group" });
+      return await summary(master, groupId, body.refresh === true, origin);
     }
     if (action === "add_admin") {
       const adminId = await platformAdminId(master, uid);
-      if (!adminId) return json(403, { error: "Only platform admins can add group admins" });
-      return await addAdmin(master, adminId, body);
+      if (!adminId) return respond(403, { error: "Only platform admins can add group admins" });
+      return await addAdmin(master, adminId, body, origin);
     }
-    return json(400, { error: "Unknown action" });
+    return respond(400, { error: "Unknown action" });
   } catch {
     // No details: errors could carry tenant URLs or keys.
-    return json(500, { error: "Something went wrong. Try again." });
+    return respond(500, { error: "Something went wrong. Try again." });
   }
 });

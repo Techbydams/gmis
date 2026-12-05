@@ -178,6 +178,12 @@ Invoke-Sql 'gmis_tenant_stage' "$p7/tests/verify_0016_tenant_group_summary.sql" 
 Invoke-Sql 'gmis_tenant_stage' "$p7/rollback/0016_tenant_group_summary_rollback.sql" '0016 rollback'
 Invoke-Sql 'gmis_tenant_stage' "$p7/0016_tenant_group_summary.sql" '0016 reapply'
 
+Write-Host '=== 8k. 0017 AUTHENTICATED SIGNUP CLEANUP (TENANT) ==='
+Invoke-Sql 'gmis_tenant_stage' "$sec/0017_tenant_signup_cleanup.sql" '0017 signup cleanup'
+Invoke-Sql 'gmis_tenant_stage' "$sec/tests/verify_0017_tenant_signup_cleanup.sql" '0017 verification (anonymous and identity isolation)'
+Invoke-Sql 'gmis_tenant_stage' "$sec/rollback/0017_tenant_signup_cleanup_rollback.sql" '0017 rollback'
+Invoke-Sql 'gmis_tenant_stage' "$sec/0017_tenant_signup_cleanup.sql" '0017 reapply'
+
 Write-Host '=== 9. 0005 PLATFORM SECURITY HARDENING ==='
 Invoke-Sql 'gmis_platform_stage' "$sec/0005_platform_security_hardening.sql" '0005 platform hardening'
 Invoke-Sql 'gmis_platform_stage' "$sec/0005_platform_security_hardening.sql" '0005 platform hardening idempotency'

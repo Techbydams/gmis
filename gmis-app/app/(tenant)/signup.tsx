@@ -207,6 +207,17 @@ export default function StudentSignup() {
     const db = getTenantClient(tenant.supabase_url, tenant.supabase_anon_key, slug!);
 
     try {
+      // Avoid creating an Auth user when the matric number is already known.
+      // The database function remains the final race-safe check.
+      const { data: existingMatric, error: matricLookupError } = await db.rpc("lookup_student_by_matric", {
+        p_matric: form.matric_number.trim().toUpperCase(),
+      });
+      if (!matricLookupError && Array.isArray(existingMatric) && existingMatric.length > 0) {
+        setErrors({ matric_number: `${terms.identifier} is already registered.` });
+        setStep(1);
+        return;
+      }
+
       // ── Auth sign-up first ────────────────────────────────
       const { data: authData, error: authError } = await db.auth.signUp({
         email:    form.email.trim().toLowerCase(),
@@ -254,6 +265,13 @@ export default function StudentSignup() {
 
       const result = rpcResult as { success: boolean; error?: string };
       if (!result?.success) {
+        // The Auth account is not useful without a student row. Cleanup is
+        // restricted server-side to this fresh, unlinked signup identity.
+        await db.rpc("cleanup_unlinked_student_signup", {
+          p_supabase_uid: authData.user.id,
+          p_email: form.email.trim().toLowerCase(),
+        }).catch(() => {});
+
         if (result?.error === "matric_taken") {
           setErrors({ matric_number: "This student number is already registered." });
           setStep(1);

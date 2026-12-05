@@ -267,10 +267,14 @@ export default function StudentSignup() {
       if (!result?.success) {
         // The Auth account is not useful without a student row. Cleanup is
         // restricted server-side to this fresh, unlinked signup identity.
-        await db.rpc("cleanup_unlinked_student_signup", {
-          p_supabase_uid: authData.user.id,
-          p_email: form.email.trim().toLowerCase(),
-        }).catch(() => {});
+        try {
+          await db.rpc("cleanup_unlinked_student_signup", {
+            p_supabase_uid: authData.user.id,
+            p_email: form.email.trim().toLowerCase(),
+          });
+        } catch {
+          /* best-effort cleanup; never block the error message below */
+        }
 
         if (result?.error === "matric_taken") {
           setErrors({ matric_number: "This student number is already registered." });

@@ -40,9 +40,11 @@ import { AppShell }        from "@/components/layout";
 import { useTheme }        from "@/context/ThemeContext";
 import { useResponsive }   from "@/lib/responsive";
 import { useAutoLoad }     from "@/lib/useAutoLoad";
-import { brand, spacing, radius, fontSize, fontWeight, light } from "@/theme/tokens";
+import { brand, spacing, radius, fontSize, fontWeight, light, marketing } from "@/theme/tokens";
 import { layout }          from "@/styles/shared";
-import { PremiumSkeleton } from "@/components/premium/Kit";
+import { ACCENT, Chip, EmptyNote, Glass, GradientHero, PremiumSkeleton, Reveal } from "@/components/premium/Kit";
+import { Button } from "@/components/ui";
+import { useTerminology } from "@/hooks/useTerminology";
 
 // ── Types ──────────────────────────────────────────────────
 interface CourseResult {
@@ -425,11 +427,11 @@ function CourseResultsSheet({ visible, onClose, course, db, grading, onRefresh, 
 }
 
 // ── Filter chip ────────────────────────────────────────────
-function FilterChip({ label, active, onPress, colors }: { label: string; active: boolean; onPress: () => void; colors: any }) {
+function FilterChip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void; colors?: any }) {
   return (
-    <TouchableOpacity onPress={onPress} activeOpacity={0.75}
-      style={[styles.filterChip, { backgroundColor: active ? brand.blue : colors.bg.hover, borderColor: active ? brand.blue : colors.border.DEFAULT }]}>
-      <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: active ? light.text.inverse : colors.text.secondary }}>{label}</Text>
+    <TouchableOpacity onPress={onPress} activeOpacity={0.8} accessibilityRole="button" accessibilityState={{ selected: active }}
+      style={[styles.filterChip, { backgroundColor: active ? ACCENT : light.bg.card, borderColor: active ? ACCENT : light.border.subtle }]}>
+      <Text variant="caption" weight="semibold" style={{ color: active ? light.text.inverse : light.text.secondary }}>{label}</Text>
     </TouchableOpacity>
   );
 }
@@ -441,6 +443,7 @@ export default function AdminResults() {
   const { tenant, slug }   = useTenant();
   const { colors }         = useTheme();
   const { pagePadding }    = useResponsive();
+  const { terms, k12 }     = useTerminology();
   const { showToast }      = useToast();
 
   const [courses,        setCourses]        = useState<CourseResult[]>([]);
@@ -615,163 +618,115 @@ export default function AdminResults() {
   const adminUser = { name: user?.email || "Admin", role: "admin" as const };
 
   return (
-    <AppShell role="admin" user={adminUser} schoolName={tenant?.name || ""} pageTitle="Results Management"
+    <AppShell role="admin" user={adminUser} schoolName={tenant?.name || ""} pageTitle={terms.resultPlural}
       onLogout={async () => { await signOut(); router.replace("/(tenant)/login"); }}>
-      <View style={[layout.fill, { backgroundColor: colors.bg.primary }]}>
+      <ScrollView
+        style={{ backgroundColor: light.bg.primary }}
+        contentContainerStyle={{ padding: pagePadding, gap: spacing[5], paddingBottom: spacing[20] }}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} tintColor={ACCENT} />}
+      >
+        <Reveal>
+          <GradientHero minHeight={130}>
+            <Text variant="micro" weight="semibold" style={{ color: marketing.onBrandSoft, letterSpacing: 0.8, textTransform: "uppercase" }}>
+              {terms.resultPlural} management
+            </Text>
+            <Text variant="title" color="white" style={{ marginTop: spacing[2] }}>
+              {stats.published} of {stats.total} {terms.unitPlural.toLowerCase()} published
+            </Text>
+            <Text variant="caption" style={{ color: marketing.onBrandSoft, marginTop: spacing[1] }}>
+              {stats.locked} locked · publish to release {terms.resultPlural.toLowerCase()} to {terms.learnerPlural.toLowerCase()} and parents
+            </Text>
+          </GradientHero>
+        </Reveal>
 
-        {/* Search bar */}
-        <View style={[styles.searchWrap, { backgroundColor: colors.bg.card, borderBottomColor: colors.border.DEFAULT }]}>
-          <View style={[styles.searchBar, { backgroundColor: colors.bg.input, borderColor: colors.border.DEFAULT }]}>
-            <Icon name="ui-search" size="md" color={colors.text.muted} />
-            <TextInput
-              style={{ flex: 1, fontSize: fontSize.md, color: colors.text.primary }}
-              placeholder="Search course code or name..."
-              placeholderTextColor={colors.text.muted}
-              value={filters.search}
-              onChangeText={(v) => setFilters((p) => ({ ...p, search: v }))}
-            />
-            {filters.search ? (
-              <TouchableOpacity onPress={() => setFilters((p) => ({ ...p, search: "" }))}>
-                <Icon name="ui-close" size="sm" color={colors.text.muted} />
-              </TouchableOpacity>
-            ) : null}
-          </View>
-        </View>
+        <Reveal index={1}>
+          <Glass pad={spacing[3]}>
+            <View style={[layout.row, { gap: spacing[3] }]}>
+              <Icon name="ui-search" size="md" color={colors.text.muted} />
+              <TextInput
+                style={{ flex: 1, fontSize: fontSize.md, color: colors.text.primary, paddingVertical: spacing[1] }}
+                placeholder={`Search ${terms.unit.toLowerCase()} code or name...`}
+                placeholderTextColor={colors.text.muted}
+                value={filters.search}
+                onChangeText={(v) => setFilters((p) => ({ ...p, search: v }))}
+              />
+              {filters.search ? (
+                <TouchableOpacity onPress={() => setFilters((p) => ({ ...p, search: "" }))} accessibilityLabel="Clear search">
+                  <Icon name="ui-close" size="sm" color={colors.text.muted} />
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          </Glass>
+        </Reveal>
 
-        {/* Filter chips — sessions from DB, depts from DB */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={[styles.filterScroll, { backgroundColor: colors.bg.card, borderBottomColor: colors.border.DEFAULT }]}
-          contentContainerStyle={{ paddingHorizontal: spacing[4], paddingVertical: spacing[3], gap: spacing[2] }}
-        >
-          {sessions.map((s) => (
-            <FilterChip key={s} label={s} active={filters.session === s} onPress={() => setFilter("session", s)} colors={colors} />
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing[2] }}>
+          {sessions.map((x) => (
+            <FilterChip key={x} label={x} active={filters.session === x} onPress={() => setFilter("session", x)} colors={colors} />
           ))}
-          {SEMESTERS.map((s) => (
-            <FilterChip key={s} label={s.charAt(0).toUpperCase() + s.slice(1)} active={filters.semester === s} onPress={() => setFilter("semester", s)} colors={colors} />
+          {SEMESTERS.map((x) => (
+            <FilterChip key={x} label={`${x.charAt(0).toUpperCase() + x.slice(1)} ${terms.period.toLowerCase()}`} active={filters.semester === x} onPress={() => setFilter("semester", x)} colors={colors} />
           ))}
-          {LEVELS.map((l) => (
-            <FilterChip key={l} label={`${l}L`} active={filters.level === l} onPress={() => setFilter("level", l)} colors={colors} />
+          {!k12 && LEVELS.map((l) => (
+            <FilterChip key={l} label={`${l} ${terms.cohort.toLowerCase()}`} active={filters.level === l} onPress={() => setFilter("level", l)} colors={colors} />
           ))}
           {depts.map((d) => (
             <FilterChip key={d.id} label={d.name} active={filters.dept === d.id} onPress={() => setFilter("dept", d.id)} colors={colors} />
           ))}
         </ScrollView>
 
-        <ScrollView
-          style={layout.fill}
-          contentContainerStyle={{ padding: pagePadding, gap: spacing[4], paddingBottom: spacing[20] }}
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} tintColor={brand.gold} />
-          }
-        >
-          {/* Stat cards */}
-          <View style={[layout.row, { gap: spacing[3] }]}>
-            <StatCard icon="nav-results"   label="Courses"   value={String(stats.total)}     color="brand"   style={{ flex: 1 }} />
-            <StatCard icon="ui-check"      label="Published" value={String(stats.published)} color="success" style={{ flex: 1 }} />
-            <StatCard icon="status-locked" label="Locked"    value={String(stats.locked)}    color="warning" style={{ flex: 1 }} />
+        {hasActiveFilters && (
+          <View style={layout.rowBetween}>
+            <Text variant="caption" color="secondary">Showing {filtered.length} of {courses.length}{emptyLabel ? ` · ${emptyLabel}` : ""}</Text>
+            <TouchableOpacity onPress={() => setFilters({ session: "", semester: "", dept: "", level: "", search: "" })} activeOpacity={0.7}>
+              <Text variant="caption" weight="semibold" color="link">Clear all</Text>
+            </TouchableOpacity>
           </View>
+        )}
 
-          {/* Active filter indicator */}
-          {hasActiveFilters && (
-            <View style={[layout.rowBetween, styles.activeFilters, { backgroundColor: brand.blueAlpha10, borderColor: brand.blueAlpha30 }]}>
-              <Text variant="caption" color="primary">Showing {filtered.length} of {courses.length} courses{emptyLabel ? ` · ${emptyLabel}` : ""}</Text>
-              <TouchableOpacity onPress={() => setFilters({ session: "", semester: "", dept: "", level: "", search: "" })} activeOpacity={0.7}>
-                <Text variant="caption" color="link">Clear all</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-
-          {loading ? (
-            <PremiumSkeleton />
-          ) : filtered.length === 0 ? (
-            <EmptyState
-              icon="nav-results"
-              title={emptyLabel ? `No results for ${emptyLabel}` : "No courses found"}
-              description={emptyLabel ? "Try changing your filters or add courses in Academic Setup." : "Adjust your filters or add courses in Academic Setup."}
-            />
-          ) : (
-            filtered.map((course) => (
-              <Card key={course.id}>
-                <View style={layout.rowBetween}>
+        {loading ? (
+          <PremiumSkeleton />
+        ) : filtered.length === 0 ? (
+          <EmptyNote icon="nav-results"
+            title={emptyLabel ? `No ${terms.resultPlural.toLowerCase()} for ${emptyLabel}` : `No ${terms.unitPlural.toLowerCase()} found`}
+            body={`Adjust your filters or add ${terms.unitPlural.toLowerCase()} in Academic Setup.`} />
+        ) : (
+          filtered.map((course, i) => (
+            <Reveal key={course.id} index={Math.min(i, 6) + 2}>
+              <Glass>
+                <View style={[layout.row, { gap: spacing[3] }]}>
                   <View style={layout.fill}>
-                    <View style={[layout.row, { gap: spacing[2], marginBottom: spacing[1] }]}>
+                    <View style={[layout.row, { gap: spacing[2], flexWrap: "wrap" }]}>
                       <Text variant="label" weight="bold" color="primary">{course.course_code}</Text>
-                      {course.is_locked  && <Badge label="Locked"    variant="red"   size="sm" />}
-                      {course.published  && <Badge label="Published" variant="green" size="sm" />}
+                      {course.published && <Chip label="Published" tone="good" />}
+                      {course.is_locked && <Chip label="Locked" tone="warn" icon="status-locked" />}
                     </View>
-                    <Text variant="caption" color="secondary" numberOfLines={1}>{course.course_name}</Text>
+                    <Text variant="caption" color="secondary" numberOfLines={1} style={{ marginTop: 2 }}>{course.course_name}</Text>
                     <Text variant="micro" color="muted" style={{ marginTop: spacing[1] }}>
-                      {course.dept_name} · {course.level}L · {course.semester}{course.session ? ` · ${course.session}` : ""}
+                      {[course.dept_name, course.level ? (k12 ? course.level : `${course.level} ${terms.cohort.toLowerCase()}`) : null, course.semester, course.session].filter(Boolean).join(" · ")}
                     </Text>
                   </View>
-                  <View style={[styles.countBadge, { backgroundColor: brand.blueAlpha10 }]}>
-                    <Text style={{ fontSize: fontSize.md, fontWeight: fontWeight.black, color: brand.blue }}>{course.result_count}</Text>
-                    <Text style={{ fontSize: fontSize.xs, color: brand.blue }}>entries</Text>
+                  <View style={{ alignItems: "center", minWidth: 56 }}>
+                    <Text variant="title" style={{ color: ACCENT }}>{course.result_count}</Text>
+                    <Text variant="micro" color="muted">entries</Text>
                   </View>
                 </View>
-
-                {/* Action row */}
                 <View style={[layout.row, { gap: spacing[2], marginTop: spacing[4], flexWrap: "wrap" }]}>
-                  {/* View entries */}
-                  <TouchableOpacity
-                    onPress={() => { setSelectedCourse(course); setCourseSheet(true); }}
-                    activeOpacity={0.75}
-                    style={[styles.actionBtn, { backgroundColor: brand.blueAlpha10, borderColor: brand.blueAlpha30 }]}
-                  >
-                    <Icon name="nav-results" size="sm" color={brand.blue} />
-                    <Text style={{ fontSize: fontSize.xs, color: brand.blue, fontWeight: fontWeight.semibold }}>View Entries</Text>
-                  </TouchableOpacity>
-
-                  {/* Publish / Unpublish */}
-                  <TouchableOpacity
-                    onPress={() => togglePublish(course)}
-                    disabled={bulkLoading === course.id}
-                    activeOpacity={0.75}
-                    style={[styles.actionBtn, {
-                      backgroundColor: course.published ? "rgba(239,68,68,0.10)" : brand.emeraldAlpha15,
-                      borderColor:     course.published ? "rgba(239,68,68,0.30)" : "rgba(16,185,129,0.30)",
-                    }]}
-                  >
-                    {bulkLoading === course.id
-                      ? <ActivityIndicator size="small" color={course.published ? light.status.error : brand.emerald} />
-                      : <>
-                          <Icon name={course.published ? "status-error" : "status-success"} size="sm" color={course.published ? light.status.error : brand.emerald} />
-                          <Text style={{ fontSize: fontSize.xs, color: course.published ? light.status.error : brand.emerald, fontWeight: fontWeight.semibold }}>
-                            {course.published ? "Unpublish" : "Publish"}
-                          </Text>
-                        </>
-                    }
-                  </TouchableOpacity>
-
-                  {/* Lock / Unlock */}
-                  <TouchableOpacity
-                    onPress={() => toggleLock(course)}
-                    disabled={bulkLoading === course.id + "L"}
-                    activeOpacity={0.75}
-                    style={[styles.actionBtn, {
-                      backgroundColor: course.is_locked ? brand.goldAlpha15 : "rgba(239,68,68,0.10)",
-                      borderColor:     course.is_locked ? brand.goldAlpha20  : "rgba(239,68,68,0.25)",
-                    }]}
-                  >
-                    {bulkLoading === course.id + "L"
-                      ? <ActivityIndicator size="small" color={brand.gold} />
-                      : <>
-                          <Icon name={course.is_locked ? "status-unlocked" : "status-locked"} size="sm" color={course.is_locked ? brand.goldDark : light.status.error} />
-                          <Text style={{ fontSize: fontSize.xs, color: course.is_locked ? brand.goldDark : light.status.error, fontWeight: fontWeight.semibold }}>
-                            {course.is_locked ? "Unlock" : "Lock"}
-                          </Text>
-                        </>
-                    }
-                  </TouchableOpacity>
+                  <Button label="View entries" variant="secondary" size="sm" iconLeft="nav-results"
+                    onPress={() => { setSelectedCourse(course); setCourseSheet(true); }} />
+                  <Button label={course.published ? "Unpublish" : "Publish"} size="sm"
+                    variant={course.published ? "danger" : "success"} iconLeft={course.published ? "status-error" : "status-success"}
+                    loading={bulkLoading === course.id} disabled={bulkLoading !== null} onPress={() => togglePublish(course)} />
+                  <Button label={course.is_locked ? "Unlock" : "Lock"} size="sm" variant="ghost"
+                    iconLeft={course.is_locked ? "status-unlocked" : "status-locked"}
+                    loading={bulkLoading === course.id + "L"} disabled={bulkLoading !== null} onPress={() => toggleLock(course)} />
                 </View>
-              </Card>
-            ))
-          )}
-        </ScrollView>
-      </View>
+              </Glass>
+            </Reveal>
+          ))
+        )}
+      </ScrollView>
 
       <CourseResultsSheet
         visible={courseSheet}
@@ -792,7 +747,7 @@ const styles = StyleSheet.create({
   searchWrap:    { padding: spacing[4], borderBottomWidth: 1 },
   searchBar:     { flexDirection: "row", alignItems: "center", gap: spacing[3], paddingHorizontal: spacing[4], paddingVertical: spacing[2], borderRadius: radius.xl, borderWidth: 1 },
   filterScroll:  { borderBottomWidth: 1, maxHeight: 56 },
-  filterChip:    { paddingHorizontal: spacing[3], paddingVertical: spacing[1], borderRadius: radius.full, borderWidth: 1 },
+  filterChip:    { paddingHorizontal: spacing[4], paddingVertical: spacing[2], borderRadius: radius.full, borderWidth: 1 },
   activeFilters: { padding: spacing[3], borderRadius: radius.lg, borderWidth: 1 },
   countBadge:    { paddingHorizontal: spacing[3], paddingVertical: spacing[2], borderRadius: radius.lg, alignItems: "center", minWidth: 52 },
   actionBtn:     { flexDirection: "row", alignItems: "center", gap: spacing[2], paddingHorizontal: spacing[3], paddingVertical: spacing[2], borderRadius: radius.lg, borderWidth: 1 },

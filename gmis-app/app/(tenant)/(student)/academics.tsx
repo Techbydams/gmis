@@ -22,7 +22,7 @@ import { useTerminology } from "@/hooks/useTerminology";
 import { useStudentShellUser } from "@/hooks/useStudentShellUser";
 import { useResponsive } from "@/lib/responsive";
 import { isFeatureEnabledForTenant, ROUTE_FEATURE_MAP } from "@/lib/features";
-import { STUDENT_ROUTES } from "@/lib/studentExperience";
+import { STUDENT_ROUTES, periodLabel } from "@/lib/studentExperience";
 import { AppShell } from "@/components/layout";
 import { Text, Button } from "@/components/ui";
 import {
@@ -76,7 +76,7 @@ export default function Academics() {
       ]);
       const regRows = (r.data ?? []) as any[];
       setRegs(regRows);
-      setPeriod([(p.data as any)?.current_semester, (p.data as any)?.current_session].filter(Boolean).join(" · "));
+      setPeriod([periodLabel((p.data as any)?.current_semester, terms), (p.data as any)?.current_session].filter(Boolean).join(" · "));
       const rows = (att.data ?? []) as any[];
       setAttendance(rows.length ? Math.round(rows.filter((x) => ["present", "late"].includes((x.status || "").toLowerCase())).length / rows.length * 100) : -1);
 

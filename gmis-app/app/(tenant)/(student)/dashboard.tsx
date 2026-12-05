@@ -33,7 +33,9 @@ import { useTheme } from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
 import { useTerminology } from "@/hooks/useTerminology";
 import { isFeatureEnabledForTenant, ROUTE_FEATURE_MAP } from "@/lib/features";
-import { STUDENT_ROUTES, cohortLabel } from "@/lib/studentExperience";
+import { STUDENT_ROUTES, cohortLabel, periodLabel } from "@/lib/studentExperience";
+import { calcGPA } from "@/lib/grading";
+import { getStudentStanding } from "@/lib/grading/api";
 import {
   ACCENT, ACCENT_SOFT, Reveal, GradientHero, Chip, SectionHead, ActionTiles, ListCard, ListItem,
   StatRow, Glass, PremiumSkeleton, EmptyNote, type Action,
@@ -74,6 +76,7 @@ export default function StudentDashboard() {
   const [notices,    setNotices]    = useState<Notice[]>([]);
   const [stats,      setStats]      = useState({ units: 0, attendance: -1 });
   const [report,     setReport]     = useState<LatestReport | null>(null);
+  const [cgpaLive,   setCgpaLive]   = useState(0);
   const [loading,    setLoading]    = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error,      setError]      = useState<string | null>(null);
@@ -104,6 +107,7 @@ export default function StudentDashboard() {
         loadNotices(me.id),
         loadStats(me.id),
         k12 ? loadLatestReport(me.id) : Promise.resolve(),
+        !k12 && !me.cgpa ? loadCgpa(me.id) : Promise.resolve(),
       ]);
     } catch {
       setError("Something went wrong. Pull down to try again.");
@@ -156,6 +160,15 @@ export default function StudentDashboard() {
     }
     setStats({ units: regs.status === "fulfilled" ? (regs.value.count ?? 0) : 0, attendance });
   };
+  // University CGPA when the stored column is empty: the grading engine's
+  // standing (0007+), else the published results — same rule as Results.
+  const loadCgpa = async (sid: string) => {
+    const st = await getStudentStanding(db!, sid).catch(() => null);
+    if (st?.cgpa) { setCgpaLive(st.cgpa); return; }
+    const { data } = await db!.from("results").select("grade, courses(credit_units)").eq("student_id", sid).eq("published", true);
+    if (data?.length) setCgpaLive(calcGPA((data as any[]).map((r) => ({ grade: r.grade, credit_units: r.courses?.credit_units ?? 0 }))));
+  };
+
   // Report cards exist only on schools with the grading engine (migration 0008).
   const loadLatestReport = async (sid: string) => {
     const { data, error: e } = await db!.from("report_cards")
@@ -189,7 +202,7 @@ export default function StudentDashboard() {
   const identifier = (k12 ? student?.admission_number : null) || student?.matric_number || student?.admission_number || null;
   const cohort     = cohortLabel(student?.level, terms, k12);
   const subLine    = (k12 ? [className || cohort] : [deptName, cohort]).filter(Boolean).join(" · ") || identifier || "";
-  const periodLine = [period.term, period.session && `(${period.session})`].filter(Boolean).join(" ");
+  const periodLine = [periodLabel(period.term, terms), period.session && `(${period.session})`].filter(Boolean).join(" ");
   const unread     = notices.filter((n) => !n.is_read).length;
   const lessonWord = k12 ? "lesson" : "class";
 
@@ -214,7 +227,7 @@ export default function StudentDashboard() {
   const nowMin    = new Date().getHours() * 60 + new Date().getMinutes();
   const nextClass = classes.find((c) => toMinutes(c.end_time) > nowMin) ?? null;
   const ongoing   = nextClass ? toMinutes(nextClass.start_time) <= nowMin : false;
-  const gpa       = student?.cgpa || student?.gpa || 0;
+  const gpa       = student?.cgpa || cgpaLive || student?.gpa || 0;
 
   const actions: Action[] = (k12
     ? [
@@ -263,7 +276,7 @@ export default function StudentDashboard() {
           <View style={[layout.row, { alignItems: "flex-end", gap: spacing[2], marginTop: spacing[4] }]}>
             <Text style={styles.heroNum}>{heroValue}</Text>
             <Text variant="caption" weight="semibold" style={{ color: marketing.onBrandSoft, marginBottom: spacing[2] }}>
-              {k12 ? terms.average : student?.cgpa ? `C${terms.average}` : terms.average}
+              {k12 ? terms.average : `C${terms.average}`}
             </Text>
           </View>
           <View style={[layout.row, { gap: spacing[2], marginTop: spacing[3], flexWrap: "wrap" }]}>
@@ -311,7 +324,7 @@ export default function StudentDashboard() {
       { label: "Attendance", value: stats.attendance >= 0 ? `${stats.attendance}%` : "—", tone: stats.attendance < 0 ? "muted" : stats.attendance >= 75 ? "good" : "warn", onPress: can(STUDENT_ROUTES.attendance) ? () => go(STUDENT_ROUTES.attendance) : undefined },
       k12
         ? { label: terms.average, value: report?.average != null ? `${Math.round(report.average)}%` : "—", onPress: () => go(STUDENT_ROUTES.reportCards) }
-        : { label: `C${terms.average}`, value: student?.cgpa ? formatGPA(student.cgpa) : "—", onPress: () => go(STUDENT_ROUTES.results) },
+        : { label: `C${terms.average}`, value: gpa > 0 ? formatGPA(gpa) : "—", onPress: () => go(STUDENT_ROUTES.results) },
     ]} />
   );
 

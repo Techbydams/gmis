@@ -141,6 +141,14 @@ export function studentActions(terms: Terms, k12: boolean): StudentAction[] {
   ];
 }
 
+/** "second" → "Second Semester", "First Term" stays as is. */
+export function periodLabel(raw: string | null | undefined, terms: Terms): string | null {
+  if (!raw) return null;
+  const v = String(raw).trim();
+  const word = v.charAt(0).toUpperCase() + v.slice(1);
+  return /^(first|second|third|1st|2nd|3rd)$/i.test(v) ? `${word} ${terms.period}` : word;
+}
+
 /** "200 Level" for tertiary, the class name as stored (e.g. "JSS 1") for schools. */
 export function cohortLabel(level: string | null | undefined, terms: Terms, k12: boolean): string | null {
   if (!level) return null;

@@ -576,4 +576,12 @@ export const fr: Translations = {
   'group.admin.invalid': 'Vérifiez le nom, le nom court et le code pays.',
   'group.admin.no_schools_left': 'Tous les établissements en ligne sont déjà dans un groupe.',
   'billing.secure_note': 'Les données de carte sont saisies sur la page sécurisée de Paystack et conservées par Paystack, jamais par GMIS.',
+  // ── PWA install prompt ──
+  'pwa.install.title': 'Installez {{name}} sur votre téléphone',
+  'pwa.install.body': 'Plus rapide, accessible depuis l’écran d’accueil, sans app store.',
+  'pwa.install.cta': 'Installer',
+  'pwa.install.not_now': 'Plus tard',
+  'pwa.install.got_it': 'Compris',
+  'pwa.install.ios_step1': 'Touchez Partager',
+  'pwa.install.ios_step2': 'Choisissez Sur l’écran d’accueil',
 };

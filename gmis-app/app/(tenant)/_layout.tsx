@@ -33,6 +33,8 @@ import { View }                         from "react-native";
 import { EmptyState }                   from "@/components/ui";
 import { PortalLoader }                 from "@/components/app/PortalLoader";
 import { PageMeta }                     from "@/components/app/PageMeta";
+import { InstallPrompt }                from "@/components/app/InstallPrompt";
+import { SchoolPwaMeta }                from "@/components/app/SchoolPwaMeta";
 import { Text }                         from "@/components/ui/Text";
 import { useTenant }                    from "@/context/TenantContext";
 import { AuthProvider, useAuth }        from "@/context/AuthContext";
@@ -242,6 +244,8 @@ export default function TenantLayout() {
   return (
     <AuthProvider>
       <AuthGate />
+      <InstallPrompt />
+      <SchoolPwaMeta />
     </AuthProvider>
   );
 }

@@ -30,7 +30,7 @@ import { useTheme }        from "@/context/ThemeContext";
 import { useResponsive }   from "@/lib/responsive";
 import { formatMoney }     from "@/lib/helpers";
 import { useAutoLoad }     from "@/lib/useAutoLoad";
-import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
+import { brand, spacing, radius, fontSize, fontWeight, light } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 import { PremiumSkeleton } from "@/components/premium/Kit";
 
@@ -159,7 +159,7 @@ function FeeSheet({ visible, onClose, onSave, initial, feeTypes, colors, editMod
               return (
                 <TouchableOpacity key={ft.id} onPress={() => set("fee_type_id", ft.id)} activeOpacity={0.75}
                   style={[s.chip, { backgroundColor: active ? brand.blue : colors.bg.hover, borderColor: active ? brand.blue : colors.border.DEFAULT }]}>
-                  <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: active ? "#fff" : colors.text.secondary }}>
+                  <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: active ? light.text.inverse : colors.text.secondary }}>
                     {ft.name}
                   </Text>
                 </TouchableOpacity>
@@ -176,7 +176,7 @@ function FeeSheet({ visible, onClose, onSave, initial, feeTypes, colors, editMod
             return (
               <TouchableOpacity key={l} onPress={() => set("level", l)} activeOpacity={0.75}
                 style={[s.chipSm, { backgroundColor: active ? brand.indigo : colors.bg.hover, borderColor: active ? brand.indigo : colors.border.DEFAULT }]}>
-                <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: active ? "#fff" : colors.text.secondary }}>
+                <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: active ? light.text.inverse : colors.text.secondary }}>
                   {l === "all" ? "All" : `${l}L`}
                 </Text>
               </TouchableOpacity>
@@ -203,7 +203,7 @@ function FeeSheet({ visible, onClose, onSave, initial, feeTypes, colors, editMod
             return (
               <TouchableOpacity key={sem.key} onPress={() => set("semester", sem.key)} activeOpacity={0.75}
                 style={[s.chipSm, { backgroundColor: active ? brand.gold : colors.bg.hover, borderColor: active ? brand.gold : colors.border.DEFAULT }]}>
-                <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: active ? "#fff" : colors.text.secondary }}>
+                <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: active ? light.text.inverse : colors.text.secondary }}>
                   {sem.label}
                 </Text>
               </TouchableOpacity>
@@ -229,7 +229,7 @@ function FeeSheet({ visible, onClose, onSave, initial, feeTypes, colors, editMod
             <Text variant="micro" color="muted">Students can pay this fee when active</Text>
           </View>
           <Switch value={form.is_active} onValueChange={(v) => set("is_active", v)}
-            trackColor={{ false: colors.border.DEFAULT, true: brand.blue }} thumbColor="#fff" />
+            trackColor={{ false: colors.border.DEFAULT, true: brand.blue }} thumbColor={light.text.inverse} />
         </View>
 
         {/* Save button */}
@@ -243,10 +243,10 @@ function FeeSheet({ visible, onClose, onSave, initial, feeTypes, colors, editMod
             marginTop: spacing[5], marginBottom: spacing[6],
           }]}
         >
-          {saving ? <ActivityIndicator color="#fff" size="small" /> : (
+          {saving ? <ActivityIndicator color={light.text.inverse} size="small" /> : (
             <>
-              <Icon name="action-save" size="sm" color="#fff" />
-              <Text style={{ color: "#fff", fontWeight: fontWeight.bold, fontSize: fontSize.md }}>
+              <Icon name="action-save" size="sm" color={light.text.inverse} />
+              <Text style={{ color: light.text.inverse, fontWeight: fontWeight.bold, fontSize: fontSize.md }}>
                 {editMode ? "Save Changes" : "Add Fee Item"}
               </Text>
             </>
@@ -424,8 +424,8 @@ export default function AdminFees() {
           </View>
           <TouchableOpacity onPress={() => { setEditTarget(null); setSheetOpen(true); }} activeOpacity={0.75}
             style={[s.addBtn, { backgroundColor: brand.blue }]}>
-            <Icon name="ui-add" size="sm" color="#fff" />
-            <Text style={{ color: "#fff", fontWeight: fontWeight.bold, fontSize: fontSize.sm }}>Add Fee</Text>
+            <Icon name="ui-add" size="sm" color={light.text.inverse} />
+            <Text style={{ color: light.text.inverse, fontWeight: fontWeight.bold, fontSize: fontSize.sm }}>Add Fee</Text>
           </TouchableOpacity>
         </View>
 
@@ -438,7 +438,7 @@ export default function AdminFees() {
                 return (
                   <TouchableOpacity key={t.key} onPress={() => setFilterTab(t.key)} activeOpacity={0.75}
                     style={[s.tab, { backgroundColor: active ? brand.blue : colors.bg.hover, borderColor: active ? brand.blue : colors.border.DEFAULT }]}>
-                    <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: active ? "#fff" : colors.text.secondary }}>
+                    <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: active ? light.text.inverse : colors.text.secondary }}>
                       {t.label}
                     </Text>
                   </TouchableOpacity>

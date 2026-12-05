@@ -40,7 +40,7 @@ import { AppShell }        from "@/components/layout";
 import { useTheme }        from "@/context/ThemeContext";
 import { useResponsive }   from "@/lib/responsive";
 import { useAutoLoad }     from "@/lib/useAutoLoad";
-import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
+import { brand, spacing, radius, fontSize, fontWeight, light } from "@/theme/tokens";
 import { layout }          from "@/styles/shared";
 import { PremiumSkeleton } from "@/components/premium/Kit";
 
@@ -201,8 +201,8 @@ function EditResultSheet({ visible, onClose, entry, onSave, colors, grading }: {
 
       <TouchableOpacity onPress={handleSave} disabled={saving} activeOpacity={0.75}
         style={[styles.saveBtn, { backgroundColor: brand.blue, marginTop: spacing[4] }]}>
-        {saving ? <ActivityIndicator color="#fff" size="small" /> : (
-          <Text style={{ color: "#fff", fontWeight: fontWeight.bold, fontSize: fontSize.md }}>Save Result</Text>
+        {saving ? <ActivityIndicator color={light.text.inverse} size="small" /> : (
+          <Text style={{ color: light.text.inverse, fontWeight: fontWeight.bold, fontSize: fontSize.md }}>Save Result</Text>
         )}
       </TouchableOpacity>
     </BottomSheet>
@@ -385,7 +385,7 @@ function CourseResultsSheet({ visible, onClose, course, db, grading, onRefresh, 
                     fontSize: fontSize.xs, fontWeight: fontWeight.black,
                     color: entry.grade === "A"
                       ? brand.emerald
-                      : entry.grade?.startsWith("F") ? "#ef4444" : brand.blue,
+                      : entry.grade?.startsWith("F") ? light.status.error : brand.blue,
                   }}>
                     {entry.grade || "—"}
                   </Text>
@@ -404,7 +404,7 @@ function CourseResultsSheet({ visible, onClose, course, db, grading, onRefresh, 
                   </TouchableOpacity>
                 )}
                 <TouchableOpacity onPress={() => deleteEntry(entry)} activeOpacity={0.7} style={styles.iconBtn}>
-                  <Icon name="ui-close" size="xs" color="#ef4444" />
+                  <Icon name="ui-close" size="xs" color={light.status.error} />
                 </TouchableOpacity>
               </View>
             </View>
@@ -429,7 +429,7 @@ function FilterChip({ label, active, onPress, colors }: { label: string; active:
   return (
     <TouchableOpacity onPress={onPress} activeOpacity={0.75}
       style={[styles.filterChip, { backgroundColor: active ? brand.blue : colors.bg.hover, borderColor: active ? brand.blue : colors.border.DEFAULT }]}>
-      <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: active ? "#fff" : colors.text.secondary }}>{label}</Text>
+      <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: active ? light.text.inverse : colors.text.secondary }}>{label}</Text>
     </TouchableOpacity>
   );
 }
@@ -736,10 +736,10 @@ export default function AdminResults() {
                     }]}
                   >
                     {bulkLoading === course.id
-                      ? <ActivityIndicator size="small" color={course.published ? "#ef4444" : brand.emerald} />
+                      ? <ActivityIndicator size="small" color={course.published ? light.status.error : brand.emerald} />
                       : <>
-                          <Icon name={course.published ? "status-error" : "status-success"} size="sm" color={course.published ? "#ef4444" : brand.emerald} />
-                          <Text style={{ fontSize: fontSize.xs, color: course.published ? "#ef4444" : brand.emerald, fontWeight: fontWeight.semibold }}>
+                          <Icon name={course.published ? "status-error" : "status-success"} size="sm" color={course.published ? light.status.error : brand.emerald} />
+                          <Text style={{ fontSize: fontSize.xs, color: course.published ? light.status.error : brand.emerald, fontWeight: fontWeight.semibold }}>
                             {course.published ? "Unpublish" : "Publish"}
                           </Text>
                         </>
@@ -759,8 +759,8 @@ export default function AdminResults() {
                     {bulkLoading === course.id + "L"
                       ? <ActivityIndicator size="small" color={brand.gold} />
                       : <>
-                          <Icon name={course.is_locked ? "status-unlocked" : "status-locked"} size="sm" color={course.is_locked ? brand.goldDark : "#ef4444"} />
-                          <Text style={{ fontSize: fontSize.xs, color: course.is_locked ? brand.goldDark : "#ef4444", fontWeight: fontWeight.semibold }}>
+                          <Icon name={course.is_locked ? "status-unlocked" : "status-locked"} size="sm" color={course.is_locked ? brand.goldDark : light.status.error} />
+                          <Text style={{ fontSize: fontSize.xs, color: course.is_locked ? brand.goldDark : light.status.error, fontWeight: fontWeight.semibold }}>
                             {course.is_locked ? "Unlock" : "Lock"}
                           </Text>
                         </>

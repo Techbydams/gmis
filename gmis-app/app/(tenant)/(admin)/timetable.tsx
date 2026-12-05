@@ -25,7 +25,7 @@ import { AppShell } from "@/components/layout";
 import { useTheme }      from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
 import { useAutoLoad }    from "@/lib/useAutoLoad";
-import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
+import { brand, spacing, radius, fontSize, fontWeight, light } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 import { PremiumSkeleton } from "@/components/premium/Kit";
 
@@ -331,7 +331,7 @@ export default function AdminTimetable() {
             onPress={() => { setEntryMode("single"); setShowForm(false); }}
             style={[styles.modeBtn, entryMode === "single" && { backgroundColor: brand.blue }]}
           >
-            <Text style={{ fontSize: fontSize.sm, fontWeight: fontWeight.semibold, color: entryMode === "single" ? "#fff" : colors.text.secondary }}>
+            <Text style={{ fontSize: fontSize.sm, fontWeight: fontWeight.semibold, color: entryMode === "single" ? light.text.inverse : colors.text.secondary }}>
               Single Entry
             </Text>
           </TouchableOpacity>
@@ -340,7 +340,7 @@ export default function AdminTimetable() {
             onPress={() => { setEntryMode("bulk"); setShowForm(false); }}
             style={[styles.modeBtn, entryMode === "bulk" && { backgroundColor: brand.blue }]}
           >
-            <Text style={{ fontSize: fontSize.sm, fontWeight: fontWeight.semibold, color: entryMode === "bulk" ? "#fff" : colors.text.secondary }}>
+            <Text style={{ fontSize: fontSize.sm, fontWeight: fontWeight.semibold, color: entryMode === "bulk" ? light.text.inverse : colors.text.secondary }}>
               Bulk Import
             </Text>
           </TouchableOpacity>
@@ -359,7 +359,7 @@ export default function AdminTimetable() {
                     activeOpacity={0.75}
                     style={[styles.dayTab, { backgroundColor: activeDay === d ? brand.blue : colors.bg.card, borderColor: activeDay === d ? brand.blue : colors.border.DEFAULT }]}
                   >
-                    <Text style={{ fontSize: fontSize.sm, fontWeight: activeDay === d ? fontWeight.bold : fontWeight.normal, color: activeDay === d ? "#fff" : colors.text.secondary }}>
+                    <Text style={{ fontSize: fontSize.sm, fontWeight: activeDay === d ? fontWeight.bold : fontWeight.normal, color: activeDay === d ? light.text.inverse : colors.text.secondary }}>
                       {DAY_LABELS[d]}
                     </Text>
                     {dayCounts[d] > 0 && (
@@ -442,7 +442,7 @@ export default function AdminTimetable() {
               <Card>
                 {dayEntries.map((e, i) => {
                   const course = courses.find((c) => c.id === e.course_id);
-                  const accent = [brand.blue, "#10b981", "#f59e0b", "#8b5cf6", "#ef4444"][i % 5];
+                  const accent = [brand.blue, light.status.success, light.status.warning, "#8b5cf6", light.status.error][i % 5];
                   return (
                     <View key={e.id} style={[styles.entryRow, { borderBottomWidth: i < dayEntries.length - 1 ? 1 : 0, borderBottomColor: colors.border.subtle }]}>
                       <View style={[styles.entryAccent, { backgroundColor: accent }]} />

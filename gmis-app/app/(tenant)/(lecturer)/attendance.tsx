@@ -29,7 +29,7 @@ import { useTheme }        from "@/context/ThemeContext";
 import { useResponsive }   from "@/lib/responsive";
 import { useAutoLoad }     from "@/lib/useAutoLoad";
 import { useTerminology }  from "@/hooks/useTerminology";
-import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
+import { brand, spacing, radius, fontSize, fontWeight, light } from "@/theme/tokens";
 import { layout }          from "@/styles/shared";
 import { PremiumSkeleton } from "@/components/premium/Kit";
 
@@ -300,9 +300,9 @@ export default function LecturerAttendance() {
               <Icon
                 name={t === "manual" ? "ui-check" : t === "qr" ? "content-qr" : "nav-results"}
                 size="sm"
-                color={activeTab === t ? "#fff" : colors.text.secondary}
+                color={activeTab === t ? light.text.inverse : colors.text.secondary}
               />
-              <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: activeTab === t ? "#fff" : colors.text.secondary }}>
+              <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: activeTab === t ? light.text.inverse : colors.text.secondary }}>
                 {t === "manual" ? "Manual" : t === "qr" ? "QR Code" : "History"}
               </Text>
             </TouchableOpacity>
@@ -324,7 +324,7 @@ export default function LecturerAttendance() {
                   onPress={() => { setHistoryCourse(c.id); loadHistory(c.id); }}
                   activeOpacity={0.75}
                   style={[styles.courseChip, { backgroundColor: historyCourse === c.id ? brand.blue : colors.bg.card, borderColor: historyCourse === c.id ? brand.blue : colors.border.DEFAULT }]}>
-                  <Text style={{ fontSize: fontSize.sm, fontWeight: fontWeight.semibold, color: historyCourse === c.id ? "#fff" : colors.text.primary }}>{c.course_code}</Text>
+                  <Text style={{ fontSize: fontSize.sm, fontWeight: fontWeight.semibold, color: historyCourse === c.id ? light.text.inverse : colors.text.primary }}>{c.course_code}</Text>
                 </TouchableOpacity>
               ))}
             </View>
@@ -366,7 +366,7 @@ export default function LecturerAttendance() {
                           {session.present.map((s, i) => (
                             <View key={s.id} style={[styles.liveRow, { borderBottomColor: colors.border.subtle, borderBottomWidth: i < session.present.length - 1 ? 1 : 0 }]}>
                               <View style={[styles.check, { backgroundColor: colors.status.success }]}>
-                                <Icon name="ui-check" size="xs" color="#fff" />
+                                <Icon name="ui-check" size="xs" color={light.text.inverse} />
                               </View>
                               <View style={layout.fill}>
                                 <Text variant="label" weight="semibold" color="primary">{s.first_name} {s.last_name}</Text>
@@ -395,7 +395,7 @@ export default function LecturerAttendance() {
               {courses.map((c) => (
                 <TouchableOpacity key={c.id} onPress={() => { setSelected(c.id); loadStudents(c.id); }} activeOpacity={0.75}
                   style={[styles.courseChip, { backgroundColor: selected === c.id ? brand.blue : colors.bg.card, borderColor: selected === c.id ? brand.blue : colors.border.DEFAULT }]}>
-                  <Text style={{ fontSize: fontSize.sm, fontWeight: fontWeight.semibold, color: selected === c.id ? "#fff" : colors.text.primary }}>{c.course_code}</Text>
+                  <Text style={{ fontSize: fontSize.sm, fontWeight: fontWeight.semibold, color: selected === c.id ? light.text.inverse : colors.text.primary }}>{c.course_code}</Text>
                 </TouchableOpacity>
               ))}
             </View>
@@ -406,7 +406,7 @@ export default function LecturerAttendance() {
                   <Text variant="label" weight="bold" color="primary">{presentCount}/{students.length} present</Text>
                   <TouchableOpacity onPress={saveAttendance} disabled={saving} activeOpacity={0.75}
                     style={[styles.saveBtn, { backgroundColor: saved ? colors.status.successBg : brand.blue }]}>
-                    <Text style={{ color: saved ? colors.status.success : "#fff", fontWeight: fontWeight.bold, fontSize: fontSize.sm }}>
+                    <Text style={{ color: saved ? colors.status.success : light.text.inverse, fontWeight: fontWeight.bold, fontSize: fontSize.sm }}>
                       {saving ? "Saving…" : saved ? "Saved ✓" : "Submit"}
                     </Text>
                   </TouchableOpacity>
@@ -417,7 +417,7 @@ export default function LecturerAttendance() {
                     <TouchableOpacity key={s.id} onPress={() => toggleAttendance(s.id)} activeOpacity={0.75}
                       style={[styles.studentRow, { borderBottomColor: colors.border.subtle, borderBottomWidth: i < students.length - 1 ? 1 : 0, backgroundColor: present ? colors.status.successBg : "transparent" }]}>
                       <View style={[styles.check, { backgroundColor: present ? colors.status.success : colors.border.DEFAULT }]}>
-                        {present && <Icon name="ui-check" size="xs" color="#fff" />}
+                        {present && <Icon name="ui-check" size="xs" color={light.text.inverse} />}
                       </View>
                       <View style={layout.fill}>
                         <Text variant="label" weight="semibold" color="primary">{s.first_name} {s.last_name}</Text>
@@ -445,7 +445,7 @@ export default function LecturerAttendance() {
                   onPress={() => { setQrCourse(c.id); setActiveQR(null); setQrPayload(""); setLiveAttended([]); stopPolling(); }}
                   activeOpacity={0.75}
                   style={[styles.courseChip, { backgroundColor: qrCourse === c.id ? brand.blue : colors.bg.card, borderColor: qrCourse === c.id ? brand.blue : colors.border.DEFAULT }]}>
-                  <Text style={{ fontSize: fontSize.sm, fontWeight: fontWeight.semibold, color: qrCourse === c.id ? "#fff" : colors.text.primary }}>{c.course_code}</Text>
+                  <Text style={{ fontSize: fontSize.sm, fontWeight: fontWeight.semibold, color: qrCourse === c.id ? light.text.inverse : colors.text.primary }}>{c.course_code}</Text>
                 </TouchableOpacity>
               ))}
             </View>
@@ -464,7 +464,7 @@ export default function LecturerAttendance() {
                   {activeQR && qrPayload ? (
                     <View style={{ alignItems: "center", gap: spacing[4] }}>
                       {/* QR code */}
-                      <View style={[styles.qrBox, { backgroundColor: "#fff", borderColor: colors.border.DEFAULT }]}>
+                      <View style={[styles.qrBox, { backgroundColor: light.text.inverse, borderColor: colors.border.DEFAULT }]}>
                         {QRCode ? (
                           <QRCode value={qrPayload} size={200} />
                         ) : (
@@ -516,10 +516,10 @@ export default function LecturerAttendance() {
                       </View>
                       <TouchableOpacity onPress={generateQR} disabled={qrLoading} activeOpacity={0.8}
                         style={[styles.generateBtn, { backgroundColor: brand.blue }]}>
-                        {qrLoading ? <Spinner size="sm" color="#fff" /> : (
+                        {qrLoading ? <Spinner size="sm" color={light.text.inverse} /> : (
                           <>
-                            <Icon name="content-qr" size="sm" color="#fff" />
-                            <Text style={{ color: "#fff", fontWeight: fontWeight.bold, fontSize: fontSize.sm }}>Generate QR Code</Text>
+                            <Icon name="content-qr" size="sm" color={light.text.inverse} />
+                            <Text style={{ color: light.text.inverse, fontWeight: fontWeight.bold, fontSize: fontSize.sm }}>Generate QR Code</Text>
                           </>
                         )}
                       </TouchableOpacity>
@@ -569,7 +569,7 @@ export default function LecturerAttendance() {
                       liveAttended.map((s, i) => (
                         <View key={s.id} style={[styles.liveRow, { borderBottomColor: colors.border.subtle, borderBottomWidth: i < liveAttended.length - 1 ? 1 : 0 }]}>
                           <View style={[styles.check, { backgroundColor: colors.status.success }]}>
-                            <Icon name="ui-check" size="xs" color="#fff" />
+                            <Icon name="ui-check" size="xs" color={light.text.inverse} />
                           </View>
                           <View style={layout.fill}>
                             <Text variant="label" weight="semibold" color="primary">{s.first_name} {s.last_name}</Text>

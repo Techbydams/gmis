@@ -43,7 +43,7 @@ import { useTheme }        from "@/context/ThemeContext";
 import { useResponsive }   from "@/lib/responsive";
 import { formatDate }      from "@/lib/helpers";
 import { useAutoLoad }     from "@/lib/useAutoLoad";
-import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
+import { brand, spacing, radius, fontSize, fontWeight, light } from "@/theme/tokens";
 import { layout }          from "@/styles/shared";
 import { Input }           from "@/components/ui/Input";
 import { SelectModal }     from "@/components/ui/SelectModal";
@@ -196,7 +196,7 @@ function SessionSheet({ visible, onClose, onSave, editing, colors, allowSingleYe
           <Text variant="label" weight="semibold" color="primary">Set as current session</Text>
           <Text variant="micro" color="muted">Makes this the active academic session</Text>
         </View>
-        <Switch value={isCurrent} onValueChange={setIsCurrent} trackColor={{ false: colors.border.DEFAULT, true: brand.blue }} thumbColor="#fff" />
+        <Switch value={isCurrent} onValueChange={setIsCurrent} trackColor={{ false: colors.border.DEFAULT, true: brand.blue }} thumbColor={light.text.inverse} />
       </View>
 
       <TouchableOpacity
@@ -206,8 +206,8 @@ function SessionSheet({ visible, onClose, onSave, editing, colors, allowSingleYe
         style={[styles.saveBtn, { backgroundColor: brand.blue, marginTop: spacing[5] }]}
       >
         {saving
-          ? <ActivityIndicator color="#fff" size="small" />
-          : <Text style={{ color: "#fff", fontWeight: fontWeight.bold, fontSize: fontSize.md }}>{editing ? "Update Session" : "Create Session"}</Text>
+          ? <ActivityIndicator color={light.text.inverse} size="small" />
+          : <Text style={{ color: light.text.inverse, fontWeight: fontWeight.bold, fontSize: fontSize.md }}>{editing ? "Update Session" : "Create Session"}</Text>
         }
       </TouchableOpacity>
     </BottomSheet>
@@ -299,7 +299,7 @@ function SemesterSheet({ visible, onClose, sessionId, onSave, editing, colors, p
               activeOpacity={0.75}
               style={[styles.chip, { backgroundColor: name === n ? brand.blue : colors.bg.hover, borderColor: name === n ? brand.blue : colors.border.DEFAULT }]}
             >
-              <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: name === n ? "#fff" : colors.text.secondary }}>{n}</Text>
+              <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: name === n ? light.text.inverse : colors.text.secondary }}>{n}</Text>
             </TouchableOpacity>
           ))}
         </View>
@@ -351,7 +351,7 @@ function SemesterSheet({ visible, onClose, sessionId, onSave, editing, colors, p
           <Text variant="label" weight="semibold" color="primary">Open for registration</Text>
           <Text variant="micro" color="muted">Students can register courses when open</Text>
         </View>
-        <Switch value={isOpen} onValueChange={setIsOpen} trackColor={{ false: colors.border.DEFAULT, true: brand.blue }} thumbColor="#fff" />
+        <Switch value={isOpen} onValueChange={setIsOpen} trackColor={{ false: colors.border.DEFAULT, true: brand.blue }} thumbColor={light.text.inverse} />
       </View>
 
       <View style={[layout.rowBetween, styles.toggleRow, { borderColor: colors.border.DEFAULT, marginTop: spacing[3] }]}>
@@ -359,7 +359,7 @@ function SemesterSheet({ visible, onClose, sessionId, onSave, editing, colors, p
           <Text variant="label" weight="semibold" color="primary">{`Set as current ${periodWord.toLowerCase()}`}</Text>
           <Text variant="micro" color="muted">Active semester shown to all users</Text>
         </View>
-        <Switch value={isCurrent} onValueChange={setIsCurrent} trackColor={{ false: colors.border.DEFAULT, true: brand.blue }} thumbColor="#fff" />
+        <Switch value={isCurrent} onValueChange={setIsCurrent} trackColor={{ false: colors.border.DEFAULT, true: brand.blue }} thumbColor={light.text.inverse} />
       </View>
 
       {phase2 && (
@@ -368,7 +368,7 @@ function SemesterSheet({ visible, onClose, sessionId, onSave, editing, colors, p
             <Text variant="label" weight="semibold" color="primary">Visible on calendars</Text>
             <Text variant="micro" color="muted">Hidden periods are only seen by administrators</Text>
           </View>
-          <Switch value={published} onValueChange={setPublished} trackColor={{ false: colors.border.DEFAULT, true: brand.blue }} thumbColor="#fff" />
+          <Switch value={published} onValueChange={setPublished} trackColor={{ false: colors.border.DEFAULT, true: brand.blue }} thumbColor={light.text.inverse} />
         </View>
       )}
 
@@ -377,7 +377,7 @@ function SemesterSheet({ visible, onClose, sessionId, onSave, editing, colors, p
         style={[styles.saveBtn, { backgroundColor: brand.blue, marginTop: spacing[5] }]}
       >
         {saving
-          ? <ActivityIndicator color="#fff" size="small" />
+          ? <ActivityIndicator color={light.text.inverse} size="small" />
           : <Text style={{ color: "#fff", fontWeight: fontWeight.bold, fontSize: fontSize.md }}>{editing ? `Update ${periodWord}` : `Add ${periodWord}`}</Text>
         }
       </TouchableOpacity>
@@ -671,8 +671,8 @@ export default function AdminSessions() {
             activeOpacity={0.75}
             style={[styles.addBtn, { backgroundColor: brand.blue }]}
           >
-            <Icon name="ui-add" size="sm" color="#fff" />
-            <Text style={{ color: "#fff", fontWeight: fontWeight.bold, fontSize: fontSize.sm }}>New Session</Text>
+            <Icon name="ui-add" size="sm" color={light.text.inverse} />
+            <Text style={{ color: light.text.inverse, fontWeight: fontWeight.bold, fontSize: fontSize.sm }}>New Session</Text>
           </TouchableOpacity>
         </View>
 
@@ -763,9 +763,9 @@ export default function AdminSessions() {
                               <TouchableOpacity
                                 onPress={() => toggleSemesterOpen(sem)}
                                 activeOpacity={0.75}
-                                style={[styles.toggleSemBtn, { backgroundColor: sem.is_open ? colors.status?.errorBg || "#fee2e2" : brand.blueAlpha10, borderColor: sem.is_open ? colors.status?.errorBorder || "#fca5a5" : brand.blueAlpha30 }]}
+                                style={[styles.toggleSemBtn, { backgroundColor: sem.is_open ? colors.status?.errorBg || light.status.errorBg : brand.blueAlpha10, borderColor: sem.is_open ? colors.status?.errorBorder || light.status.errorBorder : brand.blueAlpha30 }]}
                               >
-                                <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.bold, color: sem.is_open ? "#dc2626" : brand.blue }}>
+                                <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.bold, color: sem.is_open ? light.status.error : brand.blue }}>
                                   {sem.is_open ? "Close" : "Open"}
                                 </Text>
                               </TouchableOpacity>
@@ -807,10 +807,10 @@ export default function AdminSessions() {
                       <TouchableOpacity
                         onPress={() => deleteSession(session)}
                         activeOpacity={0.75}
-                        style={[styles.deleteBtn, { borderColor: colors.status?.errorBorder || "#fca5a5" }]}
+                        style={[styles.deleteBtn, { borderColor: colors.status?.errorBorder || light.status.errorBorder }]}
                       >
-                        <Icon name="ui-close" size="sm" color="#dc2626" />
-                        <Text style={{ fontSize: fontSize.sm, color: "#dc2626", fontWeight: fontWeight.semibold }}>Delete Session</Text>
+                        <Icon name="ui-close" size="sm" color={light.status.error} />
+                        <Text style={{ fontSize: fontSize.sm, color: light.status.error, fontWeight: fontWeight.semibold }}>Delete Session</Text>
                       </TouchableOpacity>
                     </View>
                   )}

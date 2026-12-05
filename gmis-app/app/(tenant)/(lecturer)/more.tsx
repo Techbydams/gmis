@@ -22,7 +22,7 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { AppShell }      from "@/components/layout";
 import { useTheme }      from "@/context/ThemeContext";
 import { ROUTE_FEATURE_MAP, isFeatureEnabledForTenant } from "@/lib/features";
-import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
+import { brand, spacing, radius, fontSize, fontWeight, light } from "@/theme/tokens";
 import { layout }        from "@/styles/shared";
 import { getInitials }   from "@/lib/helpers";
 
@@ -138,7 +138,7 @@ export default function LecturerMore() {
                 </View>
               )}
               <View style={[styles.editBadge, { backgroundColor: brand.blue }]}>
-                <Icon name="action-camera" size="xs" color="#fff" />
+                <Icon name="action-camera" size="xs" color={light.text.inverse} />
               </View>
             </TouchableOpacity>
             <View style={layout.fill}>

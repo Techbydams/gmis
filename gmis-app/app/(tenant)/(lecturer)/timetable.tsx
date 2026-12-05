@@ -19,7 +19,7 @@ import { Text, Card, EmptyState } from "@/components/ui";
 import { AppShell }        from "@/components/layout";
 import { useTheme }        from "@/context/ThemeContext";
 import { useResponsive }   from "@/lib/responsive";
-import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
+import { brand, spacing, radius, fontSize, fontWeight, light } from "@/theme/tokens";
 import { layout }          from "@/styles/shared";
 import { PremiumSkeleton } from "@/components/premium/Kit";
 
@@ -113,7 +113,7 @@ export default function LecturerTimetable() {
                         borderColor: isActive ? brand.blue : isToday ? brand.gold : colors.border.DEFAULT,
                         borderWidth: isToday && !isActive ? 2 : 1,
                       }]}>
-                      <Text style={{ fontSize: fontSize.sm, fontWeight: isToday ? fontWeight.black : fontWeight.semibold, color: isActive ? "#fff" : isToday ? brand.gold : colors.text.secondary }}>
+                      <Text style={{ fontSize: fontSize.sm, fontWeight: isToday ? fontWeight.black : fontWeight.semibold, color: isActive ? light.text.inverse : isToday ? brand.gold : colors.text.secondary }}>
                         {DAY_SHORT[i]}
                       </Text>
                       {isToday && !isActive && (

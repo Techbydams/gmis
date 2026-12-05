@@ -34,7 +34,7 @@ import { BottomSheet }     from "@/components/ui/BottomSheet";
 import { AppShell }        from "@/components/layout";
 import { useTheme }        from "@/context/ThemeContext";
 import { useResponsive }   from "@/lib/responsive";
-import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
+import { brand, spacing, radius, fontSize, fontWeight, light } from "@/theme/tokens";
 import { layout }          from "@/styles/shared";
 import { PremiumSkeleton } from "@/components/premium/Kit";
 
@@ -119,7 +119,7 @@ const GATEWAY_CATALOGUE = [
     key: "custom",
     name: "Custom Gateway",
     description: "Use any custom payment provider with your own integration.",
-    color: "#6b7280",
+    color: light.text.muted,
     fields: [
       { key: "gateway_name", label: "Gateway Name", placeholder: "e.g. MyPay",  secret: false },
       { key: "api_key",      label: "API Key",       placeholder: "…",          secret: true  },
@@ -228,13 +228,13 @@ function GatewaySheet({ visible, onClose, gatewayKey, config, onSave, colors }: 
           <Text variant="label" weight="semibold" color="primary">Test / Sandbox mode</Text>
           <Text variant="micro" color="muted">Disable when ready to go live. Live mode processes real payments.</Text>
         </View>
-        <Switch value={testMode} onValueChange={setTestMode} trackColor={{ false: "#ef4444", true: brand.blue }} thumbColor="#fff" />
+        <Switch value={testMode} onValueChange={setTestMode} trackColor={{ false: light.status.error, true: brand.blue }} thumbColor={light.text.inverse} />
       </View>
 
       {!testMode && (
         <View style={[styles.warningBanner, { backgroundColor: "rgba(239,68,68,0.10)", borderColor: "rgba(239,68,68,0.30)" }]}>
-          <Icon name="status-warning" size="sm" color="#dc2626" />
-          <Text style={{ flex: 1, fontSize: fontSize.xs, color: "#dc2626" }}>
+          <Icon name="status-warning" size="sm" color={light.status.error} />
+          <Text style={{ flex: 1, fontSize: fontSize.xs, color: light.status.error }}>
             Live mode is active. Real money will be charged. Ensure credentials are correct.
           </Text>
         </View>
@@ -242,8 +242,8 @@ function GatewaySheet({ visible, onClose, gatewayKey, config, onSave, colors }: 
 
       <TouchableOpacity onPress={handleSave} disabled={saving} activeOpacity={0.75} style={[styles.saveBtn, { backgroundColor: catalogue.color, marginTop: spacing[5] }]}>
         {saving
-          ? <ActivityIndicator color="#fff" size="small" />
-          : <Text style={{ color: "#fff", fontWeight: fontWeight.bold, fontSize: fontSize.md }}>Save Gateway Settings</Text>
+          ? <ActivityIndicator color={light.text.inverse} size="small" />
+          : <Text style={{ color: light.text.inverse, fontWeight: fontWeight.bold, fontSize: fontSize.md }}>Save Gateway Settings</Text>
         }
       </TouchableOpacity>
     </BottomSheet>
@@ -417,7 +417,7 @@ export default function AdminPaymentGateway() {
                         value={isEnabled}
                         onValueChange={() => toggleGateway(catalogue.key)}
                         trackColor={{ false: colors.border.DEFAULT, true: catalogue.color }}
-                        thumbColor="#fff"
+                        thumbColor={light.text.inverse}
                       />
                   }
                 </View>

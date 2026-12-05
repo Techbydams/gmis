@@ -24,7 +24,7 @@ import { AppShell }        from "@/components/layout";
 import { useTheme }        from "@/context/ThemeContext";
 import { useResponsive }   from "@/lib/responsive";
 import { useToast }        from "@/components/ui/Toast";
-import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
+import { brand, spacing, radius, fontSize, fontWeight, light } from "@/theme/tokens";
 import { layout }          from "@/styles/shared";
 import { PremiumSkeleton } from "@/components/premium/Kit";
 
@@ -218,17 +218,17 @@ export default function AdminApprovals() {
                 borderColor:     activeTab === tab ? brand.gold : colors.border.DEFAULT,
               }]}
             >
-              <Text style={{ fontSize: fontSize.sm, fontWeight: activeTab === tab ? fontWeight.bold : fontWeight.normal, color: activeTab === tab ? "#fff" : colors.text.secondary }}>
+              <Text style={{ fontSize: fontSize.sm, fontWeight: activeTab === tab ? fontWeight.bold : fontWeight.normal, color: activeTab === tab ? light.text.inverse : colors.text.secondary }}>
                 {tab === "students" ? "Students" : "Course Edits"}
               </Text>
               {tab === "students" && students.length > 0 && (
                 <View style={[styles.badge, { backgroundColor: activeTab === tab ? "rgba(255,255,255,0.3)" : brand.goldAlpha15 }]}>
-                  <Text style={{ fontSize: fontSize["2xs"], color: activeTab === tab ? "#fff" : brand.gold, fontWeight: fontWeight.bold }}>{students.length}</Text>
+                  <Text style={{ fontSize: fontSize["2xs"], color: activeTab === tab ? light.text.inverse : brand.gold, fontWeight: fontWeight.bold }}>{students.length}</Text>
                 </View>
               )}
               {tab === "course-edits" && editRequests.length > 0 && (
                 <View style={[styles.badge, { backgroundColor: activeTab === tab ? "rgba(255,255,255,0.3)" : brand.blueAlpha10 }]}>
-                  <Text style={{ fontSize: fontSize["2xs"], color: activeTab === tab ? "#fff" : brand.blue, fontWeight: fontWeight.bold }}>{editRequests.length}</Text>
+                  <Text style={{ fontSize: fontSize["2xs"], color: activeTab === tab ? light.text.inverse : brand.blue, fontWeight: fontWeight.bold }}>{editRequests.length}</Text>
                 </View>
               )}
             </TouchableOpacity>

@@ -35,7 +35,7 @@ import { Spinner }         from "@/components/ui/Spinner";
 import { AppShell }        from "@/components/layout";
 import { useTheme }        from "@/context/ThemeContext";
 import { useResponsive }   from "@/lib/responsive";
-import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
+import { brand, spacing, radius, fontSize, fontWeight, light } from "@/theme/tokens";
 import { layout }          from "@/styles/shared";
 
 // ── Template definitions ───────────────────────────────────
@@ -283,8 +283,8 @@ export default function AdminBulkImport() {
                 borderColor:     activeType === t.key ? t.color : colors.border.DEFAULT,
               }]}
             >
-              <Icon name={t.icon} size="sm" color={activeType === t.key ? "#fff" : colors.text.secondary} />
-              <Text style={{ fontSize: fontSize.sm, fontWeight: fontWeight.semibold, color: activeType === t.key ? "#fff" : colors.text.secondary }}>{t.label}</Text>
+              <Icon name={t.icon} size="sm" color={activeType === t.key ? light.text.inverse : colors.text.secondary} />
+              <Text style={{ fontSize: fontSize.sm, fontWeight: fontWeight.semibold, color: activeType === t.key ? light.text.inverse : colors.text.secondary }}>{t.label}</Text>
             </TouchableOpacity>
           ))}
         </View>
@@ -344,8 +344,8 @@ export default function AdminBulkImport() {
               activeOpacity={0.75}
               style={[styles.parseBtn, { backgroundColor: template.color, flex: 2 }]}
             >
-              <Icon name="ui-check" size="sm" color="#fff" />
-              <Text style={{ color: "#fff", fontWeight: fontWeight.bold, fontSize: fontSize.sm }}>Preview Data</Text>
+              <Icon name="ui-check" size="sm" color={light.text.inverse} />
+              <Text style={{ color: light.text.inverse, fontWeight: fontWeight.bold, fontSize: fontSize.sm }}>Preview Data</Text>
             </TouchableOpacity>
           </View>
         </Card>
@@ -366,7 +366,7 @@ export default function AdminBulkImport() {
               <View style={[styles.errorBox, { backgroundColor: "rgba(239,68,68,0.08)", borderColor: "rgba(239,68,68,0.25)", marginTop: spacing[3] }]}>
                 <Text variant="caption" weight="semibold" color="primary" style={{ marginBottom: spacing[2] }}>Parse Errors</Text>
                 {parsed.errors.map((e, i) => (
-                  <Text key={i} variant="micro" style={{ color: "#ef4444" }}>{e}</Text>
+                  <Text key={i} variant="micro" style={{ color: light.status.error }}>{e}</Text>
                 ))}
               </View>
             )}
@@ -411,8 +411,8 @@ export default function AdminBulkImport() {
                 style={[styles.importBtn, { backgroundColor: template.color, marginTop: spacing[4] }]}
               >
                 {importing
-                  ? <><ActivityIndicator color="#fff" size="small" /><Text style={{ color: "#fff", fontWeight: fontWeight.bold, fontSize: fontSize.md }}>Importing...</Text></>
-                  : <><Icon name="ui-add" size="sm" color="#fff" /><Text style={{ color: "#fff", fontWeight: fontWeight.bold, fontSize: fontSize.md }}>Import {parsed.rows.length} {template.label}</Text></>
+                  ? <><ActivityIndicator color={light.text.inverse} size="small" /><Text style={{ color: light.text.inverse, fontWeight: fontWeight.bold, fontSize: fontSize.md }}>Importing...</Text></>
+                  : <><Icon name="ui-add" size="sm" color={light.text.inverse} /><Text style={{ color: light.text.inverse, fontWeight: fontWeight.bold, fontSize: fontSize.md }}>Import {parsed.rows.length} {template.label}</Text></>
                 }
               </TouchableOpacity>
             )}
@@ -430,15 +430,15 @@ export default function AdminBulkImport() {
               </View>
               {importResult.failed > 0 && (
                 <View style={[styles.resultStat, { backgroundColor: "rgba(239,68,68,0.12)" }]}>
-                  <Text style={{ fontSize: 24, fontWeight: fontWeight.black, color: "#ef4444" }}>{importResult.failed}</Text>
-                  <Text style={{ fontSize: fontSize.xs, color: "#ef4444" }}>Failed</Text>
+                  <Text style={{ fontSize: 24, fontWeight: fontWeight.black, color: light.status.error }}>{importResult.failed}</Text>
+                  <Text style={{ fontSize: fontSize.xs, color: light.status.error }}>Failed</Text>
                 </View>
               )}
             </View>
             {importResult.errors.length > 0 && (
               <View style={[styles.errorBox, { backgroundColor: "rgba(239,68,68,0.08)", borderColor: "rgba(239,68,68,0.25)", marginTop: spacing[3] }]}>
                 {importResult.errors.map((e, i) => (
-                  <Text key={i} variant="micro" style={{ color: "#ef4444" }}>{e}</Text>
+                  <Text key={i} variant="micro" style={{ color: light.status.error }}>{e}</Text>
                 ))}
               </View>
             )}

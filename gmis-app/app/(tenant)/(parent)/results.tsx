@@ -20,7 +20,7 @@ import { Icon } from "@/components/ui/Icon";
 import { AppShell } from "@/components/layout";
 import { useTheme }      from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
-import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
+import { brand, spacing, radius, fontSize, fontWeight, light } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 import { PremiumSkeleton } from "@/components/premium/Kit";
 
@@ -147,7 +147,7 @@ export default function ParentResults() {
                     {terms.map((t) => (
                       <TouchableOpacity key={t} onPress={() => setActiveTerm(t)} activeOpacity={0.75}
                         style={[styles.termChip, { backgroundColor: activeTerm === t ? brand.blue : colors.bg.card, borderColor: activeTerm === t ? brand.blue : colors.border.DEFAULT }]}>
-                        <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: activeTerm === t ? "#fff" : colors.text.secondary }}>{t}</Text>
+                        <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: activeTerm === t ? light.text.inverse : colors.text.secondary }}>{t}</Text>
                       </TouchableOpacity>
                     ))}
                   </View>

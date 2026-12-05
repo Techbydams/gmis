@@ -26,7 +26,7 @@ import { Icon } from "@/components/ui/Icon";
 import { AppShell } from "@/components/layout";
 import { useTheme }      from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
-import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
+import { brand, spacing, radius, fontSize, fontWeight, light } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 import { PremiumSkeleton } from "@/components/premium/Kit";
 
@@ -313,7 +313,7 @@ export default function AdminAcademicSetup() {
                 activeOpacity={0.75}
                 style={[styles.tab, { backgroundColor: tab === id ? brand.blue : colors.bg.card, borderColor: tab === id ? brand.blue : colors.border.DEFAULT }]}
               >
-                <Text style={{ fontSize: fontSize.sm, fontWeight: tab === id ? fontWeight.bold : fontWeight.normal, color: tab === id ? "#fff" : colors.text.secondary }}>
+                <Text style={{ fontSize: fontSize.sm, fontWeight: tab === id ? fontWeight.bold : fontWeight.normal, color: tab === id ? light.text.inverse : colors.text.secondary }}>
                   {label}
                 </Text>
               </TouchableOpacity>
@@ -370,7 +370,7 @@ export default function AdminAcademicSetup() {
                 {/* General course toggle — hides department selector when enabled */}
                 <TouchableOpacity onPress={() => { setF("is_general", !form.is_general); if (!form.is_general) setF("department_id", null); }} style={[layout.row, { gap: spacing[2], marginBottom: spacing[3] }]} activeOpacity={0.7}>
                   <View style={[{ width: spacing[5], height: spacing[5], borderRadius: radius.sm, borderWidth: 2, alignItems: "center", justifyContent: "center", borderColor: form.is_general ? brand.gold : colors.border.strong, backgroundColor: form.is_general ? brand.gold : "transparent" }]}>
-                    {form.is_general && <Icon name="ui-check" size="xs" color="#fff" />}
+                    {form.is_general && <Icon name="ui-check" size="xs" color={light.text.inverse} />}
                   </View>
                   <View>
                     <Text variant="caption" color="secondary">General course (shared across all departments)</Text>
@@ -383,7 +383,7 @@ export default function AdminAcademicSetup() {
                 <SelectModal label="Assign lecturer" placeholder="Unassigned" value={form.lecturer_id || ""} options={lecturerOptions} onChange={(v) => setF("lecturer_id", v)} />
                 <TouchableOpacity onPress={() => setF("is_elective", !form.is_elective)} style={[layout.row, { gap: spacing[2], marginBottom: spacing[4] }]} activeOpacity={0.7}>
                   <View style={[{ width: spacing[5], height: spacing[5], borderRadius: radius.sm, borderWidth: 2, alignItems: "center", justifyContent: "center", borderColor: form.is_elective ? brand.blue : colors.border.strong, backgroundColor: form.is_elective ? brand.blue : "transparent" }]}>
-                    {form.is_elective && <Icon name="ui-check" size="xs" color="#fff" />}
+                    {form.is_elective && <Icon name="ui-check" size="xs" color={light.text.inverse} />}
                   </View>
                   <Text variant="caption" color="secondary">Elective course</Text>
                 </TouchableOpacity>
@@ -586,8 +586,8 @@ function ItemRow({ left, onEdit, onDelete, isLast, colors }: { left: React.React
 function StatusDot({ active }: { active: boolean }) {
   return (
     <View style={[layout.row, { gap: 4 }]}>
-      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: active ? "#4ade80" : "#f87171" }} />
-      <Text style={{ fontSize: fontSize["2xs"], color: active ? "#4ade80" : "#f87171", fontWeight: fontWeight.semibold }}>
+      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: active ? light.status.success : light.status.error }} />
+      <Text style={{ fontSize: fontSize["2xs"], color: active ? light.status.success : light.status.error, fontWeight: fontWeight.semibold }}>
         {active ? "Active" : "Off"}
       </Text>
     </View>

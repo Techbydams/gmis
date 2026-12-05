@@ -21,7 +21,7 @@ import { Icon } from "@/components/ui/Icon";
 import { AppShell } from "@/components/layout";
 import { useTheme }      from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
-import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
+import { brand, spacing, radius, fontSize, fontWeight, light } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 import { PremiumSkeleton } from "@/components/premium/Kit";
 
@@ -128,7 +128,7 @@ export default function ParentPayments() {
                   return (
                     <View key={fee.id} style={[styles.feeRow, { borderBottomColor: colors.border.subtle, borderBottomWidth: i < fees.length - 1 ? 1 : 0 }]}>
                       <View style={[styles.statusDot, { backgroundColor: paid ? colors.status.success : colors.border.DEFAULT }]}>
-                        {paid && <Icon name="ui-check" size="xs" color="#fff" />}
+                        {paid && <Icon name="ui-check" size="xs" color={light.text.inverse} />}
                       </View>
                       <View style={layout.fill}>
                         <Text variant="label" weight="semibold" color="primary">{fee.name || fee.fee_types?.name || "Fee Item"}</Text>

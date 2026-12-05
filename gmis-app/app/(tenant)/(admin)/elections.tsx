@@ -25,7 +25,7 @@ import { Icon } from "@/components/ui/Icon";
 import { AppShell } from "@/components/layout";
 import { useTheme }      from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
-import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
+import { brand, spacing, radius, fontSize, fontWeight, light } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 import { PremiumSkeleton } from "@/components/premium/Kit";
 
@@ -446,8 +446,8 @@ export default function AdminElections() {
         {/* Stats */}
         <View style={[layout.row, { gap: spacing[3] }]}>
           {[
-            { label: "Active",  count: elections.filter((e) => e.status === "active").length,  color: "#4ade80" },
-            { label: "Draft",   count: elections.filter((e) => e.status === "draft").length,   color: "#fbbf24" },
+            { label: "Active",  count: elections.filter((e) => e.status === "active").length,  color: light.status.success },
+            { label: "Draft",   count: elections.filter((e) => e.status === "draft").length,   color: light.status.warning },
             { label: "Closed",  count: elections.filter((e) => e.status === "closed").length,  color: colors.text.muted },
           ].map(({ label, count, color }) => (
             <Card key={label} style={[layout.fill, { alignItems: "center", padding: spacing[3] }]}>
@@ -485,7 +485,7 @@ export default function AdminElections() {
 
             <TouchableOpacity onPress={() => setEF("nomination_open", !eForm.nomination_open)} style={[layout.row, { gap: spacing[2], marginBottom: spacing[4] }]} activeOpacity={0.7}>
               <View style={[{ width: spacing[5], height: spacing[5], borderRadius: radius.sm, borderWidth: 2, alignItems: "center", justifyContent: "center", borderColor: eForm.nomination_open ? brand.blue : colors.border.strong, backgroundColor: eForm.nomination_open ? brand.blue : "transparent" }]}>
-                {eForm.nomination_open && <Icon name="ui-check" size="xs" color="#fff" />}
+                {eForm.nomination_open && <Icon name="ui-check" size="xs" color={light.text.inverse} />}
               </View>
               <Text variant="caption" color="secondary">Nominations are open</Text>
             </TouchableOpacity>

@@ -18,7 +18,7 @@ import { Icon } from "@/components/ui/Icon";
 import { AppShell } from "@/components/layout";
 import { useTheme }      from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
-import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
+import { brand, spacing, radius, fontSize, fontWeight, light } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 import { PremiumSkeleton } from "@/components/premium/Kit";
 
@@ -32,10 +32,10 @@ interface CalEvent {
 }
 
 const EVENT_COLORS: Record<string, string> = {
-  exam:       "#ef4444",
-  holiday:    "#10b981",
-  resumption: "#3b82f6",
-  deadline:   "#f59e0b",
+  exam:       light.status.error,
+  holiday:    light.status.success,
+  resumption: brand.blue,
+  deadline:   light.status.warning,
   default:    "#8b5cf6",
 };
 

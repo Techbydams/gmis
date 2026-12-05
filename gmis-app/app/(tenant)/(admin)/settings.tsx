@@ -17,7 +17,7 @@ import { useToast }        from "@/components/ui/Toast";
 import { AppShell }        from "@/components/layout";
 import { useTheme }        from "@/context/ThemeContext";
 import { useResponsive }   from "@/lib/responsive";
-import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
+import { brand, spacing, radius, fontSize, fontWeight, light } from "@/theme/tokens";
 import { layout }          from "@/styles/shared";
 import { getInitials }     from "@/lib/helpers";
 import { useAutoLoad }     from "@/lib/useAutoLoad";
@@ -193,7 +193,7 @@ export default function AdminSettings() {
                 </View>
               )}
               <View style={[styles.editBadge, { backgroundColor: brand.blue }]}>
-                <Icon name="action-camera" size="xs" color="#fff" />
+                <Icon name="action-camera" size="xs" color={light.text.inverse} />
               </View>
             </TouchableOpacity>
             <View style={layout.fill}>
@@ -259,9 +259,9 @@ export default function AdminSettings() {
             style={[styles.saveKeyBtn, { backgroundColor: paystackSaving ? colors.bg.hover : brand.blue }]}
           >
             {paystackSaving ? (
-              <ActivityIndicator size="small" color="#fff" />
+              <ActivityIndicator size="small" color={light.text.inverse} />
             ) : (
-              <Text style={{ color: "#fff", fontWeight: fontWeight.bold, fontSize: fontSize.sm }}>Save Key</Text>
+              <Text style={{ color: light.text.inverse, fontWeight: fontWeight.bold, fontSize: fontSize.sm }}>Save Key</Text>
             )}
           </TouchableOpacity>
         </Card>
@@ -290,7 +290,7 @@ export default function AdminSettings() {
                     disabled={!f.platformAllowed}
                     onValueChange={(v) => toggleCampusModule(f.key, v)}
                     trackColor={{ false: colors.border.DEFAULT, true: brand.blue }}
-                    thumbColor="#fff"
+                    thumbColor={light.text.inverse}
                   />
                 </View>
               );

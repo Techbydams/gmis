@@ -35,7 +35,7 @@ import { useTheme }        from "@/context/ThemeContext";
 import { useResponsive }   from "@/lib/responsive";
 import { getInitials }     from "@/lib/helpers";
 import { useAutoLoad }     from "@/lib/useAutoLoad";
-import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
+import { brand, spacing, radius, fontSize, fontWeight, light } from "@/theme/tokens";
 import { layout }          from "@/styles/shared";
 import { PremiumSkeleton } from "@/components/premium/Kit";
 
@@ -127,7 +127,7 @@ function AddStudentSheet({ visible, onClose, depts, onSave, colors }: {
           {LEVELS.map((l) => (
             <TouchableOpacity key={l} onPress={() => setLevel(l)} activeOpacity={0.75}
               style={[styles.chip, { backgroundColor: level === l ? brand.blue : colors.bg.hover, borderColor: level === l ? brand.blue : colors.border.DEFAULT }]}>
-              <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: level === l ? "#fff" : colors.text.secondary }}>{l}L</Text>
+              <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: level === l ? light.text.inverse : colors.text.secondary }}>{l}L</Text>
             </TouchableOpacity>
           ))}
         </View>
@@ -142,7 +142,7 @@ function AddStudentSheet({ visible, onClose, depts, onSave, colors }: {
               {[{ id: "", name: "None" }, ...depts].map((d) => (
                 <TouchableOpacity key={d.id} onPress={() => setDeptId(d.id)} activeOpacity={0.75}
                   style={[styles.chip, { backgroundColor: deptId === d.id ? brand.blue : colors.bg.hover, borderColor: deptId === d.id ? brand.blue : colors.border.DEFAULT }]}>
-                  <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: deptId === d.id ? "#fff" : colors.text.secondary }}>{d.name}</Text>
+                  <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: deptId === d.id ? light.text.inverse : colors.text.secondary }}>{d.name}</Text>
                 </TouchableOpacity>
               ))}
             </View>
@@ -157,8 +157,8 @@ function AddStudentSheet({ visible, onClose, depts, onSave, colors }: {
         style={[styles.saveBtn, { backgroundColor: !firstName.trim() || !matric.trim() || !email.trim() ? colors.bg.hover : brand.blue }]}
       >
         {saving
-          ? <ActivityIndicator color="#fff" size="small" />
-          : <Text style={{ color: "#fff", fontWeight: fontWeight.bold, fontSize: fontSize.md }}>Add Student</Text>
+          ? <ActivityIndicator color={light.text.inverse} size="small" />
+          : <Text style={{ color: light.text.inverse, fontWeight: fontWeight.bold, fontSize: fontSize.md }}>Add Student</Text>
         }
       </TouchableOpacity>
     </BottomSheet>
@@ -284,7 +284,7 @@ export default function AdminStudents() {
               activeOpacity={0.75}
               style={[styles.iconActionBtn, { backgroundColor: brand.blue }]}
             >
-              <Icon name="ui-add" size="sm" color="#fff" />
+              <Icon name="ui-add" size="sm" color={light.text.inverse} />
             </TouchableOpacity>
             <TouchableOpacity
               onPress={() => router.push("/(tenant)/(admin)/bulk-import" as any)}
@@ -305,14 +305,14 @@ export default function AdminStudents() {
           {STATUS_FILTERS.map((f) => (
             <TouchableOpacity key={f.key} onPress={() => setStatusFilter(f.key)} activeOpacity={0.75}
               style={[styles.filterChip, { backgroundColor: statusFilter === f.key ? brand.blue : colors.bg.hover, borderColor: statusFilter === f.key ? brand.blue : colors.border.DEFAULT }]}>
-              <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: statusFilter === f.key ? "#fff" : colors.text.secondary }}>{f.label}</Text>
+              <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: statusFilter === f.key ? light.text.inverse : colors.text.secondary }}>{f.label}</Text>
             </TouchableOpacity>
           ))}
           <View style={[styles.divider, { backgroundColor: colors.border.DEFAULT }]} />
           {levelChips.map((l) => (
             <TouchableOpacity key={l.key} onPress={() => setLevelFilter(l.key)} activeOpacity={0.75}
               style={[styles.filterChip, { backgroundColor: levelFilter === l.key ? brand.indigo : colors.bg.hover, borderColor: levelFilter === l.key ? brand.indigo : colors.border.DEFAULT }]}>
-              <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: levelFilter === l.key ? "#fff" : colors.text.secondary }}>{l.label}</Text>
+              <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: levelFilter === l.key ? light.text.inverse : colors.text.secondary }}>{l.label}</Text>
             </TouchableOpacity>
           ))}
         </ScrollView>

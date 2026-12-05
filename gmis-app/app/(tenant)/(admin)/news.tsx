@@ -38,7 +38,7 @@ import { useTheme }        from "@/context/ThemeContext";
 import { useResponsive }   from "@/lib/responsive";
 import { timeAgo }         from "@/lib/helpers";
 import { useAutoLoad }     from "@/lib/useAutoLoad";
-import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
+import { brand, spacing, radius, fontSize, fontWeight, light } from "@/theme/tokens";
 import { layout, platformShadow } from "@/styles/shared";
 import { PremiumSkeleton } from "@/components/premium/Kit";
 
@@ -57,11 +57,11 @@ interface Announcement {
 }
 
 const TYPE_OPTIONS: { key: AnnouncementType; label: string; color: string; icon: IconName }[] = [
-  { key: "announcement", label: "Announcement", color: "#2d6cff", icon: "nav-news"       },
-  { key: "general",      label: "General",      color: "#6b7280", icon: "academic-exam"  },
-  { key: "result",       label: "Result",       color: "#10b981", icon: "nav-results"    },
+  { key: "announcement", label: "Announcement", color: brand.blue, icon: "nav-news"       },
+  { key: "general",      label: "General",      color: light.text.muted, icon: "academic-exam"  },
+  { key: "result",       label: "Result",       color: light.status.success, icon: "nav-results"    },
   { key: "payment",      label: "Payment",      color: "#f0b429", icon: "nav-payments"   },
-  { key: "alert",        label: "Alert",        color: "#ef4444", icon: "status-warning" },
+  { key: "alert",        label: "Alert",        color: light.status.error, icon: "status-warning" },
 ];
 
 const TYPE_VARIANT_MAP: Record<AnnouncementType, "blue" | "green" | "amber" | "red" | "gray"> = {
@@ -208,8 +208,8 @@ function ComposeSheet({ visible, onClose, onPost, colors }: ComposeSheetProps) {
                 },
               ]}
             >
-              <Icon name={t.icon} size="xs" color={type === t.key ? "#fff" : t.color} />
-              <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: type === t.key ? "#fff" : colors.text.secondary }}>
+              <Icon name={t.icon} size="xs" color={type === t.key ? light.text.inverse : t.color} />
+              <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: type === t.key ? light.text.inverse : colors.text.secondary }}>
                 {t.label}
               </Text>
             </TouchableOpacity>
@@ -304,7 +304,7 @@ function ComposeSheet({ visible, onClose, onPost, colors }: ComposeSheetProps) {
           value={notifyStudents}
           onValueChange={setNotifyStudents}
           trackColor={{ false: colors.border.DEFAULT, true: brand.blue }}
-          thumbColor="#fff"
+          thumbColor={light.text.inverse}
         />
       </View>
 
@@ -322,11 +322,11 @@ function ComposeSheet({ visible, onClose, onPost, colors }: ComposeSheetProps) {
         ]}
       >
         {posting ? (
-          <ActivityIndicator color="#fff" size="small" />
+          <ActivityIndicator color={light.text.inverse} size="small" />
         ) : (
           <>
-            <Icon name="ui-add" size="sm" color="#fff" />
-            <Text style={{ color: "#fff", fontWeight: fontWeight.bold, fontSize: fontSize.md }}>Post Announcement</Text>
+            <Icon name="ui-add" size="sm" color={light.text.inverse} />
+            <Text style={{ color: light.text.inverse, fontWeight: fontWeight.bold, fontSize: fontSize.md }}>Post Announcement</Text>
           </>
         )}
       </TouchableOpacity>
@@ -490,8 +490,8 @@ export default function AdminNews() {
             activeOpacity={0.75}
             style={[styles.newBtn, { backgroundColor: brand.blue }]}
           >
-            <Icon name="ui-add" size="sm" color="#fff" />
-            <Text style={{ color: "#fff", fontWeight: fontWeight.bold, fontSize: fontSize.sm }}>New Post</Text>
+            <Icon name="ui-add" size="sm" color={light.text.inverse} />
+            <Text style={{ color: light.text.inverse, fontWeight: fontWeight.bold, fontSize: fontSize.sm }}>New Post</Text>
           </TouchableOpacity>
         </View>
 
@@ -515,7 +515,7 @@ export default function AdminNews() {
                       },
                     ]}
                   >
-                    <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: active ? "#fff" : colors.text.secondary }}>
+                    <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: active ? light.text.inverse : colors.text.secondary }}>
                       {f.label}
                     </Text>
                   </TouchableOpacity>

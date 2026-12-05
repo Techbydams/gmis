@@ -234,7 +234,8 @@ export default function FindSchool() {
     >
       <AuthBackdrop />
       <KeyboardAvoidingView
-        style={layout.fill}
+        // Own layer above the backdrop video (iOS Safari draws the video on top otherwise).
+        style={[layout.fill, Platform.OS === "web" && ({ position: "relative", zIndex: 1, transform: "translateZ(0)" } as any)]}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 20}
       >

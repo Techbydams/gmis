@@ -52,13 +52,19 @@ export function Hero3D() {
     let disposed = false;
     let cleanup = () => {};
 
+    // Phones and low-memory devices get the light CSS fallback: WebGL here made
+    // iOS Safari slow to load and, under memory pressure, reload the page mid-scroll.
+    const small = window.matchMedia("(max-width: 820px), (pointer: coarse)").matches;
+    const lowMem = ((navigator as any).deviceMemory ?? 8) <= 4;
+    if (small || lowMem) { setFailed(true); return; }
+
     (async () => {
       try {
         const { THREE, RoundedBoxGeometry, RoomEnvironment } = await loadThree();
         if (disposed) return;
 
         const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.toneMappingExposure = 1.05;
         el.appendChild(renderer.domElement);

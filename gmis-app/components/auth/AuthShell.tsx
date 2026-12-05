@@ -126,7 +126,7 @@ export function AuthShell({
     <SafeAreaView nativeID={docScroll ? "gm-app" : undefined} style={[styles.fill, { backgroundColor: web ? marketing.sceneDeep : colors.bg.primary }, docScroll && (webDoc.grow as any)]} edges={["top", "bottom"]}>
       <AuthBackdrop />
       <KeyboardAvoidingView
-        style={[styles.fill, docScroll && (webDoc.grow as any)]}
+        style={[styles.fill, docScroll && (webDoc.grow as any), web && (webDoc.above as any)]}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         {split ? (
@@ -174,6 +174,9 @@ export function AuthShell({
 const webDoc = {
   grow:   { flexGrow: 0, flexShrink: 0, flexBasis: "auto", minHeight: "100svh" },
   screen: { minHeight: "100svh" },
+  // Own compositing layer above the backdrop: iOS Safari otherwise draws the
+  // background <video> over the card until the page is refreshed.
+  above:  { position: "relative", zIndex: 1, transform: "translateZ(0)" },
 };
 
 /** Small centred line of links, used under auth forms. */

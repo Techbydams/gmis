@@ -339,7 +339,13 @@ export function SiteShell({ children }: { children: ReactNode }) {
   const [stuck, setStuck] = useState(false);
   const [js, setJs] = useState(false);
 
-  useEffect(() => { setJs(true); }, []);
+  useEffect(() => {
+    // Always open a page at the top: the browser's own scroll restoration (and
+    // iOS reloading a tab) used to drop visitors mid-page.
+    if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+    if (!window.location.hash) window.scrollTo(0, 0);
+    setJs(true);
+  }, []);
 
   useEffect(() => {
     // The page scrolls the document (not an inner box) so mobile

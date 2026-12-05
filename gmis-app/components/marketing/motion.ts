@@ -175,6 +175,12 @@ function wireReveals(root: HTMLElement, reduced: boolean): () => void {
   };
   window.addEventListener("scroll", queue, { passive: true });
   window.addEventListener("resize", queue);
+  window.addEventListener("load", queue);
   queue();
-  return stop;
+  // Layout settles late on phones (fonts, photos, hydration): re-check a few
+  // times, then a safety net shows anything still hidden so no section stays blank.
+  const timers = [250, 800, 1600].map((ms) => setTimeout(queue, ms));
+  (document as any).fonts?.ready?.then(queue).catch(() => {});
+  const net = setTimeout(() => { pending.forEach(show); pending = []; stop(); }, 4000);
+  return () => { timers.forEach(clearTimeout); clearTimeout(net); window.removeEventListener("load", queue); stop(); };
 }

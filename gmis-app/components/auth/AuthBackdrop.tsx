@@ -18,7 +18,7 @@ const VIDEO_SRC = "/media/auth-loop.mp4";
 
 // Static CSS only (no user or database values).
 const CSS = `
-.gab{position:fixed;inset:0;overflow:hidden;background:radial-gradient(120% 90% at 15% 10%,${marketing.sceneMid} 0%,${marketing.sceneDeep} 62%);pointer-events:none;z-index:0}
+.gab{position:fixed;inset:0;z-index:0;overflow:hidden;background:radial-gradient(120% 90% at 15% 10%,${marketing.sceneMid} 0%,${marketing.sceneDeep} 62%);pointer-events:none;z-index:0}
 .gab-o{position:absolute;border-radius:50%;filter:blur(70px);opacity:.75;will-change:transform}
 .gab-o.a{width:58vmax;height:58vmax;left:-18vmax;top:-20vmax;background:${brand.blue};animation:gab-a 22s ease-in-out infinite}
 .gab-o.b{width:46vmax;height:46vmax;right:-16vmax;top:18%;background:${brand.indigo};animation:gab-b 26s ease-in-out infinite}

@@ -30,6 +30,7 @@ import { useTenant } from "@/context/TenantContext";
 import { useTheme } from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
 import { marketing, spacing, radius } from "@/theme/tokens";
+import { PageMeta } from "@/components/app/PageMeta";
 import { AuthBackdrop } from "./AuthBackdrop";
 
 interface AuthShellProps {
@@ -124,6 +125,10 @@ export function AuthShell({
 
   return (
     <SafeAreaView nativeID={docScroll ? "gm-app" : undefined} style={[styles.fill, { backgroundColor: web ? marketing.sceneDeep : colors.bg.primary }, docScroll && (webDoc.grow as any)]} edges={["top", "bottom"]}>
+      <PageMeta index
+        title={platform ? `${title} — GMIS` : tenant?.name ? `${tenant.name} portal — ${title}` : `School portal — ${title} | GMIS`}
+        description={platform ? "Bring your school, college or university onto GMIS: results, attendance, fees, timetables and parents in one portal."
+          : `Sign in to the ${tenant?.name ?? "school"} portal on GMIS for results, timetable, fees, attendance and notices.`} />
       <AuthBackdrop />
       <KeyboardAvoidingView
         style={[styles.fill, docScroll && (webDoc.grow as any), web && (webDoc.above as any)]}

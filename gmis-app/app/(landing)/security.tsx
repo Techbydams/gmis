@@ -9,6 +9,7 @@
    GMIS · A product of DAMS Technologies · gmis.app
    · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
+import { Seo } from "@/components/marketing/Seo";
 import { A, CTA, Checks, Head as SectionHead, Ico, PageHero } from "@/components/marketing/Site";
 import { ArchitectureStack } from "@/components/marketing/Sections";
 import { CONTACT, SECURITY } from "@/components/marketing/content";
@@ -16,10 +17,7 @@ import { CONTACT, SECURITY } from "@/components/marketing/content";
 export default function SecurityPage() {
   return (
     <>
-      <>
-        <title>Security — GMIS</title>
-        <meta name="description" content="How GMIS protects institutional data: a dedicated database per institution, role-based access, approval before access, encryption in transit and server-side payment verification." />
-      </>
+      <Seo title="Security — GMIS" description="How GMIS protects institutional data: a dedicated database per institution, role-based access, approval before access, encryption in transit and server-side payment verification." path="/security" />
       <PageHero eyebrow="Security" title="Your institution's data stays your institution's."
         lead="Student records are among the most sensitive data an organisation holds. GMIS was designed around isolation, least-privilege access and verification from the start." />
 

@@ -7,6 +7,7 @@
    GMIS · A product of DAMS Technologies · gmis.app
    · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
+import { Seo } from "@/components/marketing/Seo";
 import { CTA, Head as SectionHead, Ico, PageHero } from "@/components/marketing/Site";
 import { SolutionGrid } from "@/components/marketing/Sections";
 
@@ -19,10 +20,7 @@ const PRINCIPLES = [
 export default function Solutions() {
   return (
     <>
-      <>
-        <title>Solutions by institution type — GMIS</title>
-        <meta name="description" content="GMIS for nursery and primary schools, secondary schools, Colleges of Education, polytechnics, universities, and vocational and professional institutes." />
-      </>
+      <Seo title="Solutions by institution type — GMIS" description="GMIS for nursery and primary schools, secondary schools, Colleges of Education, polytechnics, universities, and vocational and professional institutes." path="/solutions" />
       <PageHero eyebrow="Solutions" title="One platform, shaped to your kind of institution."
         lead="A nursery school and a university share the same core needs: records, teaching, assessment, fees and parents. But they organise them very differently. GMIS adapts to the difference." />
       <section className="gm-section tight" style={{ paddingTop: 0 }}>

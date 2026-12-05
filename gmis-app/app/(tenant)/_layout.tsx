@@ -28,10 +28,11 @@
    · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
 import { useEffect, useRef }            from "react";
-import { Slot, useRouter, useSegments } from "expo-router";
+import { Slot, useRouter, useSegments, usePathname } from "expo-router";
 import { View }                         from "react-native";
 import { EmptyState }                   from "@/components/ui";
 import { PortalLoader }                 from "@/components/app/PortalLoader";
+import { PageMeta }                     from "@/components/app/PageMeta";
 import { Text }                         from "@/components/ui/Text";
 import { useTenant }                    from "@/context/TenantContext";
 import { AuthProvider, useAuth }        from "@/context/AuthContext";
@@ -215,6 +216,7 @@ function AuthGate() {
 // ── Tenant Layout (outer — provides AuthContext) ──────────
 export default function TenantLayout() {
   const { tenantClient, loading, slug, error } = useTenant();
+  const pathname = usePathname();
   const router   = useRouter();
   const { colors } = useTheme();
 
@@ -228,7 +230,11 @@ export default function TenantLayout() {
   // Waiting for tenant resolution
   if (loading || !tenantClient) {
     return (
-      <PortalLoader label="Connecting to your school" />
+      <>
+        <PageMeta index={pathname === "/login"} title="School portal sign-in — GMIS"
+          description="Sign in to your school's GMIS portal for results, timetable, fees, attendance and notices." />
+        <PortalLoader label="Connecting to your school" />
+      </>
     );
   }
 

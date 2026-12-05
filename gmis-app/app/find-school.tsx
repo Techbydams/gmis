@@ -40,6 +40,7 @@ import { useResponsive } from "@/lib/responsive";
 import type { Organization } from "@/types";
 import { brand, marketing, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
 import { AuthBackdrop } from "@/components/auth/AuthBackdrop";
+import { PageMeta } from "@/components/app/PageMeta";
 import { layout } from "@/styles/shared";
 
 type FindAction = "login" | "signup";
@@ -232,6 +233,8 @@ export default function FindSchool() {
       ]}
       edges={["top", "bottom"]}
     >
+      <PageMeta index title="Find your school portal — GMIS"
+        description="Search for your school, college or university and sign in to its GMIS portal." />
       <AuthBackdrop />
       <KeyboardAvoidingView
         // Own layer above the backdrop video (iOS Safari draws the video on top otherwise).

@@ -7,6 +7,7 @@
    GMIS · A product of DAMS Technologies · gmis.app
    · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
+import { Seo } from "@/components/marketing/Seo";
 import { Icon } from "@/components/ui/Icon";
 import { marketing as m } from "@/theme/tokens";
 import { A, Arrow, CTA, Head as SectionHead, Ico, PageHero, toneColor } from "@/components/marketing/Site";
@@ -16,10 +17,7 @@ import { MODULES } from "@/components/marketing/content";
 export default function Features() {
   return (
     <>
-      <>
-        <title>Features — GMIS</title>
-        <meta name="description" content="Student management, academic management and results, QR attendance, fees and payments, administration, communication and an AI study assistant: every GMIS module explained." />
-      </>
+      <Seo title="Features — GMIS" description="Student management, academic management and results, QR attendance, fees and payments, administration, communication and an AI study assistant: every GMIS module explained." path="/features" />
       <PageHero eyebrow="Features" title="Everything your institution runs on, explained."
         lead="GMIS is organised into modules, and each one solves a specific operational problem. Here is what each module does, how it works and what it changes for your institution." />
 

@@ -1,9 +1,28 @@
 {
-  "buildCommand": "npx expo export -p web",
+  "buildCommand": "node scripts/generate-seo-files.mjs && npx expo export -p web",
   "outputDirectory": "dist",
   "framework": null,
   "cleanUrls": true,
   "trailingSlash": false,
+  "redirects": [
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "(?<school>[a-z0-9-]+)\\.gmis\\.app"
+        }
+      ],
+      "missing": [
+        {
+          "type": "host",
+          "value": "www.gmis.app"
+        }
+      ],
+      "destination": "/login",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     { "source": "/(.*)", "destination": "/index.html" }
   ],

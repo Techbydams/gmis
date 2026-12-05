@@ -12,13 +12,14 @@ import { useTenant } from "@/context/TenantContext";
 import { useTheme } from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
 import { AppShell } from "@/components/layout";
-import { Badge, Card, Spinner, Text } from "@/components/ui";
+import { Badge, Card, Text } from "@/components/ui";
 import { spacing } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 import { EmptyNote } from "@/components/academic/shared";
 import { UpgradeNotice } from "@/components/reports/UpgradeNotice";
 import { MessageThread } from "@/components/guardians/MessageThread";
 import { hasGuardians, listMessages, type GuardianMessage } from "@/lib/guardians/api";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 
 interface Thread { key: string; student_id: string; guardian_id: string; last: GuardianMessage; unread: number }
 
@@ -74,7 +75,7 @@ export default function LecturerMessages() {
     <AppShell role="lecturer" user={{ name: user?.email || "Teacher", role: "lecturer" }} schoolName={tenant?.name || ""}
       pageTitle="Parent messages" onLogout={async () => { await signOut(); router.replace("/(tenant)/login"); }}>
       <ScrollView style={[layout.fill, { backgroundColor: colors.bg.primary }]} contentContainerStyle={{ padding: pagePadding, gap: spacing[4] }}>
-        {ready === null || !db ? <Spinner size="lg" /> : !ready ? <UpgradeNotice feature="Parent messages" /> : open && lecturerId ? (
+        {ready === null || !db ? <PremiumSkeleton /> : !ready ? <UpgradeNotice feature="Parent messages" /> : open && lecturerId ? (
           <>
             <Pressable onPress={() => setOpen(null)} accessibilityRole="button">
               <Text variant="label" color="brand">← All conversations</Text>

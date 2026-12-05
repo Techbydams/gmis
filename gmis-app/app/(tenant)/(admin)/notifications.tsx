@@ -13,13 +13,13 @@ import { Card }            from "@/components/ui/Card";
 import { Badge }           from "@/components/ui/Badge";
 import { Icon }            from "@/components/ui/Icon";
 import { EmptyState }      from "@/components/ui/EmptyState";
-import { Spinner }         from "@/components/ui/Spinner";
 import { AppShell }        from "@/components/layout";
 import { useTheme }        from "@/context/ThemeContext";
 import { useResponsive }   from "@/lib/responsive";
 import { timeAgo }         from "@/lib/helpers";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
 import { layout }          from "@/styles/shared";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 
 export default function AdminNotifications() {
   const router             = useRouter();
@@ -81,7 +81,7 @@ export default function AdminNotifications() {
         </View>
 
         {loading ? (
-          <View style={[layout.centred, { paddingVertical: spacing[12] }]}><Spinner size="lg" label="Loading..." /></View>
+          <PremiumSkeleton />
         ) : notifs.length === 0 ? (
           <EmptyState icon="ui-bell" title="No notifications" description="Notifications sent to students appear here." />
         ) : (

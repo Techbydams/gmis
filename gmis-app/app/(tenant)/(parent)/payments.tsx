@@ -14,7 +14,7 @@ import { useAuth }         from "@/context/AuthContext";
 import { useTenant }       from "@/context/TenantContext";
 import { getTenantClient } from "@/lib/supabase";
 import { formatMoney }     from "@/lib/helpers";
-import { Text, Card, Badge, Button, Spinner, EmptyState } from "@/components/ui";
+import { Text, Card, Badge, Button, EmptyState } from "@/components/ui";
 import { loadPayOptions, PAYMENT_STATUS, type PayOption } from "@/lib/payments/api";
 import { PayFeeSheet, useCheckoutReturn, type PayableFee } from "@/components/payments/PayFeeSheet";
 import { Icon } from "@/components/ui/Icon";
@@ -23,6 +23,7 @@ import { useTheme }      from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 
 export default function ParentPayments() {
   const router           = useRouter();
@@ -80,7 +81,7 @@ export default function ParentPayments() {
         showsVerticalScrollIndicator={false}
       >
         {loading ? (
-          <View style={[layout.centred, { paddingVertical: spacing[12] }]}><Spinner size="lg" /></View>
+          <PremiumSkeleton />
         ) : (
           <>
             {/* Summary */}

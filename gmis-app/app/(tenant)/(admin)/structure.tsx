@@ -18,7 +18,7 @@ import { useResponsive } from "@/lib/responsive";
 import { useAutoLoad } from "@/lib/useAutoLoad";
 import { useTerminology } from "@/hooks/useTerminology";
 import { AppShell } from "@/components/layout";
-import { Card, Text, Spinner, Button, useToast } from "@/components/ui";
+import { Card, Text, Button, useToast } from "@/components/ui";
 import { brand, spacing } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 import { Segmented, describeDbError } from "@/components/academic/shared";
@@ -27,6 +27,7 @@ import { ClassSectionsPanel } from "@/components/academic/ClassSectionsPanel";
 import { LearningUnitsPanel } from "@/components/academic/LearningUnitsPanel";
 import { TemplatesPanel } from "@/components/academic/TemplatesPanel";
 import type { Stage, Level, Session, TeacherLite, LearningUnit } from "@/components/academic/types";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 
 type Tab = "levels" | "classes" | "units" | "templates";
 
@@ -77,7 +78,7 @@ export default function SchoolStructure() {
   if (loading) {
     return (
       <AppShell role="admin" user={shellUser} schoolName={tenant?.name || ""} pageTitle={title} showBack onBack={() => router.back()}>
-        <View style={[layout.fill, layout.centred]}><Spinner size="lg" label="Loading structure..." /></View>
+        <PremiumSkeleton />
       </AppShell>
     );
   }

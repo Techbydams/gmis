@@ -41,7 +41,6 @@ import { Badge }           from "@/components/ui/Badge";
 import { Icon }            from "@/components/ui/Icon";
 import { Button }          from "@/components/ui/Button";
 import { StatCard }        from "@/components/ui/StatCard";
-import { Spinner }         from "@/components/ui/Spinner";
 import { EmptyState }      from "@/components/ui/EmptyState";
 import { BottomSheet }     from "@/components/ui/BottomSheet";
 import { Avatar }          from "@/components/ui/Avatar";
@@ -50,6 +49,7 @@ import { useTheme }        from "@/context/ThemeContext";
 import { useResponsive }   from "@/lib/responsive";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
 import { layout }          from "@/styles/shared";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 
 // ── Types ──────────────────────────────────────────────────
 interface Student {
@@ -779,9 +779,7 @@ export default function AdminIDCards() {
         />
 
         {loading ? (
-          <View style={[layout.centred, { paddingVertical: spacing[16] }]}>
-            <Spinner size="lg" label="Loading students..." />
-          </View>
+          <PremiumSkeleton />
         ) : (
           <>
             {/* Stats row */}

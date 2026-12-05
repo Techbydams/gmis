@@ -15,12 +15,13 @@ import { useAuth }         from "@/context/AuthContext";
 import { useTenant }       from "@/context/TenantContext";
 import { getTenantClient } from "@/lib/supabase";
 import { useAutoLoad }     from "@/lib/useAutoLoad";
-import { Text, Card, Spinner, EmptyState } from "@/components/ui";
+import { Text, Card, EmptyState } from "@/components/ui";
 import { AppShell }        from "@/components/layout";
 import { useTheme }        from "@/context/ThemeContext";
 import { useResponsive }   from "@/lib/responsive";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
 import { layout }          from "@/styles/shared";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const DAY_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -95,7 +96,7 @@ export default function LecturerTimetable() {
         <Text variant="heading" color="primary">My Timetable</Text>
 
         {loading ? (
-          <View style={[layout.centred, { paddingVertical: spacing[12] }]}><Spinner size="lg" /></View>
+          <PremiumSkeleton />
         ) : (
           <>
             {/* Day selector */}

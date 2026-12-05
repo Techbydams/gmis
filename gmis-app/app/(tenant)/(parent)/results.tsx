@@ -15,13 +15,14 @@ import { useTenant }       from "@/context/TenantContext";
 import { getTenantClient } from "@/lib/supabase";
 import { formatGPA, getHonourClass } from "@/lib/helpers";
 import { useGradingEngine, getStudentStanding, type Standing } from "@/lib/grading/api";
-import { Text, Card, Badge, Spinner, EmptyState } from "@/components/ui";
+import { Text, Card, Badge, EmptyState } from "@/components/ui";
 import { Icon } from "@/components/ui/Icon";
 import { AppShell } from "@/components/layout";
 import { useTheme }      from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 
 interface Result {
   id: string;
@@ -105,7 +106,7 @@ export default function ParentResults() {
         showsVerticalScrollIndicator={false}
       >
         {loading ? (
-          <View style={[layout.centred, { paddingVertical: spacing[12] }]}><Spinner size="lg" /></View>
+          <PremiumSkeleton />
         ) : (
           <>
             {/* Ward info */}

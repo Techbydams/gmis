@@ -36,7 +36,6 @@ import { Text }            from "@/components/ui/Text";
 import { Card }            from "@/components/ui/Card";
 import { Badge }           from "@/components/ui/Badge";
 import { Icon }            from "@/components/ui/Icon";
-import { Spinner }         from "@/components/ui/Spinner";
 import { EmptyState }      from "@/components/ui/EmptyState";
 import { BottomSheet }     from "@/components/ui/BottomSheet";
 import { AppShell }        from "@/components/layout";
@@ -50,6 +49,7 @@ import { Input }           from "@/components/ui/Input";
 import { SelectModal }     from "@/components/ui/SelectModal";
 import { useTerminology }  from "@/hooks/useTerminology";
 import { useT }            from "@/lib/i18n";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 
 // ── Types ──────────────────────────────────────────────────
 interface AcademicSession {
@@ -691,9 +691,7 @@ export default function AdminSessions() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} tintColor={brand.gold} />}
         >
           {loading ? (
-            <View style={[layout.centred, { paddingVertical: spacing[16] }]}>
-              <Spinner size="lg" label="Loading sessions..." />
-            </View>
+            <PremiumSkeleton />
           ) : sessions.length === 0 ? (
             <EmptyState
               icon="academic-calendar"

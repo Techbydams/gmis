@@ -13,13 +13,14 @@ import { useRouter }       from "expo-router";
 import { useAuth }         from "@/context/AuthContext";
 import { useTenant }       from "@/context/TenantContext";
 import { getTenantClient } from "@/lib/supabase";
-import { Text, Card, Badge, Spinner, EmptyState } from "@/components/ui";
+import { Text, Card, Badge, EmptyState } from "@/components/ui";
 import { Icon } from "@/components/ui/Icon";
 import { AppShell } from "@/components/layout";
 import { useTheme }      from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 
 interface CalEvent {
   id: string;
@@ -83,7 +84,7 @@ export default function ParentCalendar() {
         showsVerticalScrollIndicator={false}
       >
         {loading ? (
-          <View style={[layout.centred, { paddingVertical: spacing[12] }]}><Spinner size="lg" /></View>
+          <PremiumSkeleton />
         ) : events.length === 0 ? (
           <EmptyState
             icon="nav-calendar"

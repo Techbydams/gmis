@@ -12,13 +12,13 @@ import { Text }            from "@/components/ui/Text";
 import { StatCard }        from "@/components/ui/StatCard";
 import { Icon }            from "@/components/ui/Icon";
 import { EmptyState }      from "@/components/ui/EmptyState";
-import { Spinner }         from "@/components/ui/Spinner";
 import { AppShell }        from "@/components/layout";
 import { useTheme }        from "@/context/ThemeContext";
 import { useResponsive }   from "@/lib/responsive";
 import { useAutoLoad }     from "@/lib/useAutoLoad";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
 import { layout }          from "@/styles/shared";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 
 export default function LecturerStudents() {
   const router             = useRouter();
@@ -106,7 +106,7 @@ export default function LecturerStudents() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} tintColor={brand.blue} />}
         >
           {loading ? (
-            <View style={[layout.centred, { paddingVertical: spacing[12] }]}><Spinner size="lg" label="Loading students..." /></View>
+            <PremiumSkeleton />
           ) : (
             <>
               <StatCard icon="user-student" label="Enrolled students" value={String(students.length)} color="brand" />

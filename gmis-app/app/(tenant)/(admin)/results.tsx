@@ -42,6 +42,7 @@ import { useResponsive }   from "@/lib/responsive";
 import { useAutoLoad }     from "@/lib/useAutoLoad";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
 import { layout }          from "@/styles/shared";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 
 // ── Types ──────────────────────────────────────────────────
 interface CourseResult {
@@ -684,9 +685,7 @@ export default function AdminResults() {
           )}
 
           {loading ? (
-            <View style={[layout.centred, { paddingVertical: spacing[16] }]}>
-              <Spinner size="lg" label="Loading results data..." />
-            </View>
+            <PremiumSkeleton />
           ) : filtered.length === 0 ? (
             <EmptyState
               icon="nav-results"

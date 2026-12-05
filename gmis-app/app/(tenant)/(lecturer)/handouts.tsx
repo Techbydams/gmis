@@ -18,13 +18,13 @@ import { Badge }            from "@/components/ui/Badge";
 import { Icon }             from "@/components/ui/Icon";
 import { Button }           from "@/components/ui/Button";
 import { EmptyState }       from "@/components/ui/EmptyState";
-import { Spinner }          from "@/components/ui/Spinner";
 import { AppShell }         from "@/components/layout";
 import { useTheme }         from "@/context/ThemeContext";
 import { useResponsive }    from "@/lib/responsive";
 import { useToast }         from "@/components/ui/Toast";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
 import { layout }           from "@/styles/shared";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 
 interface Course    { id: string; course_code: string; course_name: string }
 interface Handout   { id: string; course_id: string; title: string; file_name: string; file_url: string; file_size: number; created_at: string }
@@ -275,9 +275,7 @@ export default function LecturerHandouts() {
 
         {/* Content */}
         {loading ? (
-          <View style={[layout.centred, { paddingVertical: spacing[12] }]}>
-            <Spinner size="lg" label="Loading handouts..." />
-          </View>
+          <PremiumSkeleton />
         ) : filtered.length === 0 ? (
           <EmptyState
             icon="nav-handouts"

@@ -14,7 +14,7 @@ import { useTheme } from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
 import { useTerminology } from "@/hooks/useTerminology";
 import { AppShell } from "@/components/layout";
-import { Card, Text, Spinner } from "@/components/ui";
+import { Card, Text } from "@/components/ui";
 import { spacing } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 import { EmptyNote } from "@/components/academic/shared";
@@ -22,6 +22,7 @@ import { ReportCardsBoard } from "@/components/reports/ReportCardsBoard";
 import { UpgradeNotice } from "@/components/reports/UpgradeNotice";
 import { DailyRegister } from "@/components/attendance/DailyRegister";
 import { hasReportCards, loadPeriodOptions, loadSectionOptions, type Option } from "@/lib/reports/options";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 
 export default function MyClass() {
   const router = useRouter();
@@ -63,7 +64,7 @@ export default function MyClass() {
     <AppShell role="lecturer" user={{ name: name || "Teacher", role: "lecturer" }} schoolName={tenant?.name || ""}
       pageTitle={`My ${terms.section.toLowerCase()}`} onLogout={async () => { await signOut(); router.replace("/(tenant)/login"); }}>
       <ScrollView style={[layout.fill, { backgroundColor: colors.bg.primary }]} contentContainerStyle={{ padding: pagePadding, gap: spacing[4] }}>
-        {state === "loading" || !db ? <Spinner size="lg" /> : state === "upgrade" ? <UpgradeNotice feature={terms.resultPlural} /> : sections.length === 0 ? (
+        {state === "loading" || !db ? <PremiumSkeleton /> : state === "upgrade" ? <UpgradeNotice feature={terms.resultPlural} /> : sections.length === 0 ? (
           <Card><EmptyNote icon="nav-students" text={`You aren't the class ${terms.educator.toLowerCase()} of any ${terms.section.toLowerCase()}.`} /></Card>
         ) : (
           <>

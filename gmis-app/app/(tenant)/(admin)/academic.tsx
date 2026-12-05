@@ -20,7 +20,7 @@ import { useTenant }       from "@/context/TenantContext";
 import { getTenantClient } from "@/lib/supabase";
 import { isValidEmail }    from "@/lib/helpers";
 import { useAutoLoad }     from "@/lib/useAutoLoad";
-import { Text, Card, Badge, Button, Spinner } from "@/components/ui";
+import { Text, Card, Badge, Button } from "@/components/ui";
 import { SelectModal, type SelectOption } from "@/components/ui/SelectModal";
 import { Icon } from "@/components/ui/Icon";
 import { AppShell } from "@/components/layout";
@@ -28,6 +28,7 @@ import { useTheme }      from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 
 // ── Types — all columns confirmed from schema ─────────────
 interface Faculty    { id: string; name: string; code: string; is_active: boolean }
@@ -273,7 +274,7 @@ export default function AdminAcademicSetup() {
   if (loading) {
     return (
       <AppShell role="admin" user={shellUser} schoolName={tenant?.name || ""} pageTitle="Academic Setup">
-        <View style={[layout.fill, layout.centred]}><Spinner size="lg" label="Loading academic data..." /></View>
+        <PremiumSkeleton />
       </AppShell>
     );
   }

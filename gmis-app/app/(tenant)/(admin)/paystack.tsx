@@ -13,13 +13,13 @@ import { Card }            from "@/components/ui/Card";
 import { Badge }           from "@/components/ui/Badge";
 import { Icon }            from "@/components/ui/Icon";
 import { StatCard }        from "@/components/ui/StatCard";
-import { Spinner }         from "@/components/ui/Spinner";
 import { AppShell }        from "@/components/layout";
 import { useTheme }        from "@/context/ThemeContext";
 import { useResponsive }   from "@/lib/responsive";
 import { formatMoney, timeAgo } from "@/lib/helpers";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
 import { layout }          from "@/styles/shared";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 
 export default function AdminPaystack() {
   const router             = useRouter();
@@ -80,7 +80,7 @@ export default function AdminPaystack() {
         <Text variant="caption" color="muted" style={{ marginTop: -spacing[3] }}>All Paystack transactions</Text>
 
         {loading ? (
-          <View style={[layout.centred, { paddingVertical: spacing[12] }]}><Spinner size="lg" label="Loading payments..." /></View>
+          <PremiumSkeleton />
         ) : (
           <>
             <StatCard icon="nav-payments" label="Total revenue"   value={formatMoney(stats.revenue)} color="success" />

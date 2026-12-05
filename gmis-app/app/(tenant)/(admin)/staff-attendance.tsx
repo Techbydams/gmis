@@ -12,11 +12,12 @@ import { useTheme } from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
 import { useTerminology } from "@/hooks/useTerminology";
 import { AppShell } from "@/components/layout";
-import { Card, Text, Badge, Button, Input, Spinner, useToast } from "@/components/ui";
+import { Card, Text, Badge, Button, Input, useToast } from "@/components/ui";
 import { spacing } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 import { EmptyNote, Segmented, describeDbError } from "@/components/academic/shared";
 import { UpgradeNotice } from "@/components/reports/UpgradeNotice";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 
 type Status = "present" | "late" | "absent" | "leave" | "official";
 const STATUSES: { value: Status; label: string }[] = [
@@ -72,7 +73,7 @@ export default function StaffAttendance() {
   return (
     <AppShell role="admin" user={{ name: "Admin", role: "admin" }} schoolName={tenant?.name || ""} pageTitle="Staff attendance" showBack onBack={() => router.back()}>
       <ScrollView style={[layout.fill, { backgroundColor: colors.bg.primary }]} contentContainerStyle={{ padding: pagePadding, gap: spacing[4] }}>
-        {staff === null ? <Spinner size="lg" /> : missing ? <UpgradeNotice feature="Staff attendance" /> : (
+        {staff === null ? <PremiumSkeleton /> : missing ? <UpgradeNotice feature="Staff attendance" /> : (
           <>
             <View style={[layout.row, { gap: spacing[3], alignItems: "flex-end" }]}>
               <View style={layout.fill}><Input label="Date (YYYY-MM-DD)" value={date} onChangeText={setDate} /></View>

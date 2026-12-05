@@ -12,12 +12,13 @@ import { useTenant } from "@/context/TenantContext";
 import { useTheme } from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
 import { AppShell } from "@/components/layout";
-import { Badge, Button, Card, EmptyState, Input, Spinner, Text, useToast } from "@/components/ui";
+import { Badge, Button, Card, EmptyState, Input, Text, useToast } from "@/components/ui";
 import { formatMoney } from "@/lib/helpers";
 import { proofUrl, reviewTransfer, PAYMENT_STATUS } from "@/lib/payments/api";
 import { spacing } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 import { UpgradeNotice } from "@/components/reports/UpgradeNotice";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 
 interface Row {
   id: string; reference: string; amount: number; currency_code: string; status: string; created_at: string;
@@ -77,7 +78,7 @@ export default function AdminTransfers() {
           <Button label="To review" size="sm" variant={tab === "under_review" ? "primary" : "ghost"} onPress={() => setTab("under_review")} />
           <Button label="Decided" size="sm" variant={tab === "decided" ? "primary" : "ghost"} onPress={() => setTab("decided")} />
         </View>
-        {ready === null || !db ? <Spinner size="lg" /> : !ready ? <UpgradeNotice feature="Bank transfer payments" /> : rows.length === 0 ? (
+        {ready === null || !db ? <PremiumSkeleton /> : !ready ? <UpgradeNotice feature="Bank transfer payments" /> : rows.length === 0 ? (
           <EmptyState icon="nav-payments" title={tab === "under_review" ? "Nothing to review" : "No decisions yet"}
             description={tab === "under_review" ? "Receipts that payers upload appear here." : "Approved and rejected transfers appear here."} />
         ) : rows.map((r) => (

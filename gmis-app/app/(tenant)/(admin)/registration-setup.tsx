@@ -13,12 +13,13 @@ import { useTenant } from "@/context/TenantContext";
 import { useTheme } from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
 import { AppShell } from "@/components/layout";
-import { Badge, Button, Card, Input, Spinner, Text, useToast } from "@/components/ui";
+import { Badge, Button, Card, Input, Text, useToast } from "@/components/ui";
 import { SelectModal } from "@/components/ui/SelectModal";
 import { UpgradeNotice } from "@/components/reports/UpgradeNotice";
 import { brand, spacing } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 import { hasRegistrationEngine } from "@/lib/registration/api";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 
 const WINDOW_TYPES = [
   { value: "course_registration", label: "Course registration" }, { value: "add_drop", label: "Add / drop" },
@@ -103,7 +104,7 @@ export default function RegistrationSetup() {
     <AppShell role="admin" user={shell} schoolName={tenant?.name || ""} pageTitle="Registration setup"
       onLogout={async () => { await signOut(); router.replace("/(tenant)/login"); }}>
       <ScrollView style={[layout.fill, { backgroundColor: colors.bg.primary }]} contentContainerStyle={{ padding: pagePadding, gap: spacing[4] }}>
-        {ready === null || !db ? <Spinner size="lg" /> : !ready ? <UpgradeNotice feature="Registration windows and rules" /> : (
+        {ready === null || !db ? <PremiumSkeleton /> : !ready ? <UpgradeNotice feature="Registration windows and rules" /> : (
           <>
             <Card>
               <View style={[layout.rowBetween, { gap: spacing[3] }]}>

@@ -8,12 +8,13 @@
 
 import { View } from "react-native";
 import { AppShell } from "@/components/layout";
-import { Spinner } from "@/components/ui";
+import {  } from "@/components/ui";
 import { layout } from "@/styles/shared";
 import { useTenant } from "@/context/TenantContext";
 import { useGradingEngine } from "@/lib/grading/api";
 import { GradingStudio } from "@/components/grading/GradingStudio";
 import LegacyGradingScreen from "@/components/grading/LegacyGradingScreen";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 
 export default function AdminGradingRoute() {
   const { tenant } = useTenant();
@@ -22,7 +23,7 @@ export default function AdminGradingRoute() {
   if (available === null || !db) {
     return (
       <AppShell role="admin" user={{ name: "Admin", role: "admin" }} schoolName={tenant?.name || ""} pageTitle="Grading">
-        <View style={[layout.fill, layout.centred]}><Spinner size="lg" /></View>
+        <PremiumSkeleton />
       </AppShell>
     );
   }

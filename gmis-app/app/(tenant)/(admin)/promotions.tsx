@@ -13,13 +13,14 @@ import { useTheme } from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
 import { useTerminology } from "@/hooks/useTerminology";
 import { AppShell } from "@/components/layout";
-import { Card, Text, Badge, Button, Input, BottomSheet, Spinner, useToast } from "@/components/ui";
+import { Card, Text, Badge, Button, Input, BottomSheet, useToast } from "@/components/ui";
 import { SelectModal } from "@/components/ui/SelectModal";
 import { spacing } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 import { PanelHeader, ListRow, EmptyNote, Segmented, describeDbError } from "@/components/academic/shared";
 import { UpgradeNotice } from "@/components/reports/UpgradeNotice";
 import { hasReportCards, loadSessionOptions, type Option } from "@/lib/reports/options";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 
 type Outcome = "promoted" | "repeated" | "probation" | "conditional" | "transferred" | "graduated" | "withdrawn";
 const OUTCOMES: { value: Outcome; label: string; variant: "green" | "amber" | "red" | "blue" | "gold" | "gray" }[] = [
@@ -154,7 +155,7 @@ export default function AdminPromotions() {
     <AppShell role="admin" user={{ name: "Admin", role: "admin" }} schoolName={tenant?.name || ""} pageTitle="Promotions"
       pageSubtitle={`End-of-${terms.cycle.toLowerCase()} promotion`} showBack onBack={() => router.back()}>
       <ScrollView style={[layout.fill, { backgroundColor: colors.bg.primary }]} contentContainerStyle={{ padding: pagePadding, gap: spacing[4] }}>
-        {ready === null || !db ? <Spinner size="lg" /> : !ready ? <UpgradeNotice feature="Promotions" /> : (
+        {ready === null || !db ? <PremiumSkeleton /> : !ready ? <UpgradeNotice feature="Promotions" /> : (
           <>
             <Segmented<"run" | "rules"> value={tab} onChange={setTab} options={[{ value: "run", label: "Run promotions" }, { value: "rules", label: "Rules" }]} />
 

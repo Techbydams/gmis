@@ -14,12 +14,13 @@ import { useTheme } from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
 import { useTerminology } from "@/hooks/useTerminology";
 import { AppShell } from "@/components/layout";
-import { Card, Text, Badge, Button, BottomSheet, Spinner, useToast } from "@/components/ui";
+import { Card, Text, Badge, Button, BottomSheet, useToast } from "@/components/ui";
 import { SelectModal } from "@/components/ui/SelectModal";
 import { spacing } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 import { PanelHeader, ListRow, EmptyNote, describeDbError } from "@/components/academic/shared";
 import { loadSectionOptions, type Option } from "@/lib/reports/options";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 
 const ROLES = [
   { value: "class_teacher", label: "Class teacher" },
@@ -106,7 +107,7 @@ export default function AdminAllocations() {
     <AppShell role="admin" user={{ name: "Admin", role: "admin" }} schoolName={tenant?.name || ""} pageTitle="Teaching allocations"
       pageSubtitle={`Who teaches each ${terms.section.toLowerCase()}`} showBack onBack={() => router.back()}>
       <ScrollView style={[layout.fill, { backgroundColor: colors.bg.primary }]} contentContainerStyle={{ padding: pagePadding, gap: spacing[4] }}>
-        {sections === null ? <Spinner size="lg" /> : sections.length === 0 ? (
+        {sections === null ? <PremiumSkeleton /> : sections.length === 0 ? (
           <Card><EmptyNote icon="nav-students" text={`Create ${terms.sectionPlural.toLowerCase()} in School Structure first.`} /></Card>
         ) : (
           <>

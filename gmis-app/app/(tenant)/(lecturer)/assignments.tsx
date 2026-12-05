@@ -16,13 +16,14 @@ import { useResponsive } from "@/lib/responsive";
 import { useTerminology } from "@/hooks/useTerminology";
 import { useInstitutionFormat } from "@/hooks/useInstitutionFormat";
 import { AppShell } from "@/components/layout";
-import { Card, Text, Badge, Button, Input, BottomSheet, Spinner, useToast } from "@/components/ui";
+import { Card, Text, Badge, Button, Input, BottomSheet, useToast } from "@/components/ui";
 import { SelectModal } from "@/components/ui/SelectModal";
 import { spacing } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 import { PanelHeader, ListRow, EmptyNote, describeDbError } from "@/components/academic/shared";
 import { UpgradeNotice } from "@/components/reports/UpgradeNotice";
 import { loadPeriodOptions, type Option } from "@/lib/reports/options";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 import {
   hasAssignments, listAssignments, listSubmissions, gradeSubmission, pickAndUpload, signedUrl, isOverdue,
   type AssignmentRow, type SubmissionRow,
@@ -144,7 +145,7 @@ export default function LecturerAssignments() {
     <AppShell role="lecturer" user={{ name: lecturer?.full_name || "Teacher", role: "lecturer" }} schoolName={tenant?.name || ""}
       pageTitle="Assignments" onLogout={async () => { await signOut(); router.replace("/(tenant)/login"); }}>
       <ScrollView style={[layout.fill, { backgroundColor: colors.bg.primary }]} contentContainerStyle={{ padding: pagePadding, gap: spacing[4] }}>
-        {state === "loading" || !db ? <Spinner size="lg" /> : state === "upgrade" ? <UpgradeNotice feature="Assignments" /> : (
+        {state === "loading" || !db ? <PremiumSkeleton /> : state === "upgrade" ? <UpgradeNotice feature="Assignments" /> : (
           <>
             <PanelHeader title="Assignments" subtitle={`Homework and projects for your ${terms.unitPlural.toLowerCase()}.`} actionLabel="New"
               onAction={() => setForm({ target: targets[0]?.key ?? "", title: "", instructions: "", due: "", max: "10", period: periods.find((p) => p.current)?.value ?? "", component: "", brief: null })} />

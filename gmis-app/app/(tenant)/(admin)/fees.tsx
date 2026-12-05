@@ -24,7 +24,6 @@ import { Badge }           from "@/components/ui/Badge";
 import { Icon }            from "@/components/ui/Icon";
 import { StatCard }        from "@/components/ui/StatCard";
 import { EmptyState }      from "@/components/ui/EmptyState";
-import { Spinner }         from "@/components/ui/Spinner";
 import { BottomSheet }     from "@/components/ui/BottomSheet";
 import { AppShell }        from "@/components/layout";
 import { useTheme }        from "@/context/ThemeContext";
@@ -33,6 +32,7 @@ import { formatMoney }     from "@/lib/helpers";
 import { useAutoLoad }     from "@/lib/useAutoLoad";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 
 // ── Types ──────────────────────────────────────────────────
 
@@ -455,7 +455,7 @@ export default function AdminFees() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} tintColor={brand.gold} />}
         >
           {loading ? (
-            <View style={[layout.centred, { paddingVertical: spacing[16] }]}><Spinner size="lg" label="Loading fees..." /></View>
+            <PremiumSkeleton />
           ) : (
             <>
               {/* Stats row */}

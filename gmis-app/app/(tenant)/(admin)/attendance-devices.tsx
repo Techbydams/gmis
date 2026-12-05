@@ -12,11 +12,12 @@ import { useTenant } from "@/context/TenantContext";
 import { useTheme } from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
 import { AppShell } from "@/components/layout";
-import { Badge, Button, Card, Input, Spinner, Text, useToast } from "@/components/ui";
+import { Badge, Button, Card, Input, Text, useToast } from "@/components/ui";
 import { SelectModal } from "@/components/ui/SelectModal";
 import { spacing } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 import { UpgradeNotice } from "@/components/reports/UpgradeNotice";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 
 interface Device { id: string; name: string; location: string | null; is_active: boolean; last_seen_at: string | null }
 interface Enrollment { id: string; hardware_user_ref: string; is_active: boolean; students: { first_name: string; last_name: string } | null }
@@ -86,7 +87,7 @@ export default function AttendanceDevices() {
     <AppShell role="admin" user={{ name: user?.email || "Admin", role: "admin" }} schoolName={tenant?.name || ""}
       pageTitle="Attendance devices" onLogout={async () => { await signOut(); router.replace("/(tenant)/login"); }}>
       <ScrollView style={[layout.fill, { backgroundColor: colors.bg.primary }]} contentContainerStyle={{ padding: pagePadding, gap: spacing[4] }}>
-        {ready === null || !db ? <Spinner size="lg" /> : !ready ? <UpgradeNotice feature="Daily attendance" /> : (
+        {ready === null || !db ? <PremiumSkeleton /> : !ready ? <UpgradeNotice feature="Daily attendance" /> : (
           <>
             <Card>
               <Text variant="subtitle" color="primary">Late cutoff</Text>

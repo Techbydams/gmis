@@ -18,7 +18,7 @@ import {
 import { useRouter } from "expo-router";
 import { useTenant }       from "@/context/TenantContext";
 import { getTenantClient } from "@/lib/supabase";
-import { Text, Card, Badge, Button, Spinner } from "@/components/ui";
+import { Text, Card, Badge, Button } from "@/components/ui";
 import { SelectModal, type SelectOption } from "@/components/ui/SelectModal";
 import { Icon } from "@/components/ui/Icon";
 import { AppShell } from "@/components/layout";
@@ -27,6 +27,7 @@ import { useResponsive } from "@/lib/responsive";
 import { useAutoLoad }    from "@/lib/useAutoLoad";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 
 /** DB conflict / validation errors (migration 0009) → plain language. */
 function friendlyTimetableError(msg: string): string {
@@ -306,7 +307,7 @@ export default function AdminTimetable() {
   if (loading) {
     return (
       <AppShell role="admin" user={shellUser} schoolName={tenant?.name || ""} pageTitle="Timetable">
-        <View style={[layout.fill, layout.centred]}><Spinner size="lg" /></View>
+        <PremiumSkeleton />
       </AppShell>
     );
   }

@@ -20,13 +20,13 @@ import { Card }            from "@/components/ui/Card";
 import { Badge }           from "@/components/ui/Badge";
 import { Icon }            from "@/components/ui/Icon";
 import { EmptyState }      from "@/components/ui/EmptyState";
-import { Spinner }         from "@/components/ui/Spinner";
 import { AppShell }        from "@/components/layout";
 import { useTheme }        from "@/context/ThemeContext";
 import { useResponsive }   from "@/lib/responsive";
 import { useToast }        from "@/components/ui/Toast";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
 import { layout }          from "@/styles/shared";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 
 interface PendingStudent {
   id: string; first_name: string; last_name: string;
@@ -236,9 +236,7 @@ export default function AdminApprovals() {
         </View>
 
         {loading ? (
-          <View style={[layout.centred, { paddingVertical: spacing[12] }]}>
-            <Spinner size="lg" label="Loading approvals..." />
-          </View>
+          <PremiumSkeleton />
         ) : activeTab === "students" ? (
           students.length === 0 ? (
             <EmptyState icon="status-pending" title="No pending approvals" description="All student registrations have been reviewed." />

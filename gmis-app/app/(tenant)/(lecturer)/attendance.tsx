@@ -28,8 +28,10 @@ import { AppShell }        from "@/components/layout";
 import { useTheme }        from "@/context/ThemeContext";
 import { useResponsive }   from "@/lib/responsive";
 import { useAutoLoad }     from "@/lib/useAutoLoad";
+import { useTerminology }  from "@/hooks/useTerminology";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
 import { layout }          from "@/styles/shared";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 
 let QRCode: any = null;
 try { QRCode = require("react-native-qrcode-svg").default; } catch {}
@@ -52,6 +54,9 @@ export default function LecturerAttendance() {
   const { pagePadding }    = useResponsive();
 
   const [activeTab,  setActiveTab]  = useState<Tab>("manual");
+  // Schools (nursery to secondary) take attendance by register / fingerprint, never QR.
+  const { k12 } = useTerminology();
+  const tabs: Tab[] = k12 ? ["manual", "history"] : ["manual", "qr", "history"];
   const [lecturer,   setLecturer]   = useState<any>(null);
   const [courses,    setCourses]    = useState<any[]>([]);
   // Manual tab
@@ -289,7 +294,7 @@ export default function LecturerAttendance() {
 
         {/* Tabs */}
         <View style={[styles.tabBar, { backgroundColor: colors.bg.card, borderColor: colors.border.DEFAULT }]}>
-          {(["manual", "qr", "history"] as Tab[]).map((t) => (
+          {tabs.map((t) => (
             <TouchableOpacity key={t} onPress={() => setActiveTab(t)} activeOpacity={0.75}
               style={[styles.tab, activeTab === t && { backgroundColor: brand.blue }]}>
               <Icon
@@ -305,7 +310,7 @@ export default function LecturerAttendance() {
         </View>
 
         {loading ? (
-          <View style={[layout.centred, { paddingVertical: spacing[12] }]}><Spinner size="lg" /></View>
+          <PremiumSkeleton />
         ) : courses.length === 0 ? (
           <EmptyState icon="nav-attendance" title="No courses assigned" description="No courses to take attendance for." />
         ) : activeTab === "history" ? (
@@ -326,7 +331,7 @@ export default function LecturerAttendance() {
 
             {historyCourse && (
               historyLoading ? (
-                <View style={[layout.centred, { paddingVertical: spacing[12] }]}><Spinner size="lg" /></View>
+                <PremiumSkeleton />
               ) : !historyData[historyCourse] || historyData[historyCourse].length === 0 ? (
                 <EmptyState icon="nav-attendance" title="No records yet" description="No attendance records found for this course." />
               ) : (

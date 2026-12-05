@@ -19,7 +19,7 @@ import { useRouter } from "expo-router";
 import { useTenant }       from "@/context/TenantContext";
 import { getTenantClient } from "@/lib/supabase";
 import { formatDate }      from "@/lib/helpers";
-import { Text, Card, Badge, Button, Spinner } from "@/components/ui";
+import { Text, Card, Badge, Button } from "@/components/ui";
 import { SelectModal, type SelectOption } from "@/components/ui/SelectModal";
 import { Icon } from "@/components/ui/Icon";
 import { AppShell } from "@/components/layout";
@@ -27,6 +27,7 @@ import { useTheme }      from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 
 // ── Types — confirmed from schema ─────────────────────────
 interface Election {
@@ -260,7 +261,7 @@ export default function AdminElections() {
   if (loading) {
     return (
       <AppShell role="admin" user={shellUser} schoolName={tenant?.name || ""} pageTitle="Elections">
-        <View style={[layout.fill, layout.centred]}><Spinner size="lg" /></View>
+        <PremiumSkeleton />
       </AppShell>
     );
   }

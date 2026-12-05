@@ -30,13 +30,13 @@ import { Text }            from "@/components/ui/Text";
 import { Card }            from "@/components/ui/Card";
 import { Badge }           from "@/components/ui/Badge";
 import { Icon }            from "@/components/ui/Icon";
-import { Spinner }         from "@/components/ui/Spinner";
 import { BottomSheet }     from "@/components/ui/BottomSheet";
 import { AppShell }        from "@/components/layout";
 import { useTheme }        from "@/context/ThemeContext";
 import { useResponsive }   from "@/lib/responsive";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
 import { layout }          from "@/styles/shared";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 
 // ── Gateway catalogue ──────────────────────────────────────
 const GATEWAY_CATALOGUE = [
@@ -386,7 +386,7 @@ export default function AdminPaymentGateway() {
         </View>
 
         {loading ? (
-          <View style={[layout.centred, { paddingVertical: spacing[12] }]}><Spinner size="lg" label="Loading gateways..." /></View>
+          <PremiumSkeleton />
         ) : (
           GATEWAY_CATALOGUE.map((catalogue) => {
             const config = gateways[catalogue.key];

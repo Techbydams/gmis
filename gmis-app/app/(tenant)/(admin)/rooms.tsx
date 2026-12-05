@@ -11,12 +11,13 @@ import { useTenant } from "@/context/TenantContext";
 import { useTheme } from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
 import { AppShell } from "@/components/layout";
-import { Card, Text, Badge, Button, Input, BottomSheet, Spinner, useToast } from "@/components/ui";
+import { Card, Text, Badge, Button, Input, BottomSheet, useToast } from "@/components/ui";
 import { SelectModal } from "@/components/ui/SelectModal";
 import { spacing } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 import { PanelHeader, ListRow, Toggle, EmptyNote, describeDbError } from "@/components/academic/shared";
 import { UpgradeNotice } from "@/components/reports/UpgradeNotice";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 
 const TYPES = ["classroom", "laboratory", "hall", "library", "workshop", "sports", "other"].map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) }));
 interface Room { id: string; code: string; name: string; building: string | null; capacity: number | null; room_type: string; is_active: boolean }
@@ -56,7 +57,7 @@ export default function AdminRooms() {
   return (
     <AppShell role="admin" user={{ name: "Admin", role: "admin" }} schoolName={tenant?.name || ""} pageTitle="Rooms" showBack onBack={() => router.back()}>
       <ScrollView style={[layout.fill, { backgroundColor: colors.bg.primary }]} contentContainerStyle={{ padding: pagePadding, gap: spacing[4] }}>
-        {rooms === null ? <Spinner size="lg" /> : missing ? <UpgradeNotice feature="Rooms" /> : (
+        {rooms === null ? <PremiumSkeleton /> : missing ? <UpgradeNotice feature="Rooms" /> : (
           <>
             <PanelHeader title="Rooms" subtitle="Rooms on the timetable can't be double-booked." actionLabel="Room" onAction={() => setForm({ room_type: "classroom", is_active: true })} />
             <Card>

@@ -8,12 +8,13 @@
 
 import { View } from "react-native";
 import { AppShell } from "@/components/layout";
-import { Spinner } from "@/components/ui";
+import {  } from "@/components/ui";
 import { layout } from "@/styles/shared";
 import { useTenant } from "@/context/TenantContext";
 import { useGradingEngine } from "@/lib/grading/api";
 import { ScoreEntryScreen } from "@/components/grading/ScoreEntryScreen";
 import LegacyLecturerResultsScreen from "@/components/grading/LegacyLecturerResultsScreen";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 
 export default function LecturerResultsRoute() {
   const { tenant } = useTenant();
@@ -22,7 +23,7 @@ export default function LecturerResultsRoute() {
   if (available === null || !db) {
     return (
       <AppShell role="lecturer" user={{ name: "Lecturer", role: "lecturer" }} schoolName={tenant?.name || ""} pageTitle="Results">
-        <View style={[layout.fill, layout.centred]}><Spinner size="lg" /></View>
+        <PremiumSkeleton />
       </AppShell>
     );
   }

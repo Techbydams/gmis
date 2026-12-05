@@ -31,7 +31,6 @@ import { Text }            from "@/components/ui/Text";
 import { Card }            from "@/components/ui/Card";
 import { Badge }           from "@/components/ui/Badge";
 import { Icon, type IconName } from "@/components/ui/Icon";
-import { Spinner }         from "@/components/ui/Spinner";
 import { EmptyState }      from "@/components/ui/EmptyState";
 import { BottomSheet }     from "@/components/ui/BottomSheet";
 import { AppShell }        from "@/components/layout";
@@ -41,6 +40,7 @@ import { timeAgo }         from "@/lib/helpers";
 import { useAutoLoad }     from "@/lib/useAutoLoad";
 import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
 import { layout, platformShadow } from "@/styles/shared";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 
 // ── Types ──────────────────────────────────────────────────
 type AnnouncementType = "announcement" | "result" | "payment" | "alert" | "general";
@@ -539,9 +539,7 @@ export default function AdminNews() {
           }
         >
           {loading ? (
-            <View style={[layout.centred, { paddingVertical: spacing[16] }]}>
-              <Spinner size="lg" label="Loading announcements..." />
-            </View>
+            <PremiumSkeleton />
           ) : filtered.length === 0 ? (
             <EmptyState
               icon="nav-news"

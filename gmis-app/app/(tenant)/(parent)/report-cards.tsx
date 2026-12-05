@@ -13,7 +13,7 @@ import { useTheme } from "@/context/ThemeContext";
 import { useResponsive } from "@/lib/responsive";
 import { useTerminology } from "@/hooks/useTerminology";
 import { AppShell } from "@/components/layout";
-import { Card, Spinner } from "@/components/ui";
+import { Card } from "@/components/ui";
 import { SelectModal } from "@/components/ui/SelectModal";
 import { spacing } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
@@ -22,6 +22,7 @@ import { PublishedCardsList } from "@/components/reports/PublishedCardsList";
 import { UpgradeNotice } from "@/components/reports/UpgradeNotice";
 import { hasReportCards } from "@/lib/reports/options";
 import { loadMyWards } from "@/lib/guardians/api";
+import { PremiumSkeleton } from "@/components/premium/Kit";
 
 export default function ParentReportCards() {
   const router = useRouter();
@@ -53,7 +54,7 @@ export default function ParentReportCards() {
     <AppShell role="parent" user={{ name: user?.email || "Parent", role: "parent" }} schoolName={tenant?.name || ""}
       pageTitle={terms.resultPlural} onLogout={async () => { await signOut(); router.replace("/(tenant)/login"); }}>
       <ScrollView style={[layout.fill, { backgroundColor: colors.bg.primary }]} contentContainerStyle={{ padding: pagePadding, gap: spacing[4] }}>
-        {ready === null || !db ? <Spinner size="lg" /> : !ready ? <UpgradeNotice feature={terms.resultPlural} /> : wards.length === 0 ? (
+        {ready === null || !db ? <PremiumSkeleton /> : !ready ? <UpgradeNotice feature={terms.resultPlural} /> : wards.length === 0 ? (
           <Card><EmptyNote icon="user-parent" text={`No ${terms.learnerPlural.toLowerCase()} are linked to your account.`} /></Card>
         ) : (
           <>

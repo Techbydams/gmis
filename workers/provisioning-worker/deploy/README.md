@@ -9,6 +9,7 @@ The worker's HTTP contract is unchanged on every host: `GET /health`, signed `PO
 
 | Host | Cost | Sleep / cold start | Notes | Config |
 |---|---|---|---|---|
+| **Oracle Cloud Always Free** (VM) | Free; card needed for verification | **Always on, no cold start.** Risks: idle reclaim, region capacity (see `oracle/README.md`) | Docker compose + Caddy or Cloudflare Tunnel | `oracle/` |
 | **Render** (free web service) | Free, 750 instance-hours/month per workspace | Spins down after 15 min without inbound traffic; ~1 min to wake (forum reports up to 2 min). Time asleep is not billed. | Ephemeral disk (fine). Staff discourage keep-alive pinging. Card not required (verify at signup). | `render.yaml` |
 | **Koyeb** (free instance) | Free, one per org, 512 MB / 0.1 vCPU | Scales to zero after 60 min idle; not configurable. | *Unverified:* reports say new free Starter signups were withdrawn after Koyeb's 2026-02-17 Mistral AI announcement; check koyeb.com/pricing. | `koyeb.yaml` |
 | **Vercel Hobby** (serverless) | Free | No sleep, per-request cold start (about a second). Max function duration **300 s** (Fluid compute default and Hobby max). | Needs the "continue" loop, see below. Hobby is non-commercial per Vercel terms (check that this fits). | `vercel.json`, `api/` |
@@ -18,6 +19,11 @@ The worker's HTTP contract is unchanged on every host: `GET /health`, signed `PO
 
 The user mentioned a host called something like "snapdragons". It is **not identified, so it is not
 included**; send the exact name/URL and a section will be added.
+
+## Suggested failover priority
+
+1. Oracle Always Free (always on), 2. Render, 3. Koyeb, 4. Railway (trial credit), 5. Vercel adapter
+(continue-loop, 300 s ceiling). Fly.io and Cloud Run are paid and documented only.
 
 ## Which to pick
 
@@ -40,6 +46,9 @@ and fails over between hosts.
 All Docker hosts build `workers/provisioning-worker/deploy/Dockerfile` with the **repo root** as context
 (the image needs `gmis-app/supabase` SQL). The older `workers/provisioning-worker/Dockerfile` expects a
 prebuilt `dist/` and will not work for build-from-git hosts.
+
+### Oracle Cloud Always Free
+Full steps, caveats and ports in `oracle/README.md` (compose file, Caddyfile, systemd unit).
 
 ### Render
 1. Push the branch containing this folder to GitHub. 2. Render, New, Blueprint, pick the repo; copy

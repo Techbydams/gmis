@@ -1,0 +1,38 @@
+# Oracle Always Free VM (or any Linux VM). Run from the REPO ROOT on the VM:
+#   docker compose -f workers/provisioning-worker/deploy/oracle/docker-compose.yml --env-file /etc/gmis-worker.env up -d --build
+# /etc/gmis-worker.env holds the secret values (chmod 600, owned by root, never in git).
+services:
+  worker:
+    build:
+      context: ../../../..          # repo root
+      dockerfile: workers/provisioning-worker/deploy/Dockerfile
+    restart: unless-stopped
+    env_file: /etc/gmis-worker.env
+    expose: ["8787"]                # not published: only the proxy/tunnel reaches it
+    mem_limit: 512m
+
+  # Option A: Caddy with automatic HTTPS (needs a DNS name pointing at the VM, ports 80+443 open).
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    profiles: ["caddy"]
+    ports: ["80:80", "443:443"]
+    environment:
+      WORKER_DOMAIN: ${WORKER_DOMAIN}     # e.g. worker.example.com (set in the env file)
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [worker]
+
+  # Option B: Cloudflare Tunnel (no inbound ports at all, no domain on the VM; needs a Cloudflare account + a domain on it).
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    profiles: ["tunnel"]
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN}   # secret, from the Zero Trust dashboard
+    depends_on: [worker]
+
+volumes:
+  caddy_data:

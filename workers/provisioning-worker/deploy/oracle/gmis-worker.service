@@ -1,0 +1,18 @@
+# Optional: start the compose stack at boot (Docker's `restart: unless-stopped` already covers reboots
+# once the docker service is enabled; use this only if you want systemd to own the lifecycle).
+# Install: sudo cp to /etc/systemd/system/, edit WorkingDirectory and profile, then
+#   sudo systemctl daemon-reload && sudo systemctl enable --now gmis-worker
+[Unit]
+Description=GMIS provisioning worker (docker compose)
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/gmis
+ExecStart=/usr/bin/docker compose -f workers/provisioning-worker/deploy/oracle/docker-compose.yml --env-file /etc/gmis-worker.env --profile caddy up -d --build
+ExecStop=/usr/bin/docker compose -f workers/provisioning-worker/deploy/oracle/docker-compose.yml --env-file /etc/gmis-worker.env --profile caddy down
+
+[Install]
+WantedBy=multi-user.target

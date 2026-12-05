@@ -1,0 +1,23 @@
+# Render Blueprint (free Docker web service). Copy to the REPO ROOT as render.yaml, or point
+# Render at this path. No secret values here: sync:false makes Render ask in the dashboard.
+services:
+  - type: web
+    name: gmis-provisioning-worker
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./workers/provisioning-worker/deploy/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: false
+    envVars:
+      - { key: PORT, value: "8787" }
+      - { key: SUPABASE_DEFAULT_REGION, value: eu-west-1 }
+      - { key: PROVISIONING_EMAIL_FROM, value: onboarding@gmis.app }
+      - { key: GMIS_PORTAL_DOMAIN, value: gmis.app }
+      - { key: PLATFORM_SUPABASE_URL, sync: false }
+      - { key: PLATFORM_SERVICE_ROLE_KEY, sync: false }
+      - { key: PROVISIONING_WORKER_SIGNING_SECRET, sync: false }
+      - { key: SUPABASE_MANAGEMENT_TOKEN, sync: false }
+      - { key: SUPABASE_ORG_ID, sync: false }
+      - { key: PROVISIONING_EMAIL_API_KEY, sync: false }

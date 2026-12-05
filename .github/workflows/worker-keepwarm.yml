@@ -1,0 +1,25 @@
+name: Worker keep-warm (optional)
+
+# OPTIONAL and OFF by default: only manual runs. To enable, uncomment `schedule` and set the
+# repo variable WORKER_HEALTH_URLS (space-separated https://.../health URLs, not secret).
+# Pinging a free host to defeat its sleep may be against that host's terms (Render staff
+# discourage it); GitHub scheduled runs can also be delayed or disabled after 60 days of repo inactivity.
+# The dispatcher's failover is the real answer to cold starts; this just shortens them.
+on:
+  workflow_dispatch:
+  # schedule:
+  #   - cron: "*/10 * * * *"
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping /health
+        env:
+          URLS: ${{ vars.WORKER_HEALTH_URLS }}
+        run: |
+          [ -n "$URLS" ] || { echo "WORKER_HEALTH_URLS not set"; exit 0; }
+          for u in $URLS; do
+            curl --silent --show-error --max-time 90 --retry 2 -o /dev/null -w "$u %{http_code}\n" "$u" || true
+          done

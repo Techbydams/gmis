@@ -1,0 +1,22 @@
+# Koyeb: used as reference for `koyeb service create` / dashboard (Docker from GitHub).
+# Koyeb has no repo-level blueprint file; these are the values to enter. No secrets here.
+name: gmis-provisioning-worker
+git:
+  repository: github.com/<owner>/<repo>      # fill in
+  branch: main
+build:
+  dockerfile: workers/provisioning-worker/deploy/Dockerfile   # build context = repo root
+instance_type: free                          # 512 MB / 0.1 vCPU, one per org (verify on koyeb.com/pricing)
+regions: [fra]
+ports: [{ port: 8787, protocol: http }]
+routes: [{ path: /, port: 8787 }]
+health_checks: [{ http: { path: /health, port: 8787 } }]
+env_secrets_to_create:
+  - PLATFORM_SERVICE_ROLE_KEY
+  - PROVISIONING_WORKER_SIGNING_SECRET
+  - SUPABASE_MANAGEMENT_TOKEN
+  - PROVISIONING_EMAIL_API_KEY
+env_plain:
+  PORT: "8787"
+  PLATFORM_SUPABASE_URL: <platform url>
+  SUPABASE_ORG_ID: <org id>

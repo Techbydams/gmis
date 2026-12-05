@@ -1,0 +1,17 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "npm ci",
+  "buildCommand": "npm run build && node deploy/vercel-prepare.mjs",
+  "outputDirectory": "public",
+  "functions": {
+    "api/provision.js": {
+      "maxDuration": 300,
+      "includeFiles": "{dist/**,canonical-sql/**}"
+    }
+  },
+  "rewrites": [
+    { "source": "/health", "destination": "/api/health" },
+    { "source": "/jobs/provision", "destination": "/api/provision" },
+    { "source": "/jobs/health-check", "destination": "/api/provision" }
+  ]
+}

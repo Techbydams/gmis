@@ -1,0 +1,32 @@
+# PAID (documentation only; do not deploy unless you accept the cost). From the repo root:
+#   fly launch --no-deploy --copy-config -c workers/provisioning-worker/deploy/fly.toml
+#   fly secrets set -c ... PLATFORM_SERVICE_ROLE_KEY=... (and the other secret names)
+#   fly deploy -c workers/provisioning-worker/deploy/fly.toml --dockerfile workers/provisioning-worker/deploy/Dockerfile
+app = "gmis-provisioning-worker"   # must be globally unique
+primary_region = "ams"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "8787"
+  SUPABASE_DEFAULT_REGION = "eu-west-1"
+  GMIS_PORTAL_DOMAIN = "gmis.app"
+
+[http_service]
+  internal_port = 8787
+  force_https = true
+  auto_stop_machines = "stop"     # scale to zero; wakes on request (a few seconds)
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/health"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "10s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

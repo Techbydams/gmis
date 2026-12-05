@@ -43,7 +43,10 @@ export function createWorkerHttpHandler(params: {
   signingSecret: string;
   pipelineDeps: PipelineDeps;
   runInBackground?: boolean;
+  /** Optional override used by serverless adapters (src/vercel). Defaults to the full pipeline. */
+  runPipeline?: (jobId: string, deps: PipelineDeps) => Promise<Record<string, unknown>>;
 }) {
+  const runPipeline = params.runPipeline ?? runProvisioningPipeline;
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const url = req.url || "/";
     if (req.method === "GET" && url === "/health") {
@@ -82,14 +85,14 @@ export function createWorkerHttpHandler(params: {
 
       if (params.runInBackground) {
         sendJson(res, 202, { accepted: true, job_id: payload.job_id });
-        void runProvisioningPipeline(payload.job_id, params.pipelineDeps).catch((err) => {
+        void runPipeline(payload.job_id, params.pipelineDeps).catch((err) => {
           console.error("[provisioning-worker] background job failed:", err?.message ?? err);
         });
         return;
       }
 
       try {
-        const outcome = await runProvisioningPipeline(payload.job_id, params.pipelineDeps);
+        const outcome = await runPipeline(payload.job_id, params.pipelineDeps);
         sendJson(res, 200, { accepted: true, ...outcome });
       } catch (err) {
         sendJson(res, 500, {

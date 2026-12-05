@@ -62,6 +62,18 @@ export interface PipelineDeps {
   onBeforeStep?: (step: ProvisioningStepName) => Promise<void>; // test hook for controlled abort
 }
 
+/**
+ * Thrown by a host adapter (via `onBeforeStep` / `sleep`) to pause the run at a
+ * step boundary when its time budget is nearly used. Not a failure: the job and
+ * application are left untouched so the dispatcher can simply re-dispatch.
+ */
+export class PipelineYield extends Error {
+  constructor(public readonly nextStep: string) {
+    super(`pipeline yielded before ${nextStep}`);
+    this.name = "PipelineYield";
+  }
+}
+
 export interface PipelineOutcome {
   jobId: string;
   applicationId: string;
@@ -544,6 +556,7 @@ export async function runProvisioningPipeline(
       createdNewProject,
     };
   } catch (err) {
+    if (err instanceof PipelineYield) throw err; // budget pause, not a failure
     const rawMsg = err instanceof Error ? err.message : String(err);
     const safeMsg = redactSecrets(rawMsg, secretsList);
 

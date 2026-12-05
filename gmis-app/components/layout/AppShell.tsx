@@ -22,6 +22,7 @@ import { BottomNav, BOTTOM_BAR_SPACE } from "./BottomNav";
 import Reanimated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useReducedMotion } from "@/lib/three/useReducedMotion";
+import { PageMeta } from "@/components/app/PageMeta";
 import { PageHeader }    from "./PageHeader";
 import { DrawerOverlay } from "./DrawerOverlay";
 import {
@@ -139,6 +140,7 @@ export function AppShell({
         style={[styles.root, { backgroundColor: colors.bg.primary }, doc && (web.grow as any)]}
         edges={showSidebar ? ["top", "bottom"] : ["bottom"]}
       >
+        <PageMeta title={`${pageTitle || "Dashboard"} — ${schoolName || "GMIS"}`} />
         {/* Main layout row */}
         <View style={[layout.fillRow, styles.inner, doc && (web.growRow as any)]}>
 

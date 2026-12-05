@@ -9,6 +9,7 @@
    GMIS · A product of DAMS Technologies · gmis.app
    · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
+import { Seo } from "@/components/marketing/Seo";
 import { useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { marketing as m } from "@/theme/tokens";
@@ -30,10 +31,7 @@ export default function Contact() {
 
   return (
     <>
-      <>
-        <title>Contact & book a demo — GMIS</title>
-        <meta name="description" content="Book a GMIS walkthrough for your institution, or reach the team by email or WhatsApp." />
-      </>
+      <Seo title="Contact & book a demo — GMIS" description="Book a GMIS walkthrough for your institution, or reach the team by email or WhatsApp." path="/contact" />
       <PageHero eyebrow="Contact" title="Let's look at GMIS for your institution."
         lead="Book a walkthrough and we'll show you GMIS set up for your type of institution, answer your questions, and plan your onboarding and data migration." />
 

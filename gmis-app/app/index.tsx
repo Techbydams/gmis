@@ -20,6 +20,8 @@ import { useTheme }  from "@/context/ThemeContext";
 import { useTenant } from "@/context/TenantContext";
 import { getTenantSlug } from "@/lib/helpers";
 import { layout }    from "@/styles/shared";
+import { SiteShell } from "@/components/marketing/Site";
+import LandingHome   from "./(landing)/index";
 
 const STORED_SLUG_KEY = "gmis:org_slug";
 
@@ -28,8 +30,14 @@ export default function AppRouter() {
   const { colors }     = useTheme();
   const { slug, loading } = useTenant();
 
+  // gmis.app (and the static build) render the marketing home right here, so the
+  // HTML served for "/" carries the real page, title and description for search
+  // engines and link previews instead of a spinner.
+  const web = Platform.OS === "web";
+  const marketingHome = web && (typeof window === "undefined" || (!/^(localhost|127\.0\.0\.1)$/.test(window.location.hostname) && !getTenantSlug()));
+
   useEffect(() => {
-    if (loading) return;
+    if (loading || marketingHome) return;
     route();
   }, [loading, slug]);
 
@@ -78,6 +86,8 @@ export default function AppRouter() {
     // Production: gmis.app (no subdomain) → public landing page
     router.replace("/(landing)");
   };
+
+  if (marketingHome) return <SiteShell><LandingHome /></SiteShell>;
 
   return (
     <View style={[layout.fill, layout.centred, { backgroundColor: colors.bg.primary }]}>

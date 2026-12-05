@@ -9,6 +9,7 @@
    GMIS · A product of DAMS Technologies · gmis.app
    · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
+import { Seo, HOME_JSON_LD } from "@/components/marketing/Seo";
 import { Icon } from "@/components/ui/Icon";
 import { marketing as m } from "@/theme/tokens";
 import { A, Arrow, Aurora, CTA, Eyebrow, Faq, Head as SectionHead, Ico, SplitWords } from "@/components/marketing/Site";
@@ -23,10 +24,7 @@ export default function Home() {
 
   return (
     <>
-      <>
-        <title>GMIS — School management for every level of education</title>
-        <meta name="description" content="GMIS is one platform for student records, academics, results, attendance, fees and communication, for nursery and primary schools through to universities. Every institution gets its own portal and database." />
-      </>
+      <Seo title="GMIS — School management for every level of education" description="GMIS is one platform for student records, academics, results, attendance, fees and communication, for nursery and primary schools through to universities. Every institution gets its own portal and database." path="/" jsonLd={HOME_JSON_LD} />
 
       {/* ── Hero ───────────────────────────────────────── */}
       <section className="gm-hero">

@@ -24,6 +24,8 @@
     }
   ],
   "rewrites": [
+    { "source": "/manifest.webmanifest", "has": [{ "type": "host", "value": "(?<school>[a-z0-9-]+)\\.gmis\\.app" }], "missing": [{ "type": "host", "value": "www.gmis.app" }], "destination": "/api/manifest" },
+    { "source": "/school-icon", "has": [{ "type": "host", "value": "(?<school>[a-z0-9-]+)\\.gmis\\.app" }], "missing": [{ "type": "host", "value": "www.gmis.app" }], "destination": "/api/school-icon" },
     { "source": "/(.*)", "destination": "/index.html" }
   ],
   "headers": [

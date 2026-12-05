@@ -576,6 +576,14 @@ export const en = {
   'group.admin.invalid': 'Check the name, short name and country code.',
   'group.admin.no_schools_left': 'Every live school is already in a group.',
   'billing.secure_note': 'Card details are entered on Paystack’s secure page and stored by Paystack, never by GMIS.',
+  // ── PWA install prompt ──
+  'pwa.install.title': 'Install {{name}} on your phone',
+  'pwa.install.body': 'Faster, opens from your home screen, no app store.',
+  'pwa.install.cta': 'Install',
+  'pwa.install.not_now': 'Not now',
+  'pwa.install.got_it': 'Got it',
+  'pwa.install.ios_step1': 'Tap Share',
+  'pwa.install.ios_step2': 'Choose Add to Home Screen',
 } as const;
 
 export type TranslationKey = keyof typeof en;

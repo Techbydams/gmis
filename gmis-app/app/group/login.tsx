@@ -14,7 +14,8 @@
 // ============================================================
 
 import { useEffect, useState } from "react";
-import { Image, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { TotpQr } from "@/components/platform/TotpQr";
 import { useRouter } from "expo-router";
 import { supabase } from "@/lib/supabase";
 import { isValidEmail, isValidPassword, PASSWORD_RULE_MESSAGE } from "@/lib/helpers";
@@ -31,7 +32,7 @@ import { radius, spacing } from "@/theme/tokens";
 type Step =
   | { kind: "password" }
   | { kind: "new_password" }
-  | { kind: "enroll"; factorId: string; qr: string; secret: string }
+  | { kind: "enroll"; factorId: string; qr: string; uri?: string; secret: string }
   | { kind: "challenge"; factorId: string };
 
 export default function GroupLogin() {
@@ -66,7 +67,7 @@ export default function GroupLogin() {
     }
     const { data: en, error: enErr } = await supabase.auth.mfa.enroll({ factorType: "totp", friendlyName: "GMIS group" });
     if (enErr || !en) { setError(t("group.sign_in_failed")); return; }
-    setStep({ kind: "enroll", factorId: en.id, qr: en.totp.qr_code, secret: en.totp.secret });
+    setStep({ kind: "enroll", factorId: en.id, qr: en.totp.qr_code, uri: en.totp.uri, secret: en.totp.secret });
   };
 
   const afterPassword = async (mustChange: boolean) => {
@@ -211,7 +212,7 @@ export default function GroupLogin() {
           {step.kind === "enroll" && (
             <View style={styles.qrWrap}>
               <View style={[styles.qr, { backgroundColor: colors.bg.card, borderColor: colors.border.DEFAULT }]}>
-                <Image source={{ uri: step.qr }} style={styles.qrImg} resizeMode="contain" accessibilityLabel="QR code" />
+                <TotpQr uri={step.uri} fallbackSvg={step.qr} />
               </View>
               <Text variant="micro" color="muted">{t("platform.mfa.secret")}</Text>
               <Text variant="mono" color="primary" selectable style={styles.secret}>{step.secret}</Text>

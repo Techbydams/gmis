@@ -14,7 +14,8 @@
    · · · · · · · · · · · · · · · · · · · · · · · · · · · · · */
 
 import { useEffect, useState } from "react";
-import { View, StyleSheet, Image } from "react-native";
+import { View, StyleSheet } from "react-native";
+import { TotpQr } from "@/components/platform/TotpQr";
 import { useRouter } from "expo-router";
 import { supabase } from "@/lib/supabase";   // master Supabase client
 import { isValidEmail } from "@/lib/helpers";
@@ -33,7 +34,7 @@ const SIGN_IN_FAILED = "Those details don't match an active platform admin accou
 
 type Step =
   | { kind: "password" }
-  | { kind: "enroll"; factorId: string; qr: string; secret: string }
+  | { kind: "enroll"; factorId: string; qr: string; uri?: string; secret: string }
   | { kind: "challenge"; factorId: string };
 
 async function isActiveAdmin(uid: string): Promise<string | null> {
@@ -73,7 +74,7 @@ export default function PlatformLogin() {
     }
     const { data: en, error: enErr } = await supabase.auth.mfa.enroll({ factorType: "totp", friendlyName: "GMIS console" });
     if (enErr || !en) { setError(enErr?.message ?? SIGN_IN_FAILED); return; }
-    setStep({ kind: "enroll", factorId: en.id, qr: en.totp.qr_code, secret: en.totp.secret });
+    setStep({ kind: "enroll", factorId: en.id, qr: en.totp.qr_code, uri: en.totp.uri, secret: en.totp.secret });
   };
 
   // Already signed in (e.g. the guard sent an aal1 admin back here)?
@@ -205,7 +206,7 @@ export default function PlatformLogin() {
           {step.kind === "enroll" && (
             <View style={styles.qrWrap}>
               <View style={[styles.qr, { backgroundColor: colors.bg.card, borderColor: colors.border.DEFAULT }]}>
-                <Image source={{ uri: step.qr }} style={styles.qrImg} resizeMode="contain" accessibilityLabel="QR code" />
+                <TotpQr uri={step.uri} fallbackSvg={step.qr} />
               </View>
               <Text variant="micro" color="muted">{t("platform.mfa.secret")}</Text>
               <Text variant="mono" color="primary" selectable style={styles.secret}>{step.secret}</Text>

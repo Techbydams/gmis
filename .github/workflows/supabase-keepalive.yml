@@ -27,8 +27,8 @@ jobs:
           echo "HTTP status: $HTTP_CODE"
           echo "Response body: $BODY"
 
-          if [ "$HTTP_CODE" != "200" ]; then
-            echo "ERROR: Expected HTTP 200, got $HTTP_CODE"
+          if [ "$HTTP_CODE" != "200" ] || ! echo "$BODY" | jq -e '.status == "alive" and .db == "ok"' >/dev/null; then
+            echo "ERROR: Keep-alive did not confirm a healthy database query"
             exit 1
           fi
 

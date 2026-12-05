@@ -47,9 +47,10 @@ import { Avatar }          from "@/components/ui/Avatar";
 import { AppShell }        from "@/components/layout";
 import { useTheme }        from "@/context/ThemeContext";
 import { useResponsive }   from "@/lib/responsive";
-import { brand, spacing, radius, fontSize, fontWeight } from "@/theme/tokens";
+import { brand, spacing, radius, fontSize, fontWeight, marketing } from "@/theme/tokens";
 import { layout }          from "@/styles/shared";
-import { PremiumSkeleton } from "@/components/premium/Kit";
+import { Chip, EmptyNote, Glass, GradientHero, PremiumSkeleton, Reveal, StatRow } from "@/components/premium/Kit";
+import { useTerminology } from "@/hooks/useTerminology";
 
 // ── Types ──────────────────────────────────────────────────
 interface Student {
@@ -564,6 +565,7 @@ export default function AdminIDCards() {
   const { tenant, slug }   = useTenant();
   const { colors }         = useTheme();
   const { pagePadding }    = useResponsive();
+  const { terms, k12 } = useTerminology();
   const { showToast }      = useToast();
 
   const [students,        setStudents]        = useState<Student[]>([]);
@@ -761,13 +763,15 @@ export default function AdminIDCards() {
           />
         }
       >
-        {/* Page heading */}
-        <View>
-          <Text variant="heading"  color="primary">ID Card Management</Text>
-          <Text variant="caption"  color="muted"  style={{ marginTop: spacing[1] }}>
-            Manage student ID cards, photos, and printing
-          </Text>
-        </View>
+        <Reveal>
+          <GradientHero minHeight={120}>
+            <Text variant="micro" weight="semibold" style={{ color: marketing.onBrandSoft, letterSpacing: 0.8, textTransform: "uppercase" }}>ID cards</Text>
+            <Text variant="title" color="white" style={{ marginTop: spacing[2] }}>{stats.printed} of {stats.total} printed</Text>
+            <Text variant="caption" style={{ color: marketing.onBrandSoft, marginTop: spacing[1] }}>
+              Photos, payment and printing for every active {terms.learner.toLowerCase()}.
+            </Text>
+          </GradientHero>
+        </Reveal>
 
         {/* Template management card */}
         <TemplateManagementCard
@@ -782,44 +786,23 @@ export default function AdminIDCards() {
           <PremiumSkeleton />
         ) : (
           <>
-            {/* Stats row */}
-            <View style={[layout.row, { gap: spacing[3], flexWrap: "wrap" }]}>
-              <StatCard
-                icon="user-student"
-                label="Total"
-                value={stats.total}
-                color="brand"
-                style={{ flex: 1, minWidth: 120 }}
-              />
-              <StatCard
-                icon="action-camera"
-                label="Photos"
-                value={stats.photos}
-                color={stats.photos === stats.total && stats.total > 0 ? "success" : "info"}
-                style={{ flex: 1, minWidth: 120 }}
-              />
-              <StatCard
-                icon="nav-idcards"
-                label="Printed"
-                value={stats.printed}
-                color="success"
-                style={{ flex: 1, minWidth: 120 }}
-              />
-              <StatCard
-                icon="nav-payments"
-                label="Unpaid"
-                value={stats.unpaid}
-                color={stats.unpaid > 0 ? "warning" : "success"}
-                style={{ flex: 1, minWidth: 120 }}
-              />
+            <View style={{ gap: spacing[2] }}>
+              <StatRow stats={[
+                { label: terms.learnerPlural, value: String(stats.total) },
+                { label: "With photo", value: String(stats.photos), tone: stats.photos === stats.total && stats.total > 0 ? "good" : "accent" },
+              ]} />
+              <StatRow stats={[
+                { label: "Printed", value: String(stats.printed), tone: "good" },
+                { label: "Unpaid", value: String(stats.unpaid), tone: stats.unpaid > 0 ? "warn" : "good" },
+              ]} />
             </View>
 
             {/* Search bar */}
-            <View style={[styles.searchBar, { backgroundColor: colors.bg.input, borderColor: colors.border.DEFAULT }]}>
+            <Glass pad={spacing[3]} style={styles.searchBar}>
               <Icon name="action-search" size="sm" color={colors.text.muted} />
               <TextInput
                 style={[styles.searchInput, { color: colors.text.primary }]}
-                placeholder="Search by name or matric..."
+                placeholder={`Search by name or ${terms.identifier.toLowerCase()}...`}
                 placeholderTextColor={colors.text.muted}
                 value={search}
                 onChangeText={setSearch}
@@ -831,17 +814,15 @@ export default function AdminIDCards() {
                   <Icon name="ui-close" size="sm" color={colors.text.muted} />
                 </TouchableOpacity>
               )}
-            </View>
+            </Glass>
 
             {/* Student list */}
             {filtered.length === 0 ? (
-              <EmptyState
-                icon="nav-idcards"
-                title={search ? "No students found" : "No active students"}
-                description={search ? `No results for "${search}"` : "Active students will appear here."}
-              />
+              <EmptyNote icon="nav-idcards"
+                title={search ? `No ${terms.learnerPlural.toLowerCase()} found` : `No active ${terms.learnerPlural.toLowerCase()}`}
+                body={search ? `No results for "${search}"` : `Active ${terms.learnerPlural.toLowerCase()} appear here.`} />
             ) : (
-              <Card padding="none">
+              <Glass pad={0} style={{ overflow: "hidden" }}>
                 {filtered.map((student, idx) => {
                   const isLast  = idx === filtered.length - 1;
                   const fullName = `${student.first_name} ${student.last_name}`;
@@ -864,33 +845,23 @@ export default function AdminIDCards() {
                           {fullName}
                         </Text>
                         <Text variant="micro" color="muted">
-                          {student.matric_number} · {student.level} Level
+                          {[student.matric_number, student.level ? (k12 ? student.level : `${student.level} ${terms.cohort.toLowerCase()}`) : null].filter(Boolean).join(" · ")}
                         </Text>
                       </View>
 
                       {/* Status badges */}
                       <View style={[styles.badgeCol]}>
                         <View style={[layout.row, { gap: spacing[1], justifyContent: "flex-end", flexWrap: "wrap" }]}>
-                          <Badge
-                            label={student.id_card_paid ? "Paid" : "Unpaid"}
-                            variant={student.id_card_paid ? "green" : "amber"}
-                            size="xs"
-                          />
-                          {student.id_card_photo_url ? (
-                            <Badge label="Photo" variant="blue" size="xs" />
-                          ) : (
-                            <Badge label="No Photo" variant="gray" size="xs" />
-                          )}
-                          {student.id_card_printed && (
-                            <Badge label="Printed" variant="green" size="xs" />
-                          )}
+                          <Chip label={student.id_card_paid ? "Paid" : "Unpaid"} tone={student.id_card_paid ? "good" : "warn"} />
+                          <Chip label={student.id_card_photo_url ? "Photo" : "No photo"} tone={student.id_card_photo_url ? "accent" : "muted"} />
+                          {student.id_card_printed && <Chip label="Printed" tone="good" />}
                         </View>
                         <Icon name="ui-forward" size="sm" color={colors.text.muted} />
                       </View>
                     </TouchableOpacity>
                   );
                 })}
-              </Card>
+              </Glass>
             )}
           </>
         )}

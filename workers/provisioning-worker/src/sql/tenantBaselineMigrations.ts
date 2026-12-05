@@ -27,7 +27,7 @@ import { fileURLToPath } from "node:url";
 import type { ApplicationDetail, TemplateSeedData } from "../types.js";
 import type { MigrationScript, ParameterizedQuery } from "../adapters/postgresRunner.js";
 
-export const TENANT_SCHEMA_VERSION = "0014_tenant_registration_operations";
+export const TENANT_SCHEMA_VERSION = "0016_tenant_group_summary";
 
 const STAGE_DEFAULT_MAP: Record<string, { label: string; ageTier: "early_childhood" | "child" | "teen" | "adult" }> = {
   nursery: { label: "Nursery / Early Years", ageTier: "early_childhood" },
@@ -155,6 +155,8 @@ export const TENANT_MIGRATION_FILES: ReadonlyArray<{ version: string; path: stri
     description: "GMIS Phase 6b multi-gateway billing: Paystack, Flutterwave, Stripe, bank transfer with proof review" },
   { version: "0014_tenant_registration_operations", path: "migrations/phase8/0014_tenant_registration_operations.sql",
     description: "GMIS registration operations: windows, course rules, adviser approval, approval chains, ledger, degree progress" },
+  { version: "0016_tenant_group_summary", path: "migrations/phase7/0016_tenant_group_summary.sql",
+    description: "GMIS Phase 7 service-only school summary for multi-school groups (counts and totals, no personal data)" },
 ];
 
 export function loadCanonicalTenantMigrations(overrideSupabaseDir?: string): MigrationScript[] {

@@ -170,6 +170,14 @@ Invoke-Sql 'gmis_tenant_stage' "$p8/tests/verify_0014_registration_operations.sq
 Invoke-Sql 'gmis_tenant_stage' "$p8/rollback/0014_tenant_registration_operations_rollback.sql" '0014 rollback'
 Invoke-Sql 'gmis_tenant_stage' "$p8/0014_tenant_registration_operations.sql" '0014 reapply'
 
+Write-Host '=== 8j. 0016 GROUP SUMMARY (TENANT) ==='
+$p7 = 'gmis-app/supabase/migrations/phase7'
+Invoke-Sql 'gmis_tenant_stage' "$p7/0016_tenant_group_summary.sql" '0016 group summary'
+Invoke-Sql 'gmis_tenant_stage' "$p7/0016_tenant_group_summary.sql" '0016 idempotency'
+Invoke-Sql 'gmis_tenant_stage' "$p7/tests/verify_0016_tenant_group_summary.sql" '0016 verification (service-only, counts, no personal data)'
+Invoke-Sql 'gmis_tenant_stage' "$p7/rollback/0016_tenant_group_summary_rollback.sql" '0016 rollback'
+Invoke-Sql 'gmis_tenant_stage' "$p7/0016_tenant_group_summary.sql" '0016 reapply'
+
 Write-Host '=== 9. 0005 PLATFORM SECURITY HARDENING ==='
 Invoke-Sql 'gmis_platform_stage' "$sec/0005_platform_security_hardening.sql" '0005 platform hardening'
 Invoke-Sql 'gmis_platform_stage' "$sec/0005_platform_security_hardening.sql" '0005 platform hardening idempotency'
@@ -189,5 +197,16 @@ Invoke-Sql 'gmis_platform_stage' "$p6/0013_platform_subscriptions_access.sql" '0
 Invoke-Sql 'gmis_platform_live_upgrade_stage' "$sec/0005_platform_security_hardening.sql" 'Live-parity 0005 before 0013'
 Invoke-Sql 'gmis_platform_live_upgrade_stage' "$p6/0013_platform_subscriptions_access.sql" 'Live-parity 0013 upgrade'
 Invoke-Sql 'gmis_platform_live_upgrade_stage' "$p6/tests/verify_0013_platform_subscriptions_access.sql" 'Live-parity 0013 verification (existing schools stay open)'
+
+Write-Host '=== 9c. 0015 PLATFORM MULTI-SCHOOL GROUPS ==='
+Invoke-Sql 'gmis_platform_stage' "$p7/0015_platform_institution_groups.sql" '0015 institution groups'
+Invoke-Sql 'gmis_platform_stage' "$p7/0015_platform_institution_groups.sql" '0015 idempotency'
+Invoke-Sql 'gmis_platform_stage' "$p7/tests/verify_0015_platform_institution_groups.sql" '0015 verification (group isolation, aal2, read-only group admins)'
+Invoke-Sql 'gmis_platform_stage' 'scripts/phase0/platform_attack_tests.sql' 'Platform attack suite after 0015'
+Invoke-Sql 'gmis_platform_stage' "$p6/tests/verify_0013_platform_subscriptions_access.sql" '0013 verification after 0015'
+Invoke-Sql 'gmis_platform_stage' "$p7/rollback/0015_platform_institution_groups_rollback.sql" '0015 rollback'
+Invoke-Sql 'gmis_platform_stage' "$p7/0015_platform_institution_groups.sql" '0015 reapply'
+Invoke-Sql 'gmis_platform_live_upgrade_stage' "$p7/0015_platform_institution_groups.sql" 'Live-parity 0015 upgrade'
+Invoke-Sql 'gmis_platform_live_upgrade_stage' "$p7/tests/verify_0015_platform_institution_groups.sql" 'Live-parity 0015 verification'
 
 Write-Host '=== ALL PHASE 0 + 1 + 2 + SECURITY HARDENING STAGING & LIVE-PARITY CHECKS PASSED ==='

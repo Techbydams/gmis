@@ -21,7 +21,8 @@ Each institution gets an isolated portal (e.g. `estamuniversity.gmis.app`) backe
 | **Lecturer / Teacher** | Dashboard, My Courses, Grade Entry, Attendance (QR + manual), Timetable, Handouts |
 | **Admin** | Dashboard, Approvals, Academic Setup, Sessions, Results, Grading, Fees, Payment Gateways, ID Cards, Elections, News, Bulk Import |
 | **Parent / Guardian** | Dashboard, Child's Results, Fees, Attendance, Calendar |
-| **Platform admin** | `/console/login` → `/console/dashboard` (password + authenticator app) — applications, provisioning, schools, portal access (automatic / always open / locked), subscriptions & plans, features, tenant health |
+| **Platform admin** | `/console/login` → `/console/dashboard` (password + authenticator app) — applications, provisioning, schools, portal access (automatic / always open / locked), subscriptions & plans, features, tenant health, school groups |
+| **Group admin** | `/group/login` → `/group/dashboard` (password + authenticator app) — totals across a district / chain's schools: learners, staff, attendance, pass rate, fees per currency, printable report. Never individual records |
 
 Terminology adapts per institution (Student ↔ Pupil, Course ↔ Subject, Semester ↔ Term…) via the Phase 2 i18n/terminology layer — don't hard-code tertiary wording in new screens.
 
@@ -33,7 +34,7 @@ Terminology adapts per institution (Student ↔ Pupil, Course ↔ Subject, Semes
 |------|-------|--------|
 | `gmis-app/` | Expo **SDK 58**, React Native 0.88, React 19.3, Expo Router 58, TypeScript 6, NativeWind 4 | **Active** — all new work |
 | `gmis/` | React + Vite + React Router v7 + Tailwind | **Frozen** (`vite-stable`) — reference only, never modify |
-| `supabase/functions/` | Deno Edge Functions | `verify-payment`, `create-payment-checkout`, `provision-institution`, `keep-alive`, `ingest-biometric-attendance`, `platform-billing`, `platform-billing-webhook`, `notify-new-application` |
+| `supabase/functions/` | Deno Edge Functions | `verify-payment`, `create-payment-checkout`, `provision-institution`, `keep-alive`, `ingest-biometric-attendance`, `platform-billing`, `platform-billing-webhook`, `notify-new-application`, `group-portal` |
 | `workers/provisioning-worker/` | Node 22 + `pg` | HMAC-authenticated worker that creates/migrates tenant Supabase projects |
 | `scripts/phase0/`, `scripts/integration/` | SQL + PowerShell | Staging harnesses, RLS attack tests, live-upgrade verification |
 | `GMIS_*.md` (root) | Docs | Architecture, DB evolution, roadmap, gap analysis, security review, acceptance criteria |
@@ -83,7 +84,7 @@ Full detail: `GMIS_IMPLEMENTATION_ROADMAP.md`, acceptance criteria: `GMIS_ACCEPT
 | 5 | Multi-guardian portal, safety profiles, age-safe UI, guardian–teacher messages | Done (`0010`, `lib/guardians/api.ts`, `components/guardians/*`) |
 | 6 | Daily/late attendance + biometric bridge (6a: `0011`, `ingest-biometric-attendance`, `components/attendance/*`); multi-gateway billing (6b: `0012`, `create-payment-checkout`, `verify-payment`, `lib/payments/api.ts`, `components/payments/*`) | Done (6b functions to deploy) |
 | 8 | University registration operations: windows, course rules (prerequisites, clashes, places, credits, fee clearance), adviser approval, approval chains, ledger, degree progress, verifiable course form | Done (`0014`, `lib/registration/api.ts`, `components/registration/*`; research in `docs/research/`) |
-| 7 | Multi-school groups (district / group dashboards, shared templates) | Designed — `GMIS_MULTI_SCHOOL_GROUPS.md` |
+| 7 | Multi-school groups: groups + members + group admins (aal2), service-only school summaries, group dashboard at `/group`, console Groups panel | Done (`0015`, `0016`, `group-portal`, `lib/groups/*`, `app/group/*`; shared-template push and nightly refresh still to come — `GMIS_MULTI_SCHOOL_GROUPS.md`) |
 
 Migrations 0001–0011 are applied to the live databases (ESTAM tenant: 0003, 0004, 0006–0011; platform: 0005) as of 2026-12-04; 0012 is staged, with backups taken first. Schools still on older schemas keep working because every new screen detects missing tables and falls back to the legacy screen or an "upgrade" notice. Apply future migrations with `scripts/production/apply_live_migrations.ps1` (dry run, then APPLY).
 
@@ -105,6 +106,8 @@ Migrations are numbered, each with a paired `rollback/` script and a `tests/veri
 | 0012 | tenant | `migrations/phase6/0012_tenant_multi_gateway_billing.sql` (Paystack/Flutterwave/Stripe/bank transfer, enabled-gateway + currency check, proof upload → admin review, private `payment-proofs` bucket) |
 | 0014 | tenant | `migrations/phase8/0014_tenant_registration_operations.sql` (academic windows, registration rules, prerequisites, advisers, term registrations + form codes, approval chains/requests/steps, ledger, degree progress, opt-in `enforce_registration_rules` guard) |
 | 0013 | platform | `migrations/phase6/0013_platform_subscriptions_access.sql` (school subscriptions, payment-driven portal access + master override, currency-aware plans/limits, MFA-gated admin RPCs, onboarding rate limits; live schools grandfathered to "always open") |
+| 0015 | platform | `migrations/phase7/0015_platform_institution_groups.sql` (institution groups, one group per school, group admins readable only at aal2, summary snapshots written by the service role, MFA-gated audited admin RPCs) |
+| 0016 | tenant | `migrations/phase7/0016_tenant_group_summary.sql` (`get_tenant_summary()`: service role only, counts/rates/per-currency totals, no personal data) |
 
 The provisioning worker applies tenant migrations in order (`workers/provisioning-worker/src/sql/tenantBaselineMigrations.ts` + its `Dockerfile` COPY lines). When adding a tenant migration, register it in both places and add it to `scripts/integration/run_integrated_staging.ps1`.
 
@@ -130,6 +133,7 @@ app/
 ├── (landing)/     — public marketing site (web)
 ├── (onboarding)/  — native first-launch flow
 ├── console/      — platform admin at /console (master DB auth + TOTP/aal2; guarded in _layout.tsx; never linked from the public site)
+├── group/        — multi-school group portal at /group (master DB auth + TOTP/aal2; active group_admins row; guarded in _layout.tsx)
 ├── register.tsx   — institution application (Phase 1, global)
 └── (tenant)/      — school portals (auth-gated in _layout.tsx)
     ├── (student)/ (admin)/ (lecturer)/ (parent)/
@@ -155,7 +159,7 @@ SafeAreaProvider → ThemeProvider → TenantProvider → ToastProvider → (ten
 
 - **RLS is ENABLED on every tenant and platform table.** Never assume open access; new tables must ship with RLS + least-privilege grants.
 - Table names: `organizations` (not organisations). Auth UID column: `supabase_uid`. Guardians: `guardians` + `student_guardians` (5 permission flags, verified by single-use code); legacy `students.parent_supabase_uid` still works with full access. Ward checks go through `is_ward_student()` / `is_ward_student_with(id, perm)` — never test `parent_supabase_uid` directly in new SQL. Safety/medical data lives only in `student_safety_profiles`.
-- Privileged operations go through hardened `SECURITY DEFINER` RPCs (`SET search_path = public, pg_catalog`, explicit caller check, `REVOKE ALL FROM PUBLIC`, minimal `GRANT EXECUTE`): `register_student`, `lookup_student_by_matric`, `claim_institution_account`, `record_qr_attendance`, `initiate_student_payment`, `check_slug_available`, `submit_institution_application`, Phase 2 `instantiate_academic_template` / `assign_student_enrollment` / `bulk_assign_cohort_units`; Phase 3 `submit_assessment_scores` / `recompute_results` / `get_student_standing` / `seed_grading_preset` / `generate_report_cards` / `update_report_card` / `publish_report_cards` / `preview_promotions` / `commit_promotions`; Phase 4 `bulk_upsert_timetable` / `get_course_roster` / `submit_assignment` / `grade_submission`; Phase 5 `create_guardian_link` / `claim_guardian_with_token` / `get_my_wards` / `mark_guardian_thread_read`; Phase 6 `mark_daily_attendance` / `register_biometric_device` / `ingest_biometric_event` (service role only) / `submit_bank_transfer_proof` / `review_bank_transfer`; registration (0014) `get_registration_context` / `save_course_registration` / `decide_term_registration` / `verify_course_form` (anon, rate-limited) / `submit_approval_request` / `withdraw_approval_request` / `decide_approval_step` / `get_student_ledger` / `get_degree_progress`. Learners never write `semester_registrations` directly once a school turns on `org_settings.enforce_registration_rules`. Service-only functions must `REVOKE … FROM PUBLIC, anon, authenticated`.
+- Privileged operations go through hardened `SECURITY DEFINER` RPCs (`SET search_path = public, pg_catalog`, explicit caller check, `REVOKE ALL FROM PUBLIC`, minimal `GRANT EXECUTE`): `register_student`, `lookup_student_by_matric`, `claim_institution_account`, `record_qr_attendance`, `initiate_student_payment`, `check_slug_available`, `submit_institution_application`, Phase 2 `instantiate_academic_template` / `assign_student_enrollment` / `bulk_assign_cohort_units`; Phase 3 `submit_assessment_scores` / `recompute_results` / `get_student_standing` / `seed_grading_preset` / `generate_report_cards` / `update_report_card` / `publish_report_cards` / `preview_promotions` / `commit_promotions`; Phase 4 `bulk_upsert_timetable` / `get_course_roster` / `submit_assignment` / `grade_submission`; Phase 5 `create_guardian_link` / `claim_guardian_with_token` / `get_my_wards` / `mark_guardian_thread_read`; Phase 6 `mark_daily_attendance` / `register_biometric_device` / `ingest_biometric_event` (service role only) / `submit_bank_transfer_proof` / `review_bank_transfer`; registration (0014) `get_registration_context` / `save_course_registration` / `decide_term_registration` / `verify_course_form` (anon, rate-limited) / `submit_approval_request` / `withdraw_approval_request` / `decide_approval_step` / `get_student_ledger` / `get_degree_progress`; groups (0015 platform) `upsert_institution_group` / `set_group_member` / `set_group_admin` (platform admin, aal2) / `get_group_members`, (0016 tenant) `get_tenant_summary` (service role only). Learners never write `semester_registrations` directly once a school turns on `org_settings.enforce_registration_rules`. Service-only functions must `REVOKE … FROM PUBLIC, anon, authenticated`.
 - **Grades are computed on the server.** Clients never write `grade` / `grade_point` / `assessment_scores`; they call `submit_assessment_scores`. Evaluator rules (band = highest `min_score` ≤ rounded score) are mirrored in `lib/grading/engine.ts` — change both together and keep `lib/grading/engine.test.ts` + `migrations/phase3/tests/verify_0007_grading_engine.sql` in sync.
 - Class positions appear only when `org_settings.enable_rankings` AND the scale's `show_class_rank` are both on (default off).
 - New screens must handle schools without the newer tables (`useGradingEngine()`, `hasReportCards()`, `hasAssignments()`, `tenant.config`) and fall back gracefully.
@@ -248,6 +252,7 @@ Tenant credentials for each school are resolved at runtime from the master DB, n
 | `hooks/useInstitutionFormat.ts` | currency/date formatting bound to the school |
 | `lib/print/*`, `lib/reports/*` | report card HTML + cross-platform output; report card data |
 | `lib/assignments/api.ts` | assignments, private file upload, signed URLs |
+| `lib/groups/api.ts`, `report.ts` | multi-school groups: console admin calls, `group-portal` summary, per-currency totals, printable report |
 | `lib/academicTemplates.ts` | starter templates → `instantiate_academic_template` + grading presets |
 | `lib/responsive.ts` | `useResponsive()` layout breakpoints |
 

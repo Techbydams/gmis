@@ -53,6 +53,7 @@ import {
   AccessModePicker, RecordPaymentDialog, SubscriptionSummary, SUB_STATUS_VARIANT, accessModeOf, money,
 } from "@/components/platform/AccessControl";
 import { PlansPanel } from "@/components/platform/PlansPanel";
+import { GroupsPanel } from "@/components/platform/GroupsPanel";
 import { isTrustedDocumentUrl } from "@/lib/phase1/documents";
 import { PLATFORM_LOGIN } from "@/lib/phase1/routes";
 import type {
@@ -85,7 +86,7 @@ type ProvJob = ProvisioningJobRow & {
 type Tab =
   | "overview" | "applications" | "provisioning" | "pending"
   | "schools" | "features" | "health" | "billing"
-  | "categories" | "templates" | "plans";
+  | "categories" | "templates" | "plans" | "groups";
 
 const ATTENTION_STATUSES = ["submitted", "under_review", "info_required", "approved", "provision_failed"];
 
@@ -338,6 +339,7 @@ export default function PlatformConsole() {
     { id: "provisioning", label: t("platform.nav.provisioning"), icon: "mk-server",     badge: failedJobs },
     ...(pendingOrgs.length > 0 ? [{ id: "pending" as Tab, label: t("platform.nav.legacy"), icon: "status-pending" as const, badge: pendingOrgs.length }] : []),
     { id: "schools",      label: t("platform.nav.schools"),      icon: "mk-globe",      group: t("platform.group.schools") },
+    { id: "groups",       label: t("group.admin.title"),         icon: "mk-network" },
     { id: "features",     label: t("platform.nav.features"),     icon: "mk-options" },
     { id: "health",       label: t("platform.nav.health"),       icon: "mk-pulse" },
     { id: "billing",      label: t("platform.nav.billing"),      icon: "mk-wallet" },
@@ -440,6 +442,10 @@ export default function PlatformConsole() {
                   onView={setSelected}
                   onLock={askLock}
                 />
+              )}
+
+              {tab === "groups" && (
+                <GroupsPanel orgs={orgs} onToast={(m, ok) => showToast(m, Boolean(ok))} />
               )}
 
               {tab === "plans" && (

@@ -1,7 +1,7 @@
 # GMIS — apply pending migrations to a LIVE project (RUNBOOK: backup first).
 #   .\scripts\production\apply_live_migrations.ps1 -Target estam -Only 0010   (only the pending file)
 #   .\scripts\production\apply_live_migrations.ps1 -Target estam      (all tenant files 0003, 0006-0010)
-#   .\scripts\production\apply_live_migrations.ps1 -Target platform -Only 0013   (0005, 0013)
+#   .\scripts\production\apply_live_migrations.ps1 -Target platform -Only 0015   (0005, 0013, 0015)
 # 1. Dry run: every file in ONE transaction that is rolled back (nothing changes).
 # 2. You type APPLY.  3. Each file is applied in order (each is its own transaction).
 # Needs the project's Session pooler connection string (typed, never saved).
@@ -19,10 +19,12 @@ $plan = @{
       "$m/phase5/0010_tenant_guardians_safety.sql",
       "$m/phase6/0011_tenant_daily_attendance_biometric.sql",
       "$m/phase6/0012_tenant_multi_gateway_billing.sql",
-      "$m/phase8/0014_tenant_registration_operations.sql") }
+      "$m/phase8/0014_tenant_registration_operations.sql",
+      "$m/phase7/0016_tenant_group_summary.sql") }
   platform = @{ ref = 'arbgvtpjcvfcckepdhef'; files = @(
       "$m/security/0005_platform_security_hardening.sql",
-      "$m/phase6/0013_platform_subscriptions_access.sql") }
+      "$m/phase6/0013_platform_subscriptions_access.sql",
+      "$m/phase7/0015_platform_institution_groups.sql") }
 }[$Target]
 if ($Only) {
   $plan.files = @($plan.files | Where-Object { $leaf = Split-Path -Leaf $_; @($Only | Where-Object { $leaf.StartsWith($_) }).Count -gt 0 })

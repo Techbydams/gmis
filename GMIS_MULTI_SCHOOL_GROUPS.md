@@ -1,6 +1,18 @@
 # GMIS Multi-School Groups — Design (Phase 7, proposed)
 
-**Status:** design only (2026-12-04). Not built. Nothing here changes existing behaviour.
+**Status (2026-12-05):** core built on `develop`. Nothing here changes how an existing school works; a school only sees a difference if GMIS adds it to a group.
+
+| Built | Where |
+|---|---|
+| Groups, members (one group per school), group admins, summary snapshots; RLS readable only at aal2; MFA-gated audited admin RPCs | platform migration `phase7/0015_platform_institution_groups.sql` (+ rollback, `tests/verify_0015_*`: 8 isolation tests) |
+| `get_tenant_summary()` — service role only, counts/rates/per-currency totals, no personal data | tenant migration `phase7/0016_tenant_group_summary.sql` (+ rollback, `tests/verify_0016_*`) |
+| `group-portal` Edge Function: `summary` (group admin or platform admin, aal2; refreshes snapshots older than 15 min, 4 schools at a time, 10 s timeout each, keeps last figures when a school does not answer) and `add_admin` (platform admin, aal2; links an existing account or creates one with a one-time temporary password) | `supabase/functions/group-portal` (deploy with `--no-verify-jwt`; it verifies the JWT itself) |
+| Group portal `/group/login` (password → forced password change → authenticator) and `/group/dashboard` (KPIs, fees per currency, learners by stage, schools, printable report) | `app/group/*`, `lib/groups/*` |
+| Console "School groups" tab | `components/platform/GroupsPanel.tsx` |
+
+Not built yet (sections 3.3, 3.4 and 4 below): nightly snapshot cron (dashboards refresh on open instead), shared-template push through the provisioning worker, and consent-based drill-down (`share_with_group`).
+
+Rollout order: platform 0015 → tenant 0016 on each member school → deploy `group-portal` → web deploy. A school without 0016 shows as "not responding" in its group, nothing else.
 **Goal:** let one owner (a district office, a group of schools, a proprietor with several campuses) oversee several GMIS schools: one login, consolidated dashboards, shared settings, without breaking per-school isolation.
 
 ## 1. Constraints from the current architecture

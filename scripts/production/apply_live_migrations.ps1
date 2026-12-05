@@ -4,7 +4,7 @@
 #   .\scripts\production\apply_live_migrations.ps1 -Target platform -Only 0015   (0005, 0013, 0015)
 # 1. Dry run: every file in ONE transaction that is rolled back (nothing changes).
 # 2. You type APPLY.  3. Each file is applied in order (each is its own transaction).
-# Needs the project's Session pooler connection string (typed, never saved).
+# Reads GMIS_<TARGET>_DB_URL (Session pooler string) from scripts/.env.ops.local (gitignored); asks if missing.
 param([Parameter(Mandatory)][ValidateSet('estam', 'platform')][string]$Target, [string[]]$Only)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -34,7 +34,8 @@ Write-Host "Files: $(($plan.files | ForEach-Object { Split-Path -Leaf $_ }) -joi
 
 $psql = 'psql'
 if (-not (Get-Command psql -ErrorAction SilentlyContinue)) { $psql = 'C:\Program Files\PostgreSQL\18\bin\psql.exe' }
-$db = Read-Host "$Target Session pooler connection string"
+. (Join-Path $root 'scripts/lib/GmisOps.ps1')
+$db = Get-GmisOpsValue "GMIS_$($Target.ToUpper())_DB_URL" "$Target Session pooler connection string"
 if ($db -notmatch $plan.ref) { throw "Refusing: connection string is not project $($plan.ref) ($Target)." }
 
 # --- 1. dry run ---------------------------------------------------------------

@@ -3,16 +3,17 @@
 # Never point this at the live platform or ESTAM projects.
 #
 # Needs (from Supabase dashboard of the STAGING project):
-#   - Connect → "Session pooler" connection string (includes the DB password; you type it, it's not saved)
+#   - Connect → "Session pooler" connection string (includes the DB password; read from scripts/.env.ops.local or asked)
 #   - Project URL and the anon / publishable key (public values)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $envFile = Join-Path $root 'gmis-app\.env.staging.local'
 $forbidden = @('arbgvtpjcvfcckepdhef', 'lwcwfofplegdgdsvwbus')
 
-$dbUri = Read-Host 'Session pooler connection string (postgresql://postgres.<ref>:<password>@...pooler.supabase.com:5432/postgres)'
-$url   = Read-Host 'Project URL (https://<ref>.supabase.co)'
-$anon  = Read-Host 'Anon / publishable key'
+. (Join-Path $root 'scripts/lib/GmisOps.ps1')
+$dbUri = Get-GmisOpsValue 'GMIS_STAGING_DB_URL' 'Session pooler connection string (postgresql://postgres.<ref>:<password>@...pooler.supabase.com:5432/postgres)'
+$url   = Get-GmisOpsValue 'GMIS_STAGING_URL' 'Project URL (https://<ref>.supabase.co)'
+$anon  = Get-GmisOpsValue 'GMIS_STAGING_ANON_KEY' 'Anon / publishable key'
 foreach ($ref in $forbidden) { if ($dbUri -match $ref -or $url -match $ref) { throw "Refusing: $ref is a LIVE project." } }
 
 # Reuse the demo password if this was run before; otherwise generate one.

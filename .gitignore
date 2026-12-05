@@ -23,3 +23,6 @@ dist/
 # OS / editor
 .DS_Store
 Thumbs.db
+
+# Ops secrets for migration scripts (see scripts/.env.ops.example)
+scripts/.env.ops.local

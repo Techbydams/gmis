@@ -139,7 +139,22 @@ export async function testSchoolConnection(applicationId: string): Promise<{ ok:
 
 /** E-mails a NEW single-use set-password link to the application's admin address (the old link stops working). */
 export async function resendAdminInvite(applicationId: string): Promise<void> {
-  await callEdgeFunction("provision-institution", { application_id: applicationId, action: "resend_invite" });
+  await callEdgeFunction("provision-run", { application_id: applicationId, action: "resend_invite" });
+}
+
+export interface SetupRunResult {
+  done: boolean;
+  status: "completed" | "continue" | "busy";
+  message: string;
+  completedSteps: string[];
+}
+
+/**
+ * Runs or continues a school's setup inside Supabase (no worker host). One call does what fits in
+ * the time limit; when `done` is false press Continue setup and it resumes where it stopped.
+ */
+export async function runSchoolSetup(applicationId: string): Promise<SetupRunResult> {
+  return callEdgeFunction("provision-run", { application_id: applicationId });
 }
 
 export async function listProvisioningWorkers(): Promise<ProvisioningWorkerRow[]> {

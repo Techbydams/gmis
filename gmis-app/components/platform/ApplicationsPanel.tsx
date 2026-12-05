@@ -11,6 +11,7 @@ import { brand, radius, spacing } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 import { STAGE_LABEL_MAP } from "@/lib/phase1/catalog";
 import { ConnectDatabasePanel } from "./ConnectDatabasePanel";
+import { runSchoolSetup } from "@/lib/phase1/connect";
 import { isTrustedDocumentUrl } from "@/lib/phase1/documents";
 import {
   reviewApplicationRpc,
@@ -107,6 +108,12 @@ export function ApplicationsPanel({ applications, onRefresh, onToast }: Props) {
   const runProvision = async (app: InstitutionApplicationRow, mode?: HostingMode) => {
     setBusyId(app.id);
     try {
+      if ((mode ?? app.hosting_mode) === "byo_verified") {
+        const r = await runSchoolSetup(app.id);
+        onToast(r.message, r.done || r.status === "continue");
+        onRefresh();
+        return;
+      }
       const res = await triggerProvisioningEdgeFunction({
         applicationId: app.id,
         hostingMode: mode ?? app.hosting_mode,

@@ -24,5 +24,8 @@ dist/
 .DS_Store
 Thumbs.db
 
+# Agent-to-agent notes (local only)
+.agent-inbox/
+
 # Ops secrets for migration scripts (see scripts/.env.ops.example)
 scripts/.env.ops.local

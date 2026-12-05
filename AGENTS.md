@@ -28,6 +28,18 @@ Terminology adapts per institution (Student ↔ Pupil, Course ↔ Subject, Semes
 
 ---
 
+## Agent Coordination
+
+Several agents (Claude sessions, Codex) work in this repo at once. One **integrator** agent owns commits to `main`, preview/production deploys and releases. Everyone else:
+
+1. Commit finished work on `develop` (or your own branch) with explicit paths, never `git add -A`, never push to `main`.
+2. Push, then leave a short note in `.agent-inbox/` (gitignored, see its README): commit ids, what changed, gates run.
+3. Check `.agent-inbox/` at the start of a task for replies from the integrator.
+4. Token economy: short replies, scripts, no duplicate builds. The integrator runs `tsc` + `expo export -p web` once per release.
+5. Security-sensitive changes (CORS, RLS, SECURITY DEFINER RPCs, migrations, tracked `.env`) are reviewed by the integrator before release; migrations follow `migrations/phase0/RUNBOOK.md`.
+
+---
+
 ## Repository Structure
 
 | Path | Stack | Status |

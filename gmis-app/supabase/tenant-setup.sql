@@ -1056,7 +1056,7 @@ BEGIN
     RETURN FALSE;
   END IF;
 
-  IF auth.uid() IS NOT NULL AND auth.uid() <> p_supabase_uid THEN
+  IF auth.uid() IS NULL OR auth.uid() <> p_supabase_uid THEN
     RAISE EXCEPTION 'Unauthorized cleanup request' USING ERRCODE = '42501';
   END IF;
 
@@ -1074,7 +1074,7 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION public.cleanup_unlinked_student_signup(UUID, TEXT) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.cleanup_unlinked_student_signup(UUID, TEXT) TO anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.cleanup_unlinked_student_signup(UUID, TEXT) TO authenticated, service_role;
 
 -- ── cast_election_vote ────────────────────────────────────
 -- Voting is RPC-only so the server enforces election windows,

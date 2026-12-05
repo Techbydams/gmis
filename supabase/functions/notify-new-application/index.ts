@@ -8,23 +8,24 @@
 // it (notified_at) before sending, so each application is announced once.
 // ============================================================
 
-import { CORS_HEADERS, json } from "../_shared/payments.ts";
+import { corsHeaders, json } from "../_shared/payments.ts";
 import { masterClient } from "../_shared/platformBilling.ts";
 import { detailEmail, platformNotifyRecipients, sendEmail } from "../_shared/email.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
-  if (req.method !== "POST") return json(405, { error: "Method not allowed" });
+  const respond = (status: number, body: Record<string, unknown>) => json(status, body, req.headers.get("origin") ?? undefined);
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders(req.headers.get("origin") ?? undefined) });
+  if (req.method !== "POST") return respond(405, { error: "Method not allowed" });
 
   const master = masterClient();
-  if (!master) return json(500, { error: "Missing platform configuration" });
+  if (!master) return respond(500, { error: "Missing platform configuration" });
 
   let body: Record<string, unknown>;
-  try { body = await req.json(); } catch { return json(400, { error: "Invalid JSON" }); }
+  try { body = await req.json(); } catch { return respond(400, { error: "Invalid JSON" }); }
   const id = String(body.application_id ?? "");
-  if (!UUID.test(id)) return json(400, { error: "Invalid application" });
+  if (!UUID.test(id)) return respond(400, { error: "Invalid application" });
 
   const cutoff = new Date(Date.now() - 30 * 60 * 1000).toISOString();
   // Claim the notification atomically: only the first call for a fresh application wins.
@@ -33,7 +34,7 @@ Deno.serve(async (req) => {
     .eq("id", id).is("notified_at", null).gte("created_at", cutoff)
     .select("id, name, proposed_slug, country, region_state, selected_stages, hosting_mode, admin_name, admin_email, admin_phone, phone, website, currency_code, created_at, category_id")
     .maybeSingle();
-  if (!app) return json(200, { ok: true, sent: false });
+  if (!app) return respond(200, { ok: true, sent: false });
 
   const [{ data: cat }, { count: docs }] = await Promise.all([
     app.category_id ? master.from("institution_categories").select("label").eq("id", app.category_id).maybeSingle() : Promise.resolve({ data: null }),
@@ -65,7 +66,7 @@ Deno.serve(async (req) => {
   if (!res.ok) {
     // Let a later call retry if mail is misconfigured.
     await master.from("institution_applications").update({ notified_at: null }).eq("id", id);
-    return json(200, { ok: true, sent: false });
+    return respond(200, { ok: true, sent: false });
   }
-  return json(200, { ok: true, sent: true });
+  return respond(200, { ok: true, sent: true });
 });

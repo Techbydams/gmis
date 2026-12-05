@@ -13,7 +13,7 @@ import { View, TouchableOpacity, Animated, Platform, StyleSheet, Image, type Vie
 import Svg, { Circle } from "react-native-svg";
 import { Text } from "@/components/ui";
 import { Icon, type IconName } from "@/components/ui/Icon";
-import { Reveal } from "@/components/dashboard/Kit";
+import { Reveal } from "@/components/dashboard/Reveal";
 import { brand, light, marketing, radius, spacing } from "@/theme/tokens";
 import { layout } from "@/styles/shared";
 
@@ -147,10 +147,12 @@ export function StatRow({ stats }: { stats: { label: string; value: string; tone
   return (
     <View style={[layout.row, { gap: spacing[2] }]}>
       {stats.map((st) => (
-        <Glass key={st.label} onPress={st.onPress} style={{ flex: 1, alignItems: "center" }} pad={spacing[3]} label={`${st.label} ${st.value}`}>
-          <Text variant="title" style={{ color: st.tone ? toneColor(st.tone) : ACCENT }} numberOfLines={1}>{st.value}</Text>
-          <Text variant="micro" color="muted" numberOfLines={1} style={{ marginTop: 2 }}>{st.label}</Text>
-        </Glass>
+        <View key={st.label} style={{ flex: 1 }}>
+          <Glass onPress={st.onPress} style={{ alignItems: "center" }} pad={spacing[3]} label={`${st.label} ${st.value}`}>
+            <Text variant="title" style={{ color: st.tone ? toneColor(st.tone) : ACCENT }} numberOfLines={1}>{st.value}</Text>
+            <Text variant="micro" color="muted" numberOfLines={1} style={{ marginTop: 2 }}>{st.label}</Text>
+          </Glass>
+        </View>
       ))}
     </View>
   );

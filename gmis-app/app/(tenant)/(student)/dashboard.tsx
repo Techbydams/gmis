@@ -317,7 +317,7 @@ export default function StudentDashboard() {
 
   const updates = (
     <View>
-      <SectionHead title="Campus updates" onAction={notices.length ? () => go(STUDENT_ROUTES.notifications) : undefined} />
+      <SectionHead title={k12 ? "School updates" : "Campus updates"} onAction={notices.length ? () => go(STUDENT_ROUTES.notifications) : undefined} />
       <ListCard empty="You're all caught up.">
         {notices.map((n) => (
           <ListItem key={n.id} title={n.title} subtitle={`${n.message} · ${timeAgo(n.created_at)}`}

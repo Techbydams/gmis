@@ -21,6 +21,9 @@ export function SchoolPwaMeta() {
   useEffect(() => {
     if (Platform.OS !== "web" || !name || !slug || getTenantSlug() !== slug) return;
     const head = document.head;
+    // A real file named /manifest.webmanifest is served before any rewrite, so school hosts use their own URL.
+    const manifest = head.querySelector<HTMLLinkElement>('link[rel="manifest"]');
+    if (manifest) manifest.href = "/school-manifest.webmanifest";
     const title = deriveShortName(name);
     let meta = head.querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-title"]');
     if (!meta) { meta = document.createElement("meta"); meta.name = "apple-mobile-web-app-title"; head.appendChild(meta); }

@@ -38,9 +38,11 @@ import { useTheme }        from "@/context/ThemeContext";
 import { useResponsive }   from "@/lib/responsive";
 import { timeAgo }         from "@/lib/helpers";
 import { useAutoLoad }     from "@/lib/useAutoLoad";
-import { brand, spacing, radius, fontSize, fontWeight, light } from "@/theme/tokens";
+import { brand, spacing, radius, fontSize, fontWeight, light, marketing } from "@/theme/tokens";
 import { layout, platformShadow } from "@/styles/shared";
-import { PremiumSkeleton } from "@/components/premium/Kit";
+import { ACCENT, EmptyNote, Glass, GradientHero, PremiumSkeleton, Reveal } from "@/components/premium/Kit";
+import { Button } from "@/components/ui";
+import { useTerminology } from "@/hooks/useTerminology";
 
 // ── Types ──────────────────────────────────────────────────
 type AnnouncementType = "announcement" | "result" | "payment" | "alert" | "general";
@@ -341,6 +343,7 @@ export default function AdminNews() {
   const { tenant, slug }   = useTenant();
   const { colors }         = useTheme();
   const { pagePadding }    = useResponsive();
+  const { terms } = useTerminology();
   const { showToast }      = useToast();
 
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
@@ -477,87 +480,49 @@ export default function AdminNews() {
       pageTitle="News & Announcements"
       onLogout={async () => { await signOut(); router.replace("/(tenant)/login"); }}
     >
-      <View style={[layout.fill, { backgroundColor: colors.bg.primary }]}>
-
-        {/* Top bar */}
-        <View style={[styles.topBar, { backgroundColor: colors.bg.card, borderBottomColor: colors.border.DEFAULT }]}>
-          <View>
-            <Text variant="heading" color="primary">Announcements</Text>
-            <Text variant="caption" color="muted">{announcements.length} total post{announcements.length !== 1 ? "s" : ""}</Text>
-          </View>
-          <TouchableOpacity
-            onPress={() => setComposing(true)}
-            activeOpacity={0.75}
-            style={[styles.newBtn, { backgroundColor: brand.blue }]}
-          >
-            <Icon name="ui-add" size="sm" color={light.text.inverse} />
-            <Text style={{ color: light.text.inverse, fontWeight: fontWeight.bold, fontSize: fontSize.sm }}>New Post</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Type filter chips */}
-        <View style={[styles.filterBar, { backgroundColor: colors.bg.card, borderBottomColor: colors.border.DEFAULT }]}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            <View style={[layout.row, { gap: spacing[2], paddingHorizontal: spacing[4], paddingVertical: spacing[3] }]}>
-              {ALL_FILTERS.map((f) => {
-                const typeOpt = TYPE_OPTIONS.find((t) => t.key === f.key);
-                const active  = typeFilter === f.key;
-                return (
-                  <TouchableOpacity
-                    key={f.key}
-                    onPress={() => setTypeFilter(f.key as any)}
-                    activeOpacity={0.75}
-                    style={[
-                      styles.filterChip,
-                      {
-                        backgroundColor: active ? (typeOpt?.color || brand.blue) : colors.bg.hover,
-                        borderColor:     active ? (typeOpt?.color || brand.blue) : colors.border.DEFAULT,
-                      },
-                    ]}
-                  >
-                    <Text style={{ fontSize: fontSize.xs, fontWeight: fontWeight.semibold, color: active ? light.text.inverse : colors.text.secondary }}>
-                      {f.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
+      <ScrollView
+        style={{ backgroundColor: light.bg.primary }}
+        contentContainerStyle={{ padding: pagePadding, gap: spacing[5], paddingBottom: spacing[20] }}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} tintColor={ACCENT} />}
+      >
+        <Reveal>
+          <GradientHero minHeight={130}>
+            <Text variant="micro" weight="semibold" style={{ color: marketing.onBrandSoft, letterSpacing: 0.8, textTransform: "uppercase" }}>News and announcements</Text>
+            <Text variant="title" color="white" style={{ marginTop: spacing[2] }}>{announcements.length} post{announcements.length !== 1 ? "s" : ""}</Text>
+            <Text variant="caption" style={{ color: marketing.onBrandSoft, marginTop: spacing[1] }}>Posts appear on every {terms.learner.toLowerCase()}, staff and parent home screen.</Text>
+            <View style={{ marginTop: spacing[4], alignSelf: "flex-start" }}>
+              <Button label="New post" variant="secondary" size="sm" iconLeft="ui-add" onPress={() => setComposing(true)} />
             </View>
-          </ScrollView>
-        </View>
+          </GradientHero>
+        </Reveal>
 
-        {/* Feed */}
-        <ScrollView
-          style={layout.fill}
-          contentContainerStyle={{ padding: pagePadding, gap: spacing[4], paddingBottom: spacing[20] }}
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={() => { setRefreshing(true); load(true); }}
-              tintColor={brand.gold}
-            />
-          }
-        >
-          {loading ? (
-            <PremiumSkeleton />
-          ) : filtered.length === 0 ? (
-            <EmptyState
-              icon="nav-news"
-              title="No announcements yet"
-              description={typeFilter === "all" ? 'Tap "New Post" to publish your first announcement.' : `No ${typeFilter} announcements found.`}
-            />
-          ) : (
-            filtered.map((item) => (
-              <AnnouncementCard
-                key={item.id}
-                item={item}
-                colors={colors}
-                onDelete={() => deleteAnnouncement(item.id)}
-              />
-            ))
-          )}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing[2] }}>
+          {ALL_FILTERS.map((f) => {
+            const active = typeFilter === f.key;
+            return (
+              <TouchableOpacity key={f.key} onPress={() => setTypeFilter(f.key as any)} activeOpacity={0.8}
+                accessibilityRole="button" accessibilityState={{ selected: active }}
+                style={[styles.filterChip, { backgroundColor: active ? ACCENT : light.bg.card, borderColor: active ? ACCENT : light.border.subtle }]}>
+                <Text variant="caption" weight="semibold" style={{ color: active ? light.text.inverse : light.text.secondary }}>{f.label}</Text>
+              </TouchableOpacity>
+            );
+          })}
         </ScrollView>
-      </View>
+
+        {loading ? (
+          <PremiumSkeleton />
+        ) : filtered.length === 0 ? (
+          <EmptyNote icon="nav-news" title="No announcements yet"
+            body={typeFilter === "all" ? 'Tap "New post" to publish your first announcement.' : `No ${typeFilter} announcements found.`} />
+        ) : (
+          filtered.map((item, i) => (
+            <Reveal key={item.id} index={Math.min(i, 6) + 1}>
+              <AnnouncementCard item={item} colors={colors} onDelete={() => deleteAnnouncement(item.id)} />
+            </Reveal>
+          ))
+        )}
+      </ScrollView>
 
       {/* Compose sheet */}
       <ComposeSheet
@@ -576,7 +541,7 @@ function AnnouncementCard({ item, colors, onDelete }: { item: Announcement; colo
   const typeOpt = TYPE_OPTIONS.find((t) => t.key === item.type) || TYPE_OPTIONS[0];
 
   return (
-    <Card>
+    <Glass>
       {/* Meta row */}
       <View style={layout.rowBetween}>
         <Badge
@@ -623,10 +588,10 @@ function AnnouncementCard({ item, colors, onDelete }: { item: Announcement; colo
       {item.attachment_url && item.attachment_type === "pdf" && (
         <View style={[styles.pdfChip, { backgroundColor: brand.blueAlpha10, borderColor: brand.blueAlpha30 }]}>
           <Icon name="nav-clearance" size="sm" color={brand.blue} />
-          <Text style={{ fontSize: fontSize.xs, color: brand.blue, fontWeight: fontWeight.medium }}>PDF Document attached</Text>
+          <Text variant="caption" weight="semibold" style={{ color: ACCENT }}>PDF document attached</Text>
         </View>
       )}
-    </Card>
+    </Glass>
   );
 }
 
@@ -635,7 +600,7 @@ const styles = StyleSheet.create({
   topBar:      { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: spacing[5], paddingVertical: spacing[4], borderBottomWidth: 1 },
   newBtn:      { flexDirection: "row", alignItems: "center", gap: spacing[2], paddingHorizontal: spacing[4], paddingVertical: spacing[2], borderRadius: radius.xl },
   filterBar:   { borderBottomWidth: 1 },
-  filterChip:  { paddingHorizontal: spacing[3], paddingVertical: spacing[1], borderRadius: radius.full, borderWidth: 1 },
+  filterChip:  { paddingHorizontal: spacing[4], paddingVertical: spacing[2], borderRadius: radius.full, borderWidth: 1 },
   iconBtn:     { padding: spacing[2] },
   typeChip:    { paddingHorizontal: spacing[3], paddingVertical: spacing[2], borderRadius: radius.full, borderWidth: 1 },
   input:       { paddingHorizontal: spacing[4], paddingVertical: spacing[3], borderRadius: radius.lg, borderWidth: 1, fontSize: fontSize.md },
